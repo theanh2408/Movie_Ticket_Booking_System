@@ -1,5 +1,6 @@
+using Backend.Constants;
 using Backend.Data;
-using Backend.DTOs;
+using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,8 @@ public class CustomerController : ControllerBase
                 phone = customer.User.Phone,
                 email = customer.User.Email,
                 dob = customer.User.Dob,
-                gender = customer.User.Gender
+                gender = customer.User.Gender,
+                status = AccountStatus.Active
             },
             message = "Lấy thông tin khách hàng thành công."
         });
@@ -58,7 +60,16 @@ public class CustomerController : ControllerBase
         return Ok(new
         {
             success = true,
-            data = new { customerId, fullName = account.FullName, phone = account.Phone, email = account.Email, dob = account.Dob, gender = account.Gender },
+            data = new
+            {
+                customerId,
+                fullName = account.FullName,
+                phone = account.Phone,
+                email = account.Email,
+                dob = account.Dob,
+                gender = account.Gender,
+                status = AccountStatus.Active
+            },
             message = "Cập nhật thông tin khách hàng thành công."
         });
     }
@@ -66,7 +77,10 @@ public class CustomerController : ControllerBase
     private async Task<Models.Customer?> GetOwnedCustomerAsync(int customerId, CancellationToken cancellationToken)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return null;
+        if (!await PaymentService.IsAccountActiveAsync(_context, userId, cancellationToken)) return null;
         return await _context.Customers.Include(c => c.User)
-            .FirstOrDefaultAsync(c => c.CustomerId == customerId && c.UserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(
+                c => c.CustomerId == customerId && c.UserId == userId,
+                cancellationToken);
     }
 }

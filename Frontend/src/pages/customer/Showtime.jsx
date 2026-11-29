@@ -1,373 +1,674 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+  Play,
+  Tag,
+  Clock,
+  CalendarOff,
+  AlertCircle,
+  RefreshCw,
+  MapPin,
+  Film,
+} from 'lucide-react';
 import { MainLayout } from '../../layouts/MainLayout';
+import { ShowtimeDateTabs } from '../../components/ShowtimeDateTabs';
+import { ShowtimeSlotButton } from '../../components/ShowtimeSlotButton';
+import { TrailerModal } from '../../components/TrailerModal';
 import { useMovies } from '../../hooks/useMovies';
-import cinemaApi from '../../api/cinemaApi';
+import { useCinema } from '../../context/cinemaContextValue';
 import showtimeApi from '../../api/showtimeApi';
 import { cn } from '../../lib/cn';
+import { formatShowtimeTime } from '../../utils/dateFormatter';
+import { resolveMediaUrl, resolveTrailerMedia } from '../../utils/mediaUrl';
+import {
+  BOOKING_CUTOFF_MINUTES,
+  generateScheduleDates,
+  extractShowtimeDateKey,
+  isShowtimeOpenForBookingClient,
+} from '../../utils/showtimeSchedule';
+import {
+  SESSION_EXPIRED_MESSAGE,
+  isTokenValid,
+  clearAuthStorage,
+  savePendingBookingData,
+} from '../../utils/auth';
 
-// Tạo danh sách 5 ngày liên tiếp
-const generateNextDates = () => {
-  const dates = [];
-  const today = new Date();
+const AUTO_REFRESH_INTERVAL_MS = 60 * 1000;
 
-  for (let i = 0; i < 5; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() + i);
+const formatGenresText = (movie) => {
+  if (Array.isArray(movie?.genres) && movie.genres.length > 0) {
+    const names = movie.genres
+      .map((g) =>
+        typeof g === 'object' && g !== null ? g.genreName || g.name || '' : g
+      )
+      .filter(Boolean);
+    if (names.length > 0) return names.join(', ');
+  }
+  if (typeof movie?.genre === 'string' && movie.genre.trim()) {
+    return movie.genre.replace(/\s*•\s*/g, ', ').trim();
+  }
+  return 'Đang cập nhật';
+};
 
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const dateStr = `${year}-${month}-${day}`;
+/**
+ * Poster phim có nhãn độ tuổi góc trên trái (#FF6900) và nút Play hover xem Trailer
+ */
+const ShowtimeMoviePoster = ({ movie, sizeClass, onOpenTrailer }) => {
+  const [imgError, setImgError] = useState(false);
 
-    let label = `${day}/${month}`;
-    if (i === 0) label = `Hôm nay (${day}/${month})`;
-    else if (i === 1) label = `Ngày mai (${day}/${month})`;
-    else {
-      const weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-      label = `${weekdays[d.getDay()]} (${day}/${month})`;
-    }
+  const posterSrc = resolveMediaUrl(movie.posterUrl || movie.poster);
+  const showImage = Boolean(posterSrc) && !imgError;
+  const hasTrailer = Boolean(resolveTrailerMedia(movie.trailerUrl));
+  const ageRating = String(movie.ageRating || '').trim();
 
-    dates.push({ id: dateStr, label });
+  const posterBody = (
+    <>
+      {showImage ? (
+        <img
+          src={posterSrc}
+          alt={movie.title}
+          loading="lazy"
+          onError={() => setImgError(true)}
+          className={cn(
+            'size-full object-cover transition-transform duration-300',
+            hasTrailer && 'group-hover:scale-105'
+          )}
+        />
+      ) : (
+        <div className="size-full flex flex-col items-center justify-center gap-2 bg-gray-100 text-gray-400">
+          <Film className="size-9" />
+          <span className="text-xs font-medium text-gray-500">Chưa có poster</span>
+        </div>
+      )}
+
+      {ageRating && (
+        <span className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded-md bg-[#FF6900] text-white text-[11px] font-bold tracking-wide shadow-sm pointer-events-none">
+          {ageRating}
+        </span>
+      )}
+
+      {hasTrailer && (
+        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/45 transition-colors duration-300 flex items-center justify-center">
+          <span className="size-12 rounded-full bg-black/65 backdrop-blur-sm border border-white/30 text-white flex items-center justify-center shadow-lg opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 group-hover:bg-[#005198] group-hover:border-[#005198] transition-all duration-300">
+            <Play className="size-5 fill-current ml-0.5" />
+          </span>
+        </div>
+      )}
+    </>
+  );
+
+  const baseFrameClass = cn(
+    'relative aspect-[2/3] rounded-xl overflow-hidden bg-gray-100 shadow-sm ring-1 ring-gray-200/80 shrink-0',
+    sizeClass
+  );
+
+  if (hasTrailer) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenTrailer(movie)}
+        aria-label={`Xem trailer phim ${movie.title}`}
+        title="Xem trailer"
+        className={cn(
+          baseFrameClass,
+          'group block cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#005198]'
+        )}
+      >
+        {posterBody}
+      </button>
+    );
   }
 
-  return dates;
+  return <div className={baseFrameClass}>{posterBody}</div>;
 };
+
+/**
+ * Thẻ phim + danh sách nút suất chiếu (hỗ trợ cả chế độ Featured và 2-Column Grid).
+ * Không thêm thanh cuộn riêng cho danh sách suất chiếu; các nút tự wrap đầy đủ.
+ */
+const ShowtimeMovieCard = ({
+  movieGroup,
+  featured = false,
+  onOpenTrailer,
+  onSelectShowtime,
+}) => {
+  const { movie, showtimes } = movieGroup;
+  const detailPath = `/movies/${movie.movieId}`;
+  const durationText =
+    movie.duration > 0 ? `${movie.duration} phút` : 'Đang cập nhật';
+
+  return (
+    <article
+      className={cn(
+        featured
+          ? 'flex flex-col md:flex-row gap-6 items-start'
+          : 'flex gap-4 sm:gap-5 items-start'
+      )}
+    >
+      {/* Poster phim */}
+      <ShowtimeMoviePoster
+        movie={movie}
+        sizeClass={featured ? 'w-48 sm:w-52 md:w-56' : 'w-36 sm:w-44'}
+        onOpenTrailer={onOpenTrailer}
+      />
+
+      {/* Thông tin phim & Cụm nút suất chiếu */}
+      <div className="flex-1 min-w-0">
+        <h2 className="leading-snug">
+          <Link
+            to={detailPath}
+            className={cn(
+              'font-extrabold text-[#005198] hover:text-[#337ABF] transition-colors inline-block',
+              featured ? 'text-xl md:text-2xl' : 'text-lg'
+            )}
+          >
+            {movie.title}
+          </Link>
+        </h2>
+
+        {/* Dòng metadata gọn: Thể loại + Thời lượng */}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <Tag className="size-3.5 text-[#337ABF] shrink-0" />
+            <span className="truncate">{movie.genresText}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 shrink-0">
+            <Clock className="size-3.5 text-[#337ABF] shrink-0" />
+            <span>{durationText}</span>
+          </span>
+        </div>
+
+        {/* Lưới các nút chọn suất chiếu — tự xuống dòng đầy đủ, không có thanh cuộn riêng */}
+        <div
+          className={cn(
+            'flex flex-wrap',
+            featured ? 'gap-2.5 mt-5' : 'gap-2 mt-4'
+          )}
+        >
+          {showtimes.map((st) => (
+            <ShowtimeSlotButton
+              key={st.showtimeId}
+              time={st.displayTime}
+              onClick={() => onSelectShowtime(st, movie)}
+              ariaLabel={`Đặt vé phim ${movie.title} lúc ${st.displayTime}`}
+            />
+          ))}
+        </div>
+      </div>
+    </article>
+  );
+};
+
+/**
+ * Skeleton khớp đúng bố cục: 1 khung Featured phía trên + 2 khung lưới bên dưới
+ */
+const ShowtimeSkeleton = () => (
+  <div className="animate-pulse">
+    {/* Featured Skeleton */}
+    <div className="border-b border-gray-200 pb-8 mb-8 flex flex-col md:flex-row gap-6 items-start">
+      <div className="w-48 sm:w-52 md:w-56 aspect-[2/3] rounded-xl bg-gray-200 shrink-0" />
+      <div className="flex-1 w-full space-y-3">
+        <div className="h-7 w-2/3 max-w-md rounded-lg bg-gray-200" />
+        <div className="flex gap-4">
+          <div className="h-4 w-44 rounded bg-gray-200" />
+          <div className="h-4 w-24 rounded bg-gray-200" />
+        </div>
+        <div className="flex flex-wrap gap-2.5 pt-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="h-10 w-[76px] rounded-lg bg-gray-200" />
+          ))}
+        </div>
+      </div>
+    </div>
+
+    {/* 2-Column Grid Skeleton */}
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-8">
+      {Array.from({ length: 2 }).map((_, idx) => (
+        <div key={idx} className="flex gap-4 sm:gap-5 items-start">
+          <div className="w-36 sm:w-44 aspect-[2/3] rounded-xl bg-gray-200 shrink-0" />
+          <div className="flex-1 space-y-2.5">
+            <div className="h-6 w-4/5 rounded-lg bg-gray-200" />
+            <div className="h-4 w-3/4 rounded bg-gray-200" />
+            <div className="flex flex-wrap gap-2 pt-2">
+              {Array.from({ length: 4 }).map((__, slotIdx) => (
+                <div
+                  key={slotIdx}
+                  className="h-10 w-[76px] rounded-lg bg-gray-200"
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
 
 export const Showtime = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  // 1. Lấy danh sách phim từ API
-  const { items: allMovies, loading: loadingMovies } = useMovies();
+  // 1. Đồng bộ rạp đang chọn từ Header (CinemaContext)
+  const {
+    selectedCinema,
+    selectedCinemaId,
+    loading: loadingCinemas,
+  } = useCinema();
 
-  const [selectedMovieId, setSelectedMovieId] = useState(id ? parseInt(id, 10) : null);
+  // 2. Lấy danh sách phim NowShowing thuộc đúng rạp đang chọn (onlyWithShowtimes=true)
+  const {
+    items: allMovies,
+    loading: loadingMovies,
+    refetch: refetchMovies,
+  } = useMovies({
+    status: 'NowShowing',
+    cinemaId: selectedCinemaId,
+    onlyWithShowtimes: true,
+    skip: loadingCinemas && !selectedCinemaId,
+  });
 
-  // 2. Lấy danh sách rạp từ API
-  const [cinemas, setCinemas] = useState([]);
-  const [selectedCinemaId, setSelectedCinemaId] = useState(null);
+  // 3. Mốc thời gian hiện tại (cập nhật mỗi 1 phút hoặc khi quay lại tab)
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [silentRefreshTick, setSilentRefreshTick] = useState(0);
 
-  // 3. Danh sách ngày
-  const dateList = useMemo(() => generateNextDates(), []);
-  const [selectedDate, setSelectedDate] = useState(dateList[0]);
+  // Thanh chọn 7 ngày liên tiếp kể từ hôm nay theo giờ VN
+  const dateList = useMemo(() => generateScheduleDates(7, nowTick), [nowTick]);
+  const [selectedDateId, setSelectedDateId] = useState(() => dateList[0]?.id || '');
 
-  // 4. Danh sách suất chiếu theo phim, rạp, ngày
-  const [showtimes, setShowtimes] = useState([]);
-  const [loadingShowtimes, setLoadingShowtimes] = useState(false);
+  const selectedDate = useMemo(
+    () => dateList.find((d) => d.id === selectedDateId) || dateList[0],
+    [dateList, selectedDateId]
+  );
+
+  // 4. Danh sách suất chiếu theo rạp & ngày đang chọn
+  const [rawShowtimes, setRawShowtimes] = useState([]);
+  const [loadingShowtimes, setLoadingShowtimes] = useState(true);
   const [showtimeError, setShowtimeError] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
 
-  // Tự động chọn phim đầu tiên khi danh sách phim tải xong nếu chưa có lựa chọn
-  useEffect(() => {
-    if (allMovies.length > 0 && !selectedMovieId) {
-      const target = id ? parseInt(id, 10) : allMovies[0].movieId;
-      setSelectedMovieId(target);
-    }
-  }, [allMovies, id, selectedMovieId]);
+  // 5. State modal xem Trailer
+  const [activeTrailerMovie, setActiveTrailerMovie] = useState(null);
 
-  // Tải danh sách rạp
+  const lastQueryKeyRef = useRef('');
+
+  const retryShowtimes = useCallback(() => {
+    setNowTick(Date.now());
+    refetchMovies();
+    setRetryCount((c) => c + 1);
+  }, [refetchMovies]);
+
+  // Tự động làm mới mỗi 1 phút và khi người dùng quay lại tab
   useEffect(() => {
-    const fetchCinemas = async () => {
+    const triggerRefresh = () => {
+      setNowTick(Date.now());
+      setSilentRefreshTick((t) => t + 1);
+      refetchMovies();
+    };
+
+    const intervalId = window.setInterval(triggerRefresh, AUTO_REFRESH_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerRefresh();
+      }
+    };
+
+    window.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', triggerRefresh);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', triggerRefresh);
+    };
+  }, [refetchMovies]);
+
+  // Tải toàn bộ suất chiếu Active của rạp đang chọn trong ngày đang chọn (có xử lý phân trang)
+  useEffect(() => {
+    let cancelled = false;
+    const queryKey = `${selectedCinemaId ?? ''}|${selectedDate?.id ?? ''}|${retryCount}`;
+    const isSilentRefresh =
+      silentRefreshTick > 0 && lastQueryKeyRef.current === queryKey;
+
+    const loadShowtimes = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+
+      if (loadingCinemas && !selectedCinemaId) {
+        setLoadingShowtimes(true);
+        return;
+      }
+
+      if (!selectedCinemaId || !selectedDate?.id) {
+        setRawShowtimes([]);
+        setShowtimeError(null);
+        setLoadingShowtimes(false);
+        lastQueryKeyRef.current = queryKey;
+        return;
+      }
+
+      if (!isSilentRefresh) {
+        setLoadingShowtimes(true);
+        setShowtimeError(null);
+      }
+
       try {
-        const res = await cinemaApi.getCinemas();
-        if (res && res.data && res.data.length > 0) {
-          setCinemas(res.data);
-          setSelectedCinemaId(res.data[0].cinemaId);
+        const baseParams = {
+          cinemaId: selectedCinemaId,
+          date: selectedDate.id,
+          pageSize: 100,
+          page: 1,
+        };
+
+        const firstRes = await showtimeApi.getShowtimes(baseParams);
+        if (cancelled) return;
+
+        const firstData = firstRes?.data;
+        let combined = Array.isArray(firstData)
+          ? firstData
+          : Array.isArray(firstData?.items)
+            ? [...firstData.items]
+            : [];
+
+        const totalPages = Number(firstData?.totalPages || 1);
+        if (totalPages > 1) {
+          const restRequests = [];
+          for (let page = 2; page <= totalPages; page++) {
+            restRequests.push(showtimeApi.getShowtimes({ ...baseParams, page }));
+          }
+          const restResponses = await Promise.all(restRequests);
+          if (cancelled) return;
+
+          restResponses.forEach((r) => {
+            const items = Array.isArray(r?.data) ? r.data : r?.data?.items || [];
+            combined = combined.concat(items);
+          });
         }
+
+        // Chỉ giữ suất chiếu có status === 'Active' đúng nghĩa, đúng rạp và đúng ngày
+        const activeList = combined.filter((st) => {
+          const normalizedStatus = String(st?.status || '').trim();
+          if (normalizedStatus !== 'Active') return false;
+          if (
+            st.cinemaId != null &&
+            Number(st.cinemaId) !== Number(selectedCinemaId)
+          ) {
+            return false;
+          }
+          const key = extractShowtimeDateKey(st);
+          return key === selectedDate.id;
+        });
+
+        setRawShowtimes(activeList);
+        setShowtimeError(null);
+        lastQueryKeyRef.current = queryKey;
       } catch (err) {
-        console.error('Lỗi khi tải danh sách rạp:', err);
+        if (cancelled) return;
+        console.error('Lỗi khi tải suất chiếu:', err);
+        if (!isSilentRefresh) {
+          setShowtimeError('Không thể tải danh sách suất chiếu. Vui lòng thử lại.');
+          setRawShowtimes([]);
+        }
+      } finally {
+        if (!cancelled && !isSilentRefresh) {
+          setLoadingShowtimes(false);
+        }
       }
     };
-    fetchCinemas();
-  }, []);
 
-  const selectedMovie = useMemo(
-    () => allMovies.find((m) => m.movieId === selectedMovieId) || allMovies[0],
-    [allMovies, selectedMovieId]
-  );
-
-  const selectedCinema = useMemo(
-    () => cinemas.find((c) => c.cinemaId === selectedCinemaId) || cinemas[0],
-    [cinemas, selectedCinemaId]
-  );
-
-  // Tải danh sách suất chiếu
-  const fetchShowtimes = useCallback(async () => {
-    if (!selectedMovieId || !selectedCinemaId || !selectedDate) return;
-    setLoadingShowtimes(true);
-    setShowtimeError(null);
-    try {
-      const params = {
-        movieId: selectedMovieId,
-        cinemaId: selectedCinemaId,
-        date: selectedDate.id,
-      };
-      const res = await showtimeApi.getShowtimes(params);
-      if (res && res.data) {
-        setShowtimes(Array.isArray(res.data) ? res.data : (res.data?.items || []));
-      } else {
-        setShowtimes([]);
-      }
-    } catch (err) {
-      console.error('Lỗi khi tải suất chiếu:', err);
-      setShowtimeError('Không thể tải danh sách suất chiếu.');
-      setShowtimes([]);
-    } finally {
-      setLoadingShowtimes(false);
-    }
-  }, [selectedMovieId, selectedCinemaId, selectedDate]);
-
-  useEffect(() => {
-    fetchShowtimes();
-  }, [fetchShowtimes]);
-
-  const handleBook = (st) => {
-    if (!selectedMovie || !selectedCinema) return;
-
-    const bookingPayload = {
-      movieId: selectedMovie.movieId,
-      movieTitle: selectedMovie.title,
-      moviePoster: selectedMovie.poster,
-      theaterId: selectedCinema.cinemaId,
-      theaterName: selectedCinema.cinemaName,
-      theaterAddress: selectedCinema.address,
-      showtimeId: st.showtimeId,
-      time: st.startTime || st.startHour,
-      room: st.roomName || 'Phòng chiếu',
-      format: '2D Kỹ thuật số',
-      date: selectedDate.label,
-      price: st.basePrice || 85000,
+    loadShowtimes();
+    return () => {
+      cancelled = true;
     };
+  }, [
+    selectedCinemaId,
+    selectedDate?.id,
+    loadingCinemas,
+    retryCount,
+    silentRefreshTick,
+  ]);
 
-    const token =
-      localStorage.getItem(import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token') ||
-      localStorage.getItem('Vibe Cinema_user') ||
-      localStorage.getItem('vibe_cinema_user');
-
-    if (!token) {
-      navigate('/login', {
-        state: {
-          returnUrl: `/showtime/${st.showtimeId}/seats`,
-          bookingData: bookingPayload,
-          message: 'Vui lòng đăng nhập để tiếp tục chọn suất chiếu và đặt vé.',
-        },
-      });
-      return;
-    }
-
-    navigate(`/showtime/${st.showtimeId}/seats`, {
-      state: bookingPayload,
+  // Bản đồ tra cứu nhanh thông tin phim NowShowing thuộc rạp đang chọn theo MovieID
+  const movieLookup = useMemo(() => {
+    const map = new Map();
+    (allMovies || []).forEach((m) => {
+      if (m?.status !== 'NowShowing') return;
+      const mId = Number(m.movieId ?? m.id);
+      if (Number.isFinite(mId)) {
+        map.set(mId, m);
+      }
     });
-  };
+    return map;
+  }, [allMovies]);
+
+  // Gom nhóm suất chiếu Active còn mở bán (> bây giờ VN + 10 phút) theo MovieID của phim NowShowing
+  const movieGroups = useMemo(() => {
+    const groupsMap = new Map();
+
+    rawShowtimes.forEach((st) => {
+      if (String(st?.status || '').trim() !== 'Active') return;
+      if (!isShowtimeOpenForBookingClient(st, nowTick, BOOKING_CUTOFF_MINUTES)) {
+        return;
+      }
+
+      const mId = Number(st.movieId);
+      if (!Number.isFinite(mId)) return;
+
+      // Chỉ giữ các phim NowShowing thuộc rạp đang chọn
+      const meta = movieLookup.get(mId);
+      if (!meta || meta.status !== 'NowShowing') return;
+
+      if (!groupsMap.has(mId)) {
+        groupsMap.set(mId, {
+          movieId: mId,
+          movie: {
+            movieId: mId,
+            title: meta.title || st.movieTitle || 'Phim đang chiếu',
+            posterUrl: meta.posterUrl || meta.poster || '',
+            poster: meta.poster || meta.posterUrl || '',
+            trailerUrl: meta.trailerUrl || '',
+            ageRating: meta.ageRating || '',
+            duration: meta.duration ?? meta.durationMinutes ?? 0,
+            genresText: formatGenresText(meta),
+          },
+          showtimes: [],
+        });
+      }
+
+      groupsMap.get(mId).showtimes.push({
+        ...st,
+        displayTime: formatShowtimeTime(st.startTime || st.startHour),
+      });
+    });
+
+    const grouped = Array.from(groupsMap.values())
+      .filter((group) => group.showtimes.length > 0)
+      .map((group) => ({
+        ...group,
+        showtimes: group.showtimes.sort((a, b) =>
+          a.displayTime.localeCompare(b.displayTime)
+        ),
+      }));
+
+    // Khi vào từ /movie/:id/showtime: nếu phim đó không phải NowShowing hoặc không còn suất -> Empty State bình thường
+    const preferredMovieId = id ? parseInt(id, 10) : null;
+    if (preferredMovieId) {
+      const idx = grouped.findIndex((g) => g.movieId === preferredMovieId);
+      if (idx === -1) {
+        return [];
+      }
+      if (idx > 0) {
+        const [preferred] = grouped.splice(idx, 1);
+        grouped.unshift(preferred);
+      }
+    }
+
+    return grouped;
+  }, [rawShowtimes, movieLookup, id, nowTick]);
+
+  // Kiểm tra JWT hợp lệ (chưa hết hạn) trước khi điều hướng đặt vé
+  const handleBook = useCallback(
+    (st, movie) => {
+      if (!movie || !selectedCinema) return;
+
+      const resolvedPoster = resolveMediaUrl(movie.posterUrl || movie.poster);
+      const bookingPayload = {
+        movieId: movie.movieId,
+        movieTitle: movie.title,
+        moviePoster: resolvedPoster,
+        theaterId: selectedCinema.cinemaId,
+        theaterName: selectedCinema.cinemaName,
+        theaterAddress: selectedCinema.address,
+        showtimeId: st.showtimeId,
+        time: st.displayTime || formatShowtimeTime(st.startTime || st.startHour),
+        room: st.roomName || 'Phòng chiếu',
+        date: selectedDate?.fullDateDash || '',
+        price: st.basePrice || 85000,
+      };
+
+      savePendingBookingData(bookingPayload);
+
+      if (!isTokenValid()) {
+        clearAuthStorage();
+        navigate('/login', {
+          state: {
+            returnUrl: `/showtime/${st.showtimeId}/seats`,
+            bookingData: bookingPayload,
+            message: SESSION_EXPIRED_MESSAGE,
+          },
+        });
+        return;
+      }
+
+      navigate(`/showtime/${st.showtimeId}/seats`, {
+        state: bookingPayload,
+      });
+    },
+    [selectedCinema, selectedDate, navigate]
+  );
+
+  const isLoading =
+    loadingCinemas ||
+    loadingShowtimes ||
+    (loadingMovies && allMovies.length === 0);
+  const featuredMovie = movieGroups[0] || null;
+  const remainingMovies = movieGroups.slice(1);
 
   return (
-    <MainLayout>
-      <div className="w-full px-4 sm:px-8 lg:px-12 py-10 space-y-8">
-        {/* Header Title */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/5">
-          <div>
-            <div className="text-xs font-bold text-secondary uppercase tracking-wider">
-              Tra Cứu Lịch Chiếu Toàn Hệ Thống
+    <MainLayout className="bg-[#F8F8F8] text-gray-900" footerClassName="mt-0">
+      <div className="bg-[#F8F8F8] text-gray-900 min-h-screen py-8 md:py-10 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto space-y-5">
+          {/* Phần đầu trang (nằm ngoài vùng cuộn để luôn hiển thị) */}
+          <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">
+                {selectedCinema
+                  ? `Lịch chiếu tại ${selectedCinema.cinemaName}`
+                  : 'Lịch chiếu theo rạp'}
+              </h1>
+              {selectedCinema?.address && (
+                <p className="mt-1 text-sm text-gray-500 flex items-center gap-1.5">
+                  <MapPin className="size-4 text-[#005198] shrink-0" />
+                  <span>{selectedCinema.address}</span>
+                </p>
+              )}
             </div>
-            <h1 className="font-headline text-2xl lg:text-3xl font-bold text-on-surface mt-1">
-              Lịch Chiếu Phim Tại Rạp Vibe Cinema
-            </h1>
-          </div>
+          </header>
 
-          <div className="flex items-center gap-2 text-xs text-outline">
-            <span className="material-symbols-outlined text-tertiary text-[18px]">theaters</span>
-            <span>Cập nhật liên tục 24/7 theo từng cụm rạp</span>
-          </div>
-        </div>
-
-        {/* 1. Pick Movie Selector */}
-        <div className="space-y-3">
-          <label className="text-xs font-semibold text-outline uppercase tracking-wider block">
-            1. Chọn bộ phim:
-          </label>
-
-          {loadingMovies ? (
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="w-52 h-20 rounded-2xl bg-surface-low border border-white/5 animate-pulse" />
-              ))}
+          {/* Khung nội dung chính: Card trắng bo góc nhẹ, đổ bóng mảnh */}
+          <section className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 md:p-8">
+            {/* A. Thanh chọn ngày chiếu (nằm ngoài vùng cuộn để luôn hiển thị) */}
+            <div className="mb-8">
+              <ShowtimeDateTabs
+                dates={dateList}
+                activeDateId={selectedDate?.id}
+                onSelectDate={(dateId) => setSelectedDateId(dateId)}
+              />
             </div>
-          ) : (
-            <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none">
-              {allMovies.map((m) => (
+
+            {/* Trạng thái Loading (Skeleton đúng bố cục 1 Featured + 2 Grid) */}
+            {isLoading && <ShowtimeSkeleton />}
+
+            {/* Trạng thái lỗi tải dữ liệu (không dùng màu đỏ) */}
+            {!isLoading && showtimeError && (
+              <div className="py-12 px-6 rounded-xl bg-amber-50/60 border border-amber-200 text-center space-y-3">
+                <AlertCircle className="size-9 text-amber-600 mx-auto" />
+                <p className="text-sm font-medium text-gray-800">
+                  {showtimeError}
+                </p>
                 <button
-                  key={m.movieId}
-                  onClick={() => setSelectedMovieId(m.movieId)}
+                  type="button"
+                  onClick={retryShowtimes}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005198] hover:bg-[#337ABF] text-xs font-semibold text-white transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="size-3.5" />
+                  Tải lại lịch chiếu
+                </button>
+              </div>
+            )}
+
+            {/* Trạng thái rỗng khi rạp hoặc ngày đang chọn chưa có suất chiếu */}
+            {!isLoading && !showtimeError && movieGroups.length === 0 && (
+              <div className="py-16 px-6 text-center space-y-3">
+                <div className="size-14 rounded-full bg-[#005198]/10 text-[#005198] flex items-center justify-center mx-auto">
+                  <CalendarOff className="size-7" />
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-gray-900">
+                  Chưa có suất chiếu cho ngày {selectedDate?.fullDateSlash}
+                </h2>
+                <p className="text-sm text-gray-500 max-w-md mx-auto">
+                  {selectedCinema
+                    ? `Hiện tại ${selectedCinema.cinemaName} chưa có lịch chiếu phù hợp vào ngày này. Vui lòng chọn ngày khác hoặc đổi cụm rạp trên thanh điều hướng.`
+                    : 'Hiện chưa có suất chiếu nào cho ngày đã chọn. Vui lòng chọn ngày khác hoặc chọn cụm rạp.'}
+                </p>
+              </div>
+            )}
+
+            {/* B. Vùng cuộn duy nhất cho toàn bộ danh sách phim (Featured + Lưới 2 cột) */}
+            {!isLoading && !showtimeError && featuredMovie && (
+              <div className="max-h-[70vh] overflow-y-auto pr-2 sm:pr-3 showtime-movies-scroll">
+                {/* 1. Phim đầu tiên (Featured / Full-width Card) */}
+                <div
                   className={cn(
-                    'p-2.5 rounded-2xl border text-left shrink-0 w-48 sm:w-56 transition-all flex items-center gap-3 cursor-pointer',
-                    selectedMovieId === m.movieId
-                      ? 'bg-primary/15 border-primary text-white shadow-lg'
-                      : 'bg-surface-low border-white/5 text-outline hover:bg-surface-container hover:text-on-surface'
+                    remainingMovies.length > 0 &&
+                      'border-b border-gray-200 pb-8 mb-8'
                   )}
                 >
-                  <img
-                    src={m.poster}
-                    alt={m.title}
-                    className="w-10 h-14 object-cover rounded-lg shrink-0 shadow-md"
+                  <ShowtimeMovieCard
+                    key={featuredMovie.movieId}
+                    movieGroup={featuredMovie}
+                    featured
+                    onOpenTrailer={setActiveTrailerMovie}
+                    onSelectShowtime={handleBook}
                   />
-                  <div className="overflow-hidden">
-                    <span className="font-headline text-xs font-bold truncate block text-on-surface">
-                      {m.title}
-                    </span>
-                    <span className="text-[11px] text-outline block mt-0.5">
-                      {m.duration} phút
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 2. Pick Cinema Branch */}
-        <div className="space-y-3">
-          <label className="text-xs font-semibold text-outline uppercase tracking-wider block">
-            2. Chọn cụm rạp xem phim:
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {cinemas.map((t) => (
-              <button
-                key={t.cinemaId}
-                onClick={() => setSelectedCinemaId(t.cinemaId)}
-                className={cn(
-                  'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer',
-                  selectedCinemaId === t.cinemaId
-                    ? 'bg-primary/15 border-primary text-white shadow-md'
-                    : 'bg-surface-low border-white/5 text-outline hover:bg-surface-container hover:text-on-surface'
-                )}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-headline text-sm font-bold text-on-surface">
-                      {t.cinemaName}
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface-high text-secondary font-bold">
-                      {t.status || 'ACTIVE'}
-                    </span>
-                  </div>
-                  <span className="text-xs text-outline line-clamp-1">{t.address}</span>
                 </div>
-              </button>
-            ))}
-          </div>
-        </div>
 
-        {/* 3. Pick Date */}
-        <div className="space-y-3">
-          <label className="text-xs font-semibold text-outline uppercase tracking-wider block">
-            3. Chọn ngày xem:
-          </label>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {dateList.map((d) => (
-              <button
-                key={d.id}
-                onClick={() => setSelectedDate(d)}
-                className={cn(
-                  'px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer',
-                  selectedDate.id === d.id
-                    ? 'bg-primary text-white shadow-glow-primary'
-                    : 'bg-surface-low text-outline hover:text-on-surface hover:bg-surface-high'
+                {/* 2. Các phim còn lại (Lưới 2 cột desktop, 1 cột mobile) */}
+                {remainingMovies.length > 0 && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-8 pb-1">
+                    {remainingMovies.map((group) => (
+                      <ShowtimeMovieCard
+                        key={group.movieId}
+                        movieGroup={group}
+                        onOpenTrailer={setActiveTrailerMovie}
+                        onSelectShowtime={handleBook}
+                      />
+                    ))}
+                  </div>
                 )}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 4. Display Matched Showtimes */}
-        <div className="p-6 rounded-3xl bg-surface-low border border-white/5 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/5">
-            <div className="flex items-center gap-3">
-              {selectedMovie && (
-                <img
-                  src={selectedMovie.poster}
-                  alt={selectedMovie.title}
-                  className="w-12 h-16 object-cover rounded-xl shadow-md hidden sm:block"
-                />
-              )}
-              <div>
-                <h2 className="font-headline text-base sm:text-lg font-bold text-on-surface">
-                  {selectedMovie ? selectedMovie.title : 'Đang chọn phim'}
-                </h2>
-                <div className="flex items-center gap-2 text-xs text-outline mt-0.5">
-                  <span className="text-secondary font-semibold">
-                    {selectedCinema ? selectedCinema.cinemaName : ''}
-                  </span>
-                  <span>•</span>
-                  <span>{selectedDate.label}</span>
-                </div>
               </div>
-            </div>
-
-            <span className="text-xs text-outline">
-              Định dạng: 2D Kỹ Thuật Số Chuẩn Quốc Tế
-            </span>
-          </div>
-
-          {/* Loading state */}
-          {loadingShowtimes && (
-            <div className="py-16 text-center space-y-3">
-              <div className="size-8 border-3 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs text-outline">Đang tìm kiếm suất chiếu phù hợp...</p>
-            </div>
-          )}
-
-          {/* Error state */}
-          {!loadingShowtimes && showtimeError && (
-            <div className="py-12 text-center space-y-2">
-              <span className="material-symbols-outlined text-primary text-[40px]">error</span>
-              <p className="text-xs text-primary">{showtimeError}</p>
-              <button
-                onClick={() => fetchShowtimes()}
-                className="px-4 py-2 rounded-xl bg-surface-high text-xs font-semibold hover:bg-surface-highest text-on-surface"
-              >
-                Thử lại
-              </button>
-            </div>
-          )}
-
-          {/* Empty state */}
-          {!loadingShowtimes && !showtimeError && showtimes.length === 0 && (
-            <div className="py-16 text-center space-y-2">
-              <span className="material-symbols-outlined text-[48px] text-outline">event_busy</span>
-              <h3 className="text-sm font-semibold text-on-surface">
-                Không có suất chiếu phù hợp
-              </h3>
-              <p className="text-xs text-outline max-w-sm mx-auto">
-                Hiện tại cụm rạp chưa có lịch chiếu cho phim này vào ngày đã chọn. Quý khách vui lòng chọn ngày khác hoặc cụm rạp khác.
-              </p>
-            </div>
-          )}
-
-          {/* Showtimes Grid */}
-          {!loadingShowtimes && !showtimeError && showtimes.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-              {showtimes.map((st) => (
-                <button
-                  key={st.showtimeId}
-                  onClick={() => handleBook(st)}
-                  className="p-3.5 rounded-2xl bg-surface-container border border-white/5 hover:border-primary/50 hover:bg-surface-high transition-all flex flex-col items-center justify-center gap-1 group cursor-pointer shadow-md hover:scale-105"
-                >
-                  <span className="font-headline text-lg font-bold text-on-surface group-hover:text-primary transition-colors">
-                    {st.startTime || st.startHour}
-                  </span>
-                  <span className="text-[11px] text-outline line-clamp-1">
-                    {st.roomName || 'Phòng chiếu'}
-                  </span>
-                  <span className="text-[11px] font-bold text-secondary">
-                    {(st.basePrice || 85000).toLocaleString('vi-VN')}đ
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+            )}
+          </section>
         </div>
       </div>
+
+      {/* Modal phát Trailer (YouTube embed 16:9 hoặc <video> cho file .mp4 nội bộ) */}
+      <TrailerModal
+        isOpen={Boolean(activeTrailerMovie)}
+        trailerUrl={activeTrailerMovie?.trailerUrl}
+        title={activeTrailerMovie?.title}
+        onClose={() => setActiveTrailerMovie(null)}
+      />
     </MainLayout>
   );
 };

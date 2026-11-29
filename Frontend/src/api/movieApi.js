@@ -1,9 +1,11 @@
 import axiosClient from '../services/axiosClient';
 
 const movieApi = {
-  getMovies: (params) => axiosClient.get('/movies', { params }),
-  getMovieById: (movieId) => axiosClient.get(`/movies/${movieId}`),
-  getGenres: () => axiosClient.get('/genres'),
+  getMovies: (params, config = {}) =>
+    axiosClient.get('/movies', { ...config, params, signal: config.signal }),
+  getMovieById: (movieId, config = {}) =>
+    axiosClient.get(`/movies/${movieId}`, config),
+  getGenres: (config = {}) => axiosClient.get('/genres', config),
 };
 
 export default movieApi;

@@ -1,5 +1,6 @@
 using System.Text;
 using Backend.Data;
+using Backend.Options;
 using Backend.Repositories;
 using Backend.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -44,13 +45,18 @@ builder.Services.AddCors(options =>
     });
 });
 
-// 3. Đăng ký Services & Repositories
+// 3. Đăng ký Options, Services, Repositories & BackgroundService
+builder.Services.Configure<BookingOptions>(
+    builder.Configuration.GetSection(BookingOptions.SectionName));
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 builder.Services.AddScoped<MovieRepository>();
 builder.Services.AddScoped<MovieService>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<MovieStatusService>();
+builder.Services.AddScoped<ShowtimeStatusService>();
+builder.Services.AddHostedService<StatusAutomationBackgroundService>();
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(

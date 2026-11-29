@@ -1,145 +1,245 @@
-import React from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Play, Ticket, Film, X } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { toYouTubeEmbedUrl } from '../utils/youtube';
 
-const ageBadgeVariants = {
-  C18: 'bg-primary-dark text-[#ffdad6]',
-  C16: 'bg-secondary text-[#472a00]',
-  C13: 'bg-secondary text-[#472a00]',
-  T16: 'bg-secondary text-[#472a00]',
-  T13: 'bg-secondary text-[#472a00]',
-  P: 'bg-tertiary-container text-[#f4faff]',
+const resolveStatusKey = (movie) =>
+  String(movie?.status || '')
+    .trim()
+    .replace(/[-_\s]/g, '')
+    .toLowerCase();
+
+const formatGenres = (movie) => {
+  if (Array.isArray(movie?.genres) && movie.genres.length > 0) {
+    const names = movie.genres
+      .map((g) => (typeof g === 'object' && g !== null ? g.genreName || g.name || '' : g))
+      .filter(Boolean);
+    if (names.length > 0) return names.join(', ');
+  }
+  if (typeof movie?.genre === 'string' && movie.genre.trim()) {
+    return movie.genre.replace(/\s*•\s*/g, ', ').trim();
+  }
+  return 'Đang cập nhật';
 };
 
-export const MovieCard = ({ movie, className = '' }) => {
-  const movieId = movie.movieId ?? movie.id;
-  const poster = movie.posterUrl || movie.poster || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800';
-  const duration = movie.durationMinutes ?? movie.duration ?? 120;
-  const synopsis = movie.description || movie.synopsis || '';
-  const ageRating = movie.ageRating || 'C13';
-  const rating = movie.rating || 9.0;
+/**
+ * Skeleton Loading cho thẻ phim khi đang chờ API GET /api/movies
+ */
+export const MovieCardSkeleton = ({ className = '' }) => (
+  <div
+    className={cn(
+      'flex flex-col justify-between h-full bg-white border border-gray-200 rounded-xl p-3 shadow-sm animate-pulse',
+      className
+    )}
+  >
+    <div>
+      <div className="w-full aspect-[2/3] rounded-lg bg-gray-200" />
+      <div className="mt-3 h-5 w-4/5 rounded-md bg-gray-200" />
+      <div className="mt-2 space-y-1.5">
+        <div className="h-3.5 w-11/12 rounded bg-gray-200" />
+        <div className="h-3.5 w-1/2 rounded bg-gray-200" />
+      </div>
+    </div>
+    <div className="pt-4">
+      <div className="h-10 w-full rounded-lg bg-gray-200" />
+    </div>
+  </div>
+);
 
-  // Phân loại chính xác tuyệt đối: NOW_SHOWING là đang chiếu, COMING_SOON là sắp chiếu
-  const rawStatus = (movie.status || '').trim().toUpperCase();
+export const MovieCard = ({
+  movie,
+  hasShowtimes,
+  onOpenTrailer,
+  onBuyTicket,
+  className = '',
+}) => {
+  const [imgError, setImgError] = useState(false);
+  const [localTrailerOpen, setLocalTrailerOpen] = useState(false);
+
+  if (!movie) return null;
+
+  const statusKey = resolveStatusKey(movie);
+  const isEnded = movie.isEnded === true || statusKey === 'ended';
+  // Không hiển thị các phim đã ngừng chiếu (Ended) ở giao diện người dùng
+  if (isEnded) return null;
+
   const isComingSoon =
     movie.isComingSoon === true ||
-    rawStatus === 'COMING_SOON' ||
-    rawStatus === 'COMING-SOON' ||
-    movie.statusTab === 'coming-soon';
+    statusKey === 'comingsoon' ||
+    statusKey === 'upcoming';
 
   const isNowShowing =
     !isComingSoon &&
-    (movie.isNowShowing === true ||
-      rawStatus === 'NOW_SHOWING' ||
-      rawStatus === 'NOW-SHOWING' ||
-      movie.statusTab === 'now-showing');
+    (movie.isNowShowing === true || statusKey === 'nowshowing' || statusKey === '');
 
-  const genreText = Array.isArray(movie.genres) && movie.genres.length > 0
-    ? movie.genres.map((g) => (typeof g === 'object' && g !== null ? (g.genreName || g.name || '') : g)).filter(Boolean).join(' • ')
-    : (typeof movie.genre === 'string' && movie.genre.trim() ? movie.genre : 'Hành động');
+  const movieId = movie.movieId ?? movie.id;
+  const detailPath = `/movies/${movieId}`;
+  const posterUrl = (movie.posterUrl || movie.poster || '').trim();
+  const showPosterImage = Boolean(posterUrl) && !imgError;
+  const trailerUrl = (movie.trailerUrl || '').trim();
+  const trailerEmbedUrl = toYouTubeEmbedUrl(trailerUrl);
+  const ageRating = (movie.ageRating || '').trim();
+  const duration = movie.duration ?? movie.durationMinutes ?? 0;
+  const genreText = formatGenres(movie);
 
-  const badgeClass = ageBadgeVariants[ageRating] || 'bg-surface-high text-on-surface';
+  // Xác định phim có suất chiếu Active hay không (nếu NowShowing mà không có suất chiếu -> ẩn nút MUA VÉ)
+  const resolvedHasShowtimes = (() => {
+    if (typeof hasShowtimes === 'boolean') return hasShowtimes;
+    if (typeof movie.hasActiveShowtimes === 'boolean') return movie.hasActiveShowtimes;
+    if (typeof movie.activeShowtimeCount === 'number') return movie.activeShowtimeCount > 0;
+    if (Array.isArray(movie.showtimes)) {
+      return movie.showtimes.some((s) => !s?.status || s.status === 'Active');
+    }
+    return true;
+  })();
+
+  const showBuyButton = isNowShowing && resolvedHasShowtimes;
+
+  const handleTrailerClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!trailerEmbedUrl) return;
+    if (typeof onOpenTrailer === 'function') {
+      onOpenTrailer(movie, trailerEmbedUrl);
+    } else {
+      setLocalTrailerOpen(true);
+    }
+  };
 
   return (
-    <div
-      className={cn(
-        'group relative flex flex-col w-[270px] max-w-full mx-auto rounded-2xl bg-surface-low border border-white/5 overflow-hidden hover:-translate-y-1.5 transition-all duration-300 shadow-lg hover:shadow-2xl hover:shadow-primary/15',
-        className
-      )}
-    >
-      {/* Poster Container */}
-      <Link
-        to={`/movie/${movieId}`}
-        className="relative w-full h-[405px] overflow-hidden bg-surface-container-highest cursor-pointer block"
+    <>
+      <article
+        className={cn(
+          'group flex flex-col justify-between h-full bg-white border border-gray-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow',
+          className
+        )}
       >
-        <img
-          className="size-full object-cover group-hover:scale-105 transition-transform duration-500"
-          src={poster}
-          alt={movie.title}
-          loading="lazy"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-surface-low via-transparent to-transparent opacity-90" />
+        <div>
+          {/* 1. Poster Card */}
+          <div className="relative w-full aspect-[2/3] rounded-lg overflow-hidden bg-gray-100">
+            <Link
+              to={detailPath}
+              className="block size-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#005198] rounded-lg"
+              aria-label={`Xem chi tiết phim ${movie.title}`}
+            >
+              {showPosterImage ? (
+                <img
+                  src={posterUrl}
+                  alt={movie.title}
+                  loading="lazy"
+                  onError={() => setImgError(true)}
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gray-100 text-gray-400">
+                  <Film className="size-10" />
+                  <span className="text-xs font-medium text-gray-500">Chưa có poster</span>
+                </div>
+              )}
+            </Link>
 
-        {/* Top Badges Row */}
-        <div className="absolute top-3 inset-x-3 flex items-center justify-between pointer-events-none">
-          <div className="flex items-center gap-1.5">
-            {/* Age Badge */}
+            {/* Nhãn độ tuổi (AgeRating) — góc trên bên trái, nền cam, chữ trắng */}
             {ageRating && (
-              <span
-                className={cn(
-                  'w-[40px] h-[26px] flex items-center justify-center rounded-md font-headline text-xs font-bold shadow-md leading-none',
-                  badgeClass
-                )}
-              >
+              <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-md bg-orange-500 text-white text-xs font-bold tracking-wide shadow-md pointer-events-none">
                 {ageRating}
               </span>
             )}
 
-            
-          </div>
-
-          {/* Rating Badge */}
-          <div className="px-2 py-1 rounded-lg bg-surface-lowest/85 backdrop-blur-md text-secondary text-xs font-semibold flex items-center gap-1 shadow-sm">
-            <span className="material-symbols-outlined text-[14px]">star</span>
-            <span>{rating}</span>
-          </div>
-        </div>
-      </Link>
-
-      {/* Card Body */}
-      <div className="p-4 flex flex-col flex-1 justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-outline text-xs">
-            <span className="truncate max-w-[140px]">{genreText}</span>
-            <span className="flex items-center gap-1 shrink-0">
-              <span className="material-symbols-outlined text-[14px]">schedule</span>
-              {duration} phút
-            </span>
-          </div>
-
-          <Link
-            to={`/movie/${movieId}`}
-            className="font-headline text-base font-bold text-on-surface group-hover:text-primary-light transition-colors line-clamp-1 block"
-            title={movie.title}
-          >
-            {movie.title}
-          </Link>
-
-          <p className="text-xs text-outline line-clamp-2 leading-relaxed">
-            {synopsis}
-          </p>
-        </div>
-
-        {/* Bottom Meta & Action Buttons */}
-        <div className="space-y-2.5 pt-1 border-t border-white/5">
-          <div className="grid grid-cols-2 gap-2">
-            <Link
-              to={`/movie/${movieId}`}
-              className="py-2.5 rounded-xl bg-surface-container hover:bg-surface-high text-on-surface text-center text-xs font-semibold transition-colors flex items-center justify-center"
-            >
-              Chi tiết
-            </Link>
-            {isNowShowing ? (
-              <Link
-                to={`/movie/${movieId}/showtime`}
-                className="py-2.5 rounded-xl bg-primary text-white text-center text-xs font-bold hover:shadow-glow-primary transition-all flex items-center justify-center gap-1"
+            {/* Nút tròn xem nhanh Trailer YouTube */}
+            {trailerEmbedUrl && (
+              <button
+                type="button"
+                onClick={handleTrailerClick}
+                aria-label={`Xem trailer phim ${movie.title}`}
+                title="Xem trailer"
+                className="absolute inset-0 m-auto size-12 rounded-full bg-black/55 backdrop-blur-sm border border-white/30 text-white flex items-center justify-center opacity-70 group-hover:opacity-100 group-hover:scale-110 hover:bg-[#005198] hover:border-[#005198] transition-all duration-300 shadow-xl cursor-pointer z-10"
               >
-                <span className="material-symbols-outlined text-[16px]">airplane_ticket</span>
-                Đặt vé
-              </Link>
+                <Play className="size-5 fill-current ml-0.5" />
+              </button>
+            )}
+          </div>
+
+          {/* 2. Tên phim */}
+          <h3 className="mt-3">
+            <Link
+              to={detailPath}
+              title={movie.title}
+              className="block truncate text-base md:text-lg text-[#005198] font-extrabold tracking-tight hover:text-[#003D73] transition-colors"
+            >
+              {movie.title}
+            </Link>
+          </h3>
+
+          {/* 3 & 4. Thể loại & Thời lượng */}
+          <div className="mt-1.5 space-y-1 text-xs md:text-sm">
+            <p className="truncate text-[#593340] font-medium" title={genreText}>
+              <strong className="text-gray-900 font-bold">Thể loại:</strong> {genreText}
+            </p>
+            <p className="text-[#593340] font-medium">
+              <strong className="text-gray-900 font-bold">Thời lượng:</strong>{' '}
+              {duration > 0 ? `${duration} phút` : 'Đang cập nhật'}
+            </p>
+          </div>
+        </div>
+
+        {/* 5. Nút Mua vé (chỉ hiện với NowShowing có suất chiếu Active) */}
+        {showBuyButton && (
+          <div className="pt-4">
+            {typeof onBuyTicket === 'function' ? (
+              <button
+                type="button"
+                onClick={() => onBuyTicket(movie)}
+                className="w-full py-2.5 px-4 bg-[#005198] hover:bg-[#003D73] active:scale-[0.98] text-white font-semibold text-sm tracking-wide uppercase rounded-lg flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+              >
+                <Ticket className="size-4 shrink-0" />
+                <span>MUA VÉ</span>
+              </button>
             ) : (
               <Link
-                to={`/movie/${movieId}`}
-                className="py-2.5 rounded-xl bg-surface-high text-outline hover:text-on-surface text-center text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+                to={detailPath}
+                className="w-full py-2.5 px-4 bg-[#005198] hover:bg-[#003D73] active:scale-[0.98] text-white font-semibold text-sm tracking-wide uppercase rounded-lg flex items-center justify-center gap-2 shadow-sm transition-colors"
               >
-                <span className="material-symbols-outlined text-[16px]">info</span>
-                Xem chi tiết
+                <Ticket className="size-4 shrink-0" />
+                <span>MUA VÉ</span>
               </Link>
             )}
           </div>
+        )}
+      </article>
+
+      {/* Fallback Trailer Modal khi dùng MovieCard độc lập ngoài MovieCardGrid */}
+      {localTrailerOpen && trailerEmbedUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Trailer ${movie.title}`}
+          onClick={() => setLocalTrailerOpen(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-modal border border-white/15 animate-modal-scale"
+          >
+            <button
+              type="button"
+              onClick={() => setLocalTrailerOpen(false)}
+              aria-label="Đóng trailer"
+              className="absolute top-3 right-3 z-10 size-10 rounded-full bg-black/75 text-white border border-white/15 flex items-center justify-center hover:bg-[#005198] hover:border-[#005198] transition-colors cursor-pointer"
+            >
+              <X className="size-5" />
+            </button>
+            <iframe
+              src={trailerEmbedUrl}
+              title={`${movie.title} Trailer`}
+              className="size-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 };
 

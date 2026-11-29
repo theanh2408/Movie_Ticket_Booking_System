@@ -1,191 +1,1052 @@
 using System.Data;
+using Backend.Constants;
 using Backend.Data;
 using Backend.DTOs;
 using Backend.Models;
+using Backend.Options;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
 
-// The current database has no separate PaymentAttempt tables. A pending Booking and
-// HELD Ticket rows are used as the temporary payment/seat reservation.
+public sealed class SeatHoldConflictException : InvalidOperationException
+{
+    public List<int> ConflictedSeatIds { get; }
+    public List<string> ConflictedSeatNumbers { get; }
+
+    public SeatHoldConflictException(
+        string message,
+        List<int>? conflictedSeatIds = null,
+        List<string>? conflictedSeatNumbers = null)
+        : base(message)
+    {
+        ConflictedSeatIds = conflictedSeatIds ?? new List<int>();
+        ConflictedSeatNumbers = conflictedSeatNumbers ?? new List<string>();
+    }
+}
+
+public sealed class BookingExpiredException : InvalidOperationException
+{
+    public int BookingId { get; }
+
+    public BookingExpiredException(string message, int bookingId) : base(message)
+    {
+        BookingId = bookingId;
+    }
+}
+
+public sealed class PaymentFailedException : InvalidOperationException
+{
+    public int BookingId { get; }
+    public string BookingStatus { get; }
+    public string? PaymentStatus { get; }
+
+    public PaymentFailedException(
+        string message,
+        int bookingId,
+        string bookingStatus,
+        string? paymentStatus)
+        : base(message)
+    {
+        BookingId = bookingId;
+        BookingStatus = bookingStatus;
+        PaymentStatus = paymentStatus;
+    }
+}
+
+public sealed record ReleaseBookingResult(
+    int BookingId,
+    string Status,
+    bool Released,
+    List<int> ReleasedSeatIds);
+
+public sealed record PromotionValidationResult(
+    bool IsValid,
+    int StatusCode,
+    string? ErrorMessage,
+    Promotion? Promotion,
+    decimal DiscountAmount,
+    decimal TotalAmount);
+
 public class PaymentService
 {
     private readonly ApplicationDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly int _bookingCutoffMinutes;
 
-    public PaymentService(ApplicationDbContext context, IMemoryCache cache)
+    public PaymentService(
+        ApplicationDbContext context,
+        IMemoryCache cache,
+        IOptions<BookingOptions>? bookingOptions = null)
     {
         _context = context;
         _cache = cache;
+        _bookingCutoffMinutes = bookingOptions?.Value.BookingCutoffMinutes
+            ?? BookingOptions.DefaultBookingCutoffMinutes;
     }
 
-    public async Task<PaymentAttemptResponse> CreateAttemptAsync(int userId, CreatePaymentAttemptRequest request, Guid idempotencyKey)
+    public static async Task<bool> IsAccountActiveAsync(
+        ApplicationDbContext context,
+        int userId,
+        CancellationToken cancellationToken = default)
     {
-        if (request.SeatIds.Count is < 1 or > 8 || request.SeatIds.Any(id => id <= 0) || request.SeatIds.Distinct().Count() != request.SeatIds.Count)
-            throw new ArgumentException("Danh sách ghế không hợp lệ hoặc bị trùng.");
+        var connection = context.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            var currentTx = context.Database.CurrentTransaction?.GetDbTransaction();
+
+            await using var cmd = connection.CreateCommand();
+            cmd.Transaction = currentTx;
+            cmd.CommandText = """
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM dbo.Account
+                    WHERE UserID = @UserId
+                      AND Status = @ActiveStatus
+                ) THEN 1 ELSE 0 END;
+                """;
+
+            var pUser = cmd.CreateParameter();
+            pUser.ParameterName = "@UserId";
+            pUser.Value = userId;
+            cmd.Parameters.Add(pUser);
+
+            var pStatus = cmd.CreateParameter();
+            pStatus.ParameterName = "@ActiveStatus";
+            pStatus.Value = AccountStatus.Active;
+            cmd.Parameters.Add(pStatus);
+
+            var result = await cmd.ExecuteScalarAsync(cancellationToken);
+            return Convert.ToInt32(result) == 1;
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await connection.CloseAsync();
+            }
+        }
+    }
+
+    public static bool IsShowtimeStarted(Showtime? showtime, DateTime localNow)
+    {
+        if (showtime?.Date == null || showtime.StartHour == null)
+            return false;
+
+        var start = showtime.Date.Value.ToDateTime(showtime.StartHour.Value);
+        return localNow >= start;
+    }
+
+    public static bool IsShowtimeEnded(Showtime? showtime, DateTime localNow)
+    {
+        if (showtime?.Date == null || showtime.StartHour == null)
+            return false;
+
+        var start = showtime.Date.Value.ToDateTime(showtime.StartHour.Value);
+        var durationMinutes = showtime.Movie?.Duration is > 0 ? showtime.Movie.Duration.Value : 120;
+        return localNow > start.AddMinutes(durationMinutes);
+    }
+
+    /// <summary>
+    /// Lazy Expiration: giải phóng mọi đơn Pending đã quá 10 phút giữ ghế.
+    /// Thứ tự bắt buộc: lấy danh sách ghế từ Ticket trước -> đổi Showtime_Seat về Available -> XÓA Ticket (+ Booking_Promotion) -> Booking = Expired.
+    /// </summary>
+    public static async Task<int> ExpireStaleBookingsAsync(
+        ApplicationDbContext context,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        var expiredBookings = await context.Bookings
+            .Include(b => b.Payments)
+            .Include(b => b.BookingPromotions)
+            .Include(b => b.Tickets)
+                .ThenInclude(t => t.ShowtimeSeat)
+            .Where(b => (b.Status == BookingStatus.Pending || b.Status == "PENDING") && b.ExpiredAt <= utcNow)
+            .ToListAsync(cancellationToken);
+
+        if (expiredBookings.Count == 0)
+            return 0;
+
+        foreach (var expiredBooking in expiredBookings)
+        {
+            // 1. Lấy danh sách ghế từ Ticket trước và trả về Available (chỉ khi đang Held)
+            var heldSeats = expiredBooking.Tickets
+                .Select(t => t.ShowtimeSeat)
+                .Where(s => s != null && string.Equals(s.Status?.Trim(), ShowtimeSeatStatus.Held, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            foreach (var seat in heldSeats)
+            {
+                seat!.Status = ShowtimeSeatStatus.Available;
+            }
+
+            // 2. XÓA Ticket tạm và Booking_Promotion (nếu có) để giải phóng unique index UQ_Ticket_ShowtimeSeat
+            if (expiredBooking.Tickets.Count > 0)
+            {
+                context.Tickets.RemoveRange(expiredBooking.Tickets);
+            }
+
+            if (expiredBooking.BookingPromotions.Count > 0)
+            {
+                context.BookingPromotions.RemoveRange(expiredBooking.BookingPromotions);
+            }
+
+            // 3. Đổi Payment Pending (nếu có từ cổng thanh toán thật) sang Failed
+            foreach (var pendingPayment in expiredBooking.Payments.Where(p =>
+                         string.Equals(p.PaymentStatus?.Trim(), PaymentStatusValues.Pending, StringComparison.OrdinalIgnoreCase)))
+            {
+                pendingPayment.PaymentStatus = PaymentStatusValues.Failed;
+                pendingPayment.PaymentDate ??= utcNow;
+            }
+
+            // 4. Đánh dấu Booking hết hạn
+            expiredBooking.Status = BookingStatus.Expired;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        return expiredBookings.Count;
+    }
+
+    public static async Task<int> ExpirePastUnusedTicketsAsync(
+        ApplicationDbContext context,
+        int? customerId = null,
+        int? bookingId = null,
+        CancellationToken cancellationToken = default)
+    {
+        // Chỉ xét các vé thuộc đơn đã thanh toán thành công (Booking.Status = Confirmed)
+        var query = context.Tickets
+            .Include(t => t.Booking)
+            .Include(t => t.ShowtimeSeat)
+                .ThenInclude(ss => ss!.Showtime)
+                    .ThenInclude(s => s!.Movie)
+            .Where(t => (t.Status == TicketStatus.Unused || t.Status == "VALID") &&
+                        t.Booking != null &&
+                        (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID"));
+
+        if (customerId.HasValue)
+            query = query.Where(t => t.Booking!.CustomerId == customerId.Value);
+
+        if (bookingId.HasValue)
+            query = query.Where(t => t.BookingId == bookingId.Value);
+
+        var candidateTickets = await query.ToListAsync(cancellationToken);
+        var localNow = DateTime.Now;
+        var updated = 0;
+
+        foreach (var ticket in candidateTickets)
+        {
+            if (IsShowtimeEnded(ticket.ShowtimeSeat?.Showtime, localNow))
+            {
+                ticket.Status = TicketStatus.Expired;
+                updated++;
+            }
+        }
+
+        if (updated > 0)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    /// Validate mã khuyến mãi và tính số tiền giảm (dùng chung cho /promotion/preview và /pay).
+    /// KHÔNG ghi DB. Chỉ đếm lượt dùng trên các Booking đã Confirmed.
+    /// </summary>
+    public static async Task<PromotionValidationResult> ValidatePromotionAsync(
+        ApplicationDbContext context,
+        int customerId,
+        string? rawCode,
+        decimal subtotal,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(rawCode))
+            return new(false, 400, "Vui lòng nhập mã khuyến mãi.", null, 0m, subtotal);
+
+        var trimmed = rawCode.Trim();
+        var upperCode = trimmed.ToUpperInvariant();
+
+        var promotion = await context.Promotions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Code != null && p.Code.ToUpper() == upperCode, cancellationToken);
+
+        if (promotion == null)
+            return new(false, 400, $"Mã khuyến mãi \"{trimmed}\" không tồn tại.", null, 0m, subtotal);
+
+        if (!string.Equals(promotion.Status?.Trim(), "Active", StringComparison.OrdinalIgnoreCase))
+            return new(false, 400, "Mã khuyến mãi hiện không khả dụng.", null, 0m, subtotal);
+
+        var localNow = DateTime.Now;
+        if (promotion.StartDate.HasValue && promotion.StartDate.Value > localNow)
+            return new(false, 400, "Mã khuyến mãi chưa đến thời gian áp dụng.", null, 0m, subtotal);
+
+        if (promotion.EndDate.HasValue && promotion.EndDate.Value < localNow)
+            return new(false, 400, "Mã khuyến mãi đã hết hạn sử dụng.", null, 0m, subtotal);
+
+        if (!promotion.DiscountValue.HasValue || promotion.DiscountValue <= 0)
+            return new(false, 400, "Giá trị mã khuyến mãi không hợp lệ.", null, 0m, subtotal);
+
+        if (promotion.MinOrderAmount.HasValue && subtotal < promotion.MinOrderAmount.Value)
+            return new(false, 400, $"Đơn hàng tối thiểu để dùng mã là {promotion.MinOrderAmount.Value:N0}đ.", null, 0m, subtotal);
+
+        // Chỉ tính lượt dùng trên các Booking đã Confirmed
+        var usedCount = await context.BookingPromotions.CountAsync(
+            bp => bp.PromotionId == promotion.PromotionId &&
+                  bp.Booking != null &&
+                  (bp.Booking.Status == BookingStatus.Confirmed || bp.Booking.Status == "PAID"),
+            cancellationToken);
+
+        if (promotion.UsageLimit.HasValue && usedCount >= promotion.UsageLimit.Value)
+            return new(false, 409, "Mã khuyến mãi đã hết lượt sử dụng.", null, 0m, subtotal);
+
+        if (promotion.UsagePerCustomer.HasValue)
+        {
+            var customerUsedCount = await context.BookingPromotions.CountAsync(
+                bp => bp.PromotionId == promotion.PromotionId &&
+                      bp.Booking != null &&
+                      bp.Booking.CustomerId == customerId &&
+                      (bp.Booking.Status == BookingStatus.Confirmed || bp.Booking.Status == "PAID"),
+                cancellationToken);
+
+            if (customerUsedCount >= promotion.UsagePerCustomer.Value)
+                return new(false, 409, "Bạn đã sử dụng mã khuyến mãi quá số lần cho phép.", null, 0m, subtotal);
+        }
+
+        decimal discount;
+        try
+        {
+            discount = CalculateDiscount(promotion, subtotal);
+        }
+        catch (ArgumentException ex)
+        {
+            return new(false, 400, ex.Message, null, 0m, subtotal);
+        }
+
+        var totalAmount = Math.Max(0m, subtotal - discount);
+        return new(true, 200, null, promotion, discount, totalAmount);
+    }
+
+    public static decimal CalculateDiscount(Promotion promotion, decimal subtotal)
+    {
+        var type = promotion.DiscountType?.Trim().ToUpperInvariant();
+        var value = promotion.DiscountValue!.Value;
+        decimal discount = type is "PERCENT" or "PERCENTAGE" or "PERCENT_DISCOUNT"
+            ? Math.Round(subtotal * value / 100m, 0, MidpointRounding.AwayFromZero)
+            : type is "FIXED" or "AMOUNT" or "FIXED_AMOUNT"
+                ? value
+                : throw new ArgumentException("Loại khuyến mãi không được hỗ trợ.");
+
+        if (promotion.MaxDiscountAmount.HasValue && promotion.MaxDiscountAmount.Value > 0)
+            discount = Math.Min(discount, promotion.MaxDiscountAmount.Value);
+
+        return Math.Min(Math.Max(0m, discount), subtotal);
+    }
+
+    /// <summary>
+    /// Luồng B (Bấm "Tiếp tục" bước 2 -> 3): Giữ ghế 10 phút.
+    /// Tạo Booking (Pending) + UPDATE Showtime_Seat có điều kiện (Available -> Held) + tạo Ticket tạm (Unused, Barcode = NULL).
+    /// KHÔNG tạo Payment, BookingQR, Invoice, Invoice_Detail.
+    /// </summary>
+    public async Task<PaymentAttemptResponse> CreateAttemptAsync(
+        int userId,
+        CreatePaymentAttemptRequest request,
+        Guid idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.SeatIds.Count is < 1 or > 8 ||
+            request.SeatIds.Any(id => id <= 0) ||
+            request.SeatIds.Distinct().Count() != request.SeatIds.Count)
+        {
+            throw new ArgumentException("Danh sách ghế không hợp lệ hoặc bị trùng (tối đa 8 ghế).");
+        }
 
         var cacheKey = $"idempotency:{userId}:{idempotencyKey}";
         if (_cache.TryGetValue<int>(cacheKey, out var existingId))
         {
-            return await GetResponseAsync(existingId);
+            return await GetResponseAsync(existingId, cancellationToken);
         }
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
             var now = DateTime.UtcNow;
-            var customer = await _context.Customers.FirstOrDefaultAsync(c => c.UserId == userId)
+            if (!await IsAccountActiveAsync(_context, userId, cancellationToken))
+                throw new InvalidOperationException("Tài khoản không hoạt động hoặc đã bị khóa.");
+
+            var customer = await _context.Customers
+                .FirstOrDefaultAsync(c => c.UserId == userId, cancellationToken)
                 ?? throw new InvalidOperationException("Tài khoản chưa có hồ sơ khách hàng.");
 
-            var expired = await _context.Bookings.Include(b => b.Tickets)
-                .Where(b => b.Status == "PENDING" && b.ExpiredAt <= now).ToListAsync();
-            foreach (var expiredBooking in expired)
-            {
-                expiredBooking.Status = "EXPIRED";
-                _context.Tickets.RemoveRange(expiredBooking.Tickets);
-            }
+            await ExpireStaleBookingsAsync(_context, now, cancellationToken);
 
-            var showtime = await _context.Showtimes.FirstOrDefaultAsync(s => s.ShowtimeId == request.ShowtimeId);
-            if (showtime == null) throw new KeyNotFoundException("Không tìm thấy suất chiếu.");
+            var showtime = await _context.Showtimes
+                .AsNoTracking()
+                .Include(s => s.Movie)
+                .Include(s => s.Room)
+                    .ThenInclude(r => r!.Cinema)
+                .FirstOrDefaultAsync(s => s.ShowtimeId == request.ShowtimeId, cancellationToken);
 
-            // Hỗ trợ cả trạng thái ACTIVE và OPEN để đồng bộ tuyệt đối với DB
-            var activeStatuses = new[] { "ACTIVE", "OPEN" };
-            if (!activeStatuses.Contains(showtime.Status?.ToUpperInvariant()))
+            if (showtime == null)
+                throw new KeyNotFoundException("Không tìm thấy suất chiếu.");
+
+            if (showtime.Movie == null || MovieStatus.Normalize(showtime.Movie.Status) != MovieStatus.NowShowing)
+                throw new InvalidOperationException("Phim hiện không còn mở đặt vé.");
+
+            if (showtime.Room?.Cinema == null || CinemaStatus.Normalize(showtime.Room.Cinema.Status) != CinemaStatus.Opened)
+                throw new InvalidOperationException("Rạp chiếu hiện tạm không mở cửa.");
+
+            if (RoomStatus.Normalize(showtime.Room.Status) != RoomStatus.Active)
+                throw new InvalidOperationException("Phòng chiếu hiện không khả dụng.");
+
+            if (ShowtimeStatus.Normalize(showtime.Status) != ShowtimeStatus.Active)
                 throw new InvalidOperationException("Suất chiếu không còn hoạt động.");
 
-            var seats = await _context.ShowtimeSeats.Where(s => s.ShowtimeId == request.ShowtimeId && s.SeatId.HasValue && request.SeatIds.Contains(s.SeatId.Value)).ToListAsync();
-            if (seats.Count != request.SeatIds.Count) throw new ArgumentException("Một hoặc nhiều ghế không thuộc suất chiếu này.");
-            if (seats.Any(s => s.Price is null or <= 0)) throw new InvalidOperationException("Giá ghế không hợp lệ.");
-            if (seats.Any(s => s.Status != "AVAILABLE")) throw new InvalidOperationException("Một hoặc nhiều ghế không còn trống.");
+            var nowVn = VietnamTime.Now;
+            if (!VietnamTime.IsShowtimeOpenForBooking(showtime.Date, showtime.StartHour, _bookingCutoffMinutes, nowVn))
+                throw new InvalidOperationException(
+                    $"Suất chiếu đã đóng đặt vé, chỉ nhận đặt vé trước giờ chiếu ít nhất {_bookingCutoffMinutes} phút.");
 
+            // Tải thông tin ghế kèm UPDLOCK để tránh deadlock S->X khi 2 khách bấm "Tiếp tục" đồng thời
+            var seats = await _context.ShowtimeSeats
+                .FromSqlInterpolated($"SELECT * FROM dbo.Showtime_Seat WITH (UPDLOCK, ROWLOCK) WHERE ShowtimeID = {request.ShowtimeId}")
+                .AsNoTracking()
+                .Include(s => s.Seat)
+                .Where(s => s.SeatId.HasValue && request.SeatIds.Contains(s.SeatId.Value))
+                .ToListAsync(cancellationToken);
+
+            if (seats.Count != request.SeatIds.Count)
+                throw new ArgumentException("Một hoặc nhiều ghế không thuộc suất chiếu này.");
+
+            if (seats.Any(s => s.Price is null or <= 0))
+                throw new InvalidOperationException("Giá ghế không hợp lệ.");
+
+            // Lớp kiểm tra 2: phòng dữ liệu lệch giữa Showtime_Seat và Ticket + Booking
             var showtimeSeatIds = seats.Select(s => s.ShowtimeSeatId).ToList();
-            var occupied = await _context.Tickets.Include(t => t.Booking)
+            var occupiedShowtimeSeatIds = await _context.Tickets
+                .AsNoTracking()
+                .Include(t => t.Booking)
                 .Where(t => t.ShowtimeSeatId.HasValue && showtimeSeatIds.Contains(t.ShowtimeSeatId.Value))
-                .Where(t => t.Status == "VALID" || t.Status == "PRINTED" || (t.Status == "HELD" && t.Booking!.Status == "PENDING" && t.Booking.ExpiredAt > now))
-                .AnyAsync();
+                .Where(t =>
+                    (t.Status != TicketStatus.Cancelled &&
+                     t.Status != "CANCELLED" &&
+                     t.Booking != null &&
+                     (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID")) ||
+                    ((t.Status == TicketStatus.Unused || t.Status == "HELD") &&
+                     t.Booking != null &&
+                     (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
+                     t.Booking.ExpiredAt > now))
+                .Select(t => t.ShowtimeSeatId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken);
 
-            if (occupied) throw new InvalidOperationException("Một hoặc nhiều ghế đã được đặt hoặc đang được giữ.");
+            var unavailableSeats = seats
+                .Where(s =>
+                    !string.Equals(s.Status?.Trim(), ShowtimeSeatStatus.Available, StringComparison.OrdinalIgnoreCase) ||
+                    occupiedShowtimeSeatIds.Contains(s.ShowtimeSeatId))
+                .ToList();
 
-            var amount = seats.Sum(s => s.Price!.Value);
+            if (unavailableSeats.Count > 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw BuildSeatConflictException(unavailableSeats);
+            }
+
+            // Tạo Booking (Pending, ExpiredAt = now + 10 phút)
+            var subTotal = seats.Sum(s => s.Price!.Value);
             var booking = new Booking
             {
                 CustomerId = customer.CustomerId,
                 CreatedDate = now,
                 ExpiredAt = now.AddMinutes(10),
-                SubTotal = amount,
-                TotalAmount = amount,
-                DiscountAmount = 0,
-                Status = "PENDING"
+                SubTotal = subTotal,
+                DiscountAmount = 0m,
+                TotalAmount = subTotal,
+                Status = BookingStatus.Pending
             };
 
             _context.Bookings.Add(booking);
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
 
+            // Chốt chặn chính: UPDATE có điều kiện Showtime_Seat (ai bấm "Tiếp tục" trước thì được giữ)
+            var rowsAffected = await _context.ShowtimeSeats
+                .Where(s =>
+                    s.ShowtimeId == request.ShowtimeId &&
+                    s.SeatId.HasValue &&
+                    request.SeatIds.Contains(s.SeatId.Value) &&
+                    s.Status != null &&
+                    s.Status.ToUpper() == "AVAILABLE" &&
+                    s.Price > 0)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(s => s.Status, ShowtimeSeatStatus.Held),
+                    cancellationToken);
+
+            if (rowsAffected != request.SeatIds.Count)
+            {
+                var currentNonAvailable = await _context.ShowtimeSeats
+                    .AsNoTracking()
+                    .Include(s => s.Seat)
+                    .Where(s =>
+                        s.ShowtimeId == request.ShowtimeId &&
+                        s.SeatId.HasValue &&
+                        request.SeatIds.Contains(s.SeatId.Value) &&
+                        (s.Status == null || s.Status.ToUpper() != "AVAILABLE"))
+                    .ToListAsync(cancellationToken);
+
+                await transaction.RollbackAsync(cancellationToken);
+                throw BuildSeatConflictException(currentNonAvailable.Count > 0 ? currentNonAvailable : seats);
+            }
+
+            // Tạo Ticket tạm (Unused, Barcode = NULL) làm liên kết Booking <-> Showtime_Seat
+            // KHÔNG tạo Payment, BookingQR, Invoice, Invoice_Detail ở bước này.
             _context.Tickets.AddRange(seats.Select(s => new Ticket
             {
                 BookingId = booking.BookingId,
                 ShowtimeSeatId = s.ShowtimeSeatId,
                 Price = s.Price,
-                Status = "HELD"
+                Status = TicketStatus.Unused,
+                Barcode = null
             }));
 
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
-            // Lưu Idempotency Key vào cache với thời hạn 15 phút
             _cache.Set(cacheKey, booking.BookingId, TimeSpan.FromMinutes(15));
 
             return ToResponse(booking, request.ShowtimeId, request.SeatIds);
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 1205 or 2601 or 2627)
         {
-            await transaction.RollbackAsync();
-            throw new InvalidOperationException("Một hoặc nhiều ghế bạn chọn đang được người khác giữ chỗ hoặc đặt. Vui lòng chọn lại ghế.");
+            await transaction.RollbackAsync(cancellationToken);
+            var conflicted = await FindConflictedSeatsAsync(request.ShowtimeId, request.SeatIds, cancellationToken);
+            throw BuildSeatConflictException(conflicted);
+        }
+        catch (SqlException sqlEx) when (sqlEx.Number is 1205 or 2601 or 2627)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            var conflicted = await FindConflictedSeatsAsync(request.ShowtimeId, request.SeatIds, cancellationToken);
+            throw BuildSeatConflictException(conflicted);
         }
     }
 
-    public async Task<PaymentAttemptResponse> CompleteAttemptAsync(int userId, int paymentAttemptId, string result)
+    /// <summary>
+    /// Luồng D (Quay lại bước 2 từ bước 3): Nhả ghế ngay lập tức (idempotent).
+    /// Khóa dòng Booking (UPDLOCK). Nếu Pending -> Showtime_Seat (Held -> Available), XÓA Ticket, Booking -> Cancelled.
+    /// Đã Cancelled/Expired -> 200 (không làm gì). Đã Confirmed -> 409 (tuyệt đối không xóa Ticket).
+    /// </summary>
+    public async Task<ReleaseBookingResult> ReleaseBookingAsync(
+        int userId,
+        int customerId,
+        int bookingId,
+        CancellationToken cancellationToken = default)
     {
-        result = result?.Trim().ToUpperInvariant() ?? "";
-        if (result is not ("SUCCESS" or "FAILED")) throw new ArgumentException("Kết quả thanh toán phải là SUCCESS hoặc FAILED.");
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var booking = await _context.Bookings.Include(b => b.Customer).Include(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat).ThenInclude(s => s!.Seat).FirstOrDefaultAsync(b => b.BookingId == paymentAttemptId);
-        if (booking == null) throw new KeyNotFoundException("Không tìm thấy lượt thanh toán.");
-        if (booking.Customer?.UserId != userId) throw new UnauthorizedAccessException("Bạn không có quyền thực hiện thanh toán này.");
-        if (booking.Status != "PENDING") throw new InvalidOperationException("Lượt thanh toán không còn ở trạng thái PENDING.");
+        var booking = await _context.Bookings
+            .FromSqlInterpolated($"SELECT * FROM dbo.Booking WITH (UPDLOCK, ROWLOCK) WHERE BookingID = {bookingId} AND CustomerID = {customerId}")
+            .FirstOrDefaultAsync(cancellationToken);
 
-        var now = DateTime.UtcNow;
-        var seatIds = booking.Tickets.Where(t => t.ShowtimeSeat?.SeatId != null).Select(t => t.ShowtimeSeat!.SeatId!.Value).ToList();
-        var showtimeId = booking.Tickets.FirstOrDefault()?.ShowtimeSeat?.ShowtimeId ?? 0;
+        if (booking == null)
+            throw new KeyNotFoundException("Không tìm thấy đơn đặt vé.");
 
-        if (booking.ExpiredAt <= now || result == "FAILED")
+        var ownsCustomer = await _context.Customers
+            .AsNoTracking()
+            .AnyAsync(c => c.CustomerId == customerId && c.UserId == userId, cancellationToken);
+
+        if (!ownsCustomer)
+            throw new UnauthorizedAccessException("Bạn không có quyền thao tác trên đơn đặt vé này.");
+
+        if (string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase))
         {
-            booking.Status = booking.ExpiredAt <= now ? "EXPIRED" : "FAILED";
+            throw new InvalidOperationException("Đơn đặt vé đã thanh toán thành công, không thể nhả ghế.");
+        }
 
-            // Lưu lại Payment log trạng thái FAILED phục vụ đối soát
-            _context.Payments.Add(new Payment
+        if (string.Equals(booking.Status, BookingStatus.Cancelled, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(booking.Status, BookingStatus.Expired, StringComparison.OrdinalIgnoreCase))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new ReleaseBookingResult(booking.BookingId, booking.Status!, false, new List<int>());
+        }
+
+        if (!string.Equals(booking.Status, BookingStatus.Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Trạng thái đơn đặt vé không hợp lệ để nhả ghế.");
+        }
+
+        // Lấy danh sách Showtime_SeatID từ các Ticket tạm trước khi xóa Ticket
+        var tickets = await _context.Tickets
+            .Include(t => t.ShowtimeSeat)
+            .Where(t => t.BookingId == bookingId)
+            .ToListAsync(cancellationToken);
+
+        var releasedSeatIds = new List<int>();
+        foreach (var ticket in tickets)
+        {
+            if (ticket.ShowtimeSeat != null &&
+                string.Equals(ticket.ShowtimeSeat.Status?.Trim(), ShowtimeSeatStatus.Held, StringComparison.OrdinalIgnoreCase))
+            {
+                ticket.ShowtimeSeat.Status = ShowtimeSeatStatus.Available;
+                if (ticket.ShowtimeSeat.SeatId.HasValue)
+                    releasedSeatIds.Add(ticket.ShowtimeSeat.SeatId.Value);
+            }
+        }
+
+        if (tickets.Count > 0)
+        {
+            _context.Tickets.RemoveRange(tickets);
+        }
+
+        var promotions = await _context.BookingPromotions
+            .Where(bp => bp.BookingId == bookingId)
+            .ToListAsync(cancellationToken);
+        if (promotions.Count > 0)
+        {
+            _context.BookingPromotions.RemoveRange(promotions);
+        }
+
+        var targetStatus = booking.ExpiredAt.HasValue && booking.ExpiredAt.Value <= DateTime.UtcNow
+            ? BookingStatus.Expired
+            : BookingStatus.Cancelled;
+
+        booking.Status = targetStatus;
+        booking.DiscountAmount = 0m;
+        booking.TotalAmount = booking.SubTotal;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new ReleaseBookingResult(booking.BookingId, targetStatus, true, releasedSeatIds);
+    }
+
+    /// <summary>
+    /// Luồng E (Bước 3 -> 4: "Xác nhận & Thanh toán"):
+    /// Lúc này mới tạo Payment, ghi Booking_Promotion, và (nếu SUCCESS) cấp Barcode, tạo BookingQR (Active), Invoice (Issued) + Invoice_Detail.
+    /// Nếu FAILED: tạo Payment (Failed), Booking -> Cancelled, Showtime_Seat -> Available, XÓA Ticket & Booking_Promotion.
+    /// </summary>
+    public async Task<PaymentAttemptResponse> PayBookingAsync(
+        int userId,
+        int customerId,
+        int bookingId,
+        PayBookingRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var paymentMethod = request.PaymentMethod?.Trim();
+        if (string.IsNullOrWhiteSpace(paymentMethod))
+            throw new ArgumentException("Vui lòng chọn phương thức thanh toán.");
+        if (paymentMethod.Length > 50)
+            paymentMethod = paymentMethod[..50];
+
+        var normalizedResult = string.IsNullOrWhiteSpace(request.Result)
+            ? "SUCCESS"
+            : request.Result.Trim().ToUpperInvariant();
+        if (normalizedResult is not ("SUCCESS" or "FAILED"))
+            throw new ArgumentException("Kết quả thanh toán phải là Success hoặc Failed.");
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            var booking = await _context.Bookings
+                .FromSqlInterpolated($"SELECT * FROM dbo.Booking WITH (UPDLOCK, ROWLOCK) WHERE BookingID = {bookingId} AND CustomerID = {customerId}")
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (booking == null)
+                throw new KeyNotFoundException("Không tìm thấy đơn đặt vé.");
+
+            var ownsCustomer = await _context.Customers
+                .AsNoTracking()
+                .AnyAsync(c => c.CustomerId == customerId && c.UserId == userId, cancellationToken);
+            if (!ownsCustomer)
+                throw new UnauthorizedAccessException("Bạn không có quyền thực hiện thanh toán cho đơn này.");
+
+            if (string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Đơn đặt vé này đã được thanh toán trước đó.");
+            }
+
+            if (string.Equals(booking.Status, BookingStatus.Cancelled, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(booking.Status, BookingStatus.Expired, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Đơn đặt vé đã bị hủy hoặc hết hạn, không thể thanh toán.");
+            }
+
+            if (!string.Equals(booking.Status, BookingStatus.Pending, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Đơn đặt vé không còn ở trạng thái chờ thanh toán.");
+            }
+
+            var hasExistingPayment = await _context.Payments
+                .AnyAsync(p => p.BookingId == bookingId, cancellationToken);
+            if (hasExistingPayment)
+            {
+                throw new InvalidOperationException("Đơn đặt vé này đã có giao dịch thanh toán.");
+            }
+
+            var tickets = await _context.Tickets
+                .Include(t => t.ShowtimeSeat)
+                    .ThenInclude(ss => ss!.Showtime)
+                .Where(t => t.BookingId == bookingId)
+                .ToListAsync(cancellationToken);
+
+            var existingPromos = await _context.BookingPromotions
+                .Where(bp => bp.BookingId == bookingId)
+                .ToListAsync(cancellationToken);
+
+            var now = DateTime.UtcNow;
+
+            // Hết thời gian giữ ghế 10 phút -> Booking = Expired, nhả ghế, xóa Ticket, không tạo Payment
+            if (booking.ExpiredAt.HasValue && booking.ExpiredAt.Value <= now)
+            {
+                foreach (var ticket in tickets)
+                {
+                    if (ticket.ShowtimeSeat != null &&
+                        string.Equals(ticket.ShowtimeSeat.Status?.Trim(), ShowtimeSeatStatus.Held, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ticket.ShowtimeSeat.Status = ShowtimeSeatStatus.Available;
+                    }
+                }
+
+                if (tickets.Count > 0) _context.Tickets.RemoveRange(tickets);
+                if (existingPromos.Count > 0) _context.BookingPromotions.RemoveRange(existingPromos);
+
+                booking.Status = BookingStatus.Expired;
+                booking.DiscountAmount = 0m;
+                booking.TotalAmount = booking.SubTotal;
+
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                throw new BookingExpiredException(
+                    "Đơn đặt vé đã hết thời gian giữ ghế (10 phút). Ghế đã được nhả, vui lòng chọn lại ghế.",
+                    booking.BookingId);
+            }
+
+            // Kiểm tra đủ ghế đang Held và Ticket tạm hợp lệ
+            if (tickets.Count == 0 ||
+                tickets.Any(t =>
+                    t.ShowtimeSeat == null ||
+                    t.ShowtimeSeat.Price is null or <= 0 ||
+                    !string.Equals(t.ShowtimeSeat.Status?.Trim(), ShowtimeSeatStatus.Held, StringComparison.OrdinalIgnoreCase)))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw new PaymentFailedException(
+                    "Trạng thái ghế đang giữ không còn hợp lệ. Vui lòng quay lại chọn ghế.",
+                    booking.BookingId,
+                    booking.Status ?? BookingStatus.Pending,
+                    null);
+            }
+
+            var showtimeId = tickets[0].ShowtimeSeat!.ShowtimeId ?? 0;
+            var seatIds = tickets
+                .Where(t => t.ShowtimeSeat?.SeatId != null)
+                .Select(t => t.ShowtimeSeat!.SeatId!.Value)
+                .ToList();
+
+            // 1. Tính lại giá từ đầu ở Backend + kiểm tra lại điều kiện mã giảm giá TRONG transaction
+            var subTotal = tickets.Sum(t => t.ShowtimeSeat!.Price!.Value);
+            var discountAmount = 0m;
+            Promotion? appliedPromotion = null;
+
+            if (!string.IsNullOrWhiteSpace(request.PromoCode))
+            {
+                var promoCheck = await ValidatePromotionAsync(_context, customerId, request.PromoCode, subTotal, cancellationToken);
+                if (!promoCheck.IsValid)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    if (promoCheck.StatusCode == 409)
+                        throw new InvalidOperationException(promoCheck.ErrorMessage);
+                    throw new ArgumentException(promoCheck.ErrorMessage);
+                }
+
+                appliedPromotion = promoCheck.Promotion!;
+                discountAmount = promoCheck.DiscountAmount;
+            }
+
+            var totalAmount = Math.Max(0m, subTotal - discountAmount);
+            booking.SubTotal = subTotal;
+            booking.DiscountAmount = discountAmount;
+            booking.TotalAmount = totalAmount;
+
+            if (existingPromos.Count > 0)
+            {
+                _context.BookingPromotions.RemoveRange(existingPromos);
+            }
+
+            BookingPromotion? newBookingPromo = null;
+            if (appliedPromotion != null)
+            {
+                newBookingPromo = new BookingPromotion
+                {
+                    BookingId = booking.BookingId,
+                    PromotionId = appliedPromotion.PromotionId,
+                    DiscountAmount = discountAmount,
+                    AppliedAt = now
+                };
+                _context.BookingPromotions.Add(newBookingPromo);
+            }
+
+            // 2. Xử lý FAILED (mock thất bại) trong cùng transaction
+            if (normalizedResult == "FAILED")
+            {
+                var failedPayment = new Payment
+                {
+                    BookingId = booking.BookingId,
+                    Amount = totalAmount,
+                    PaymentMethod = paymentMethod,
+                    PaymentStatus = PaymentStatusValues.Failed,
+                    PaymentDate = now,
+                    TransactionNo = $"PAY-FAIL-{Guid.NewGuid():N}"
+                };
+                _context.Payments.Add(failedPayment);
+
+                booking.Status = BookingStatus.Cancelled;
+                booking.DiscountAmount = 0m;
+                booking.TotalAmount = subTotal;
+
+                foreach (var ticket in tickets)
+                {
+                    if (ticket.ShowtimeSeat != null &&
+                        string.Equals(ticket.ShowtimeSeat.Status?.Trim(), ShowtimeSeatStatus.Held, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ticket.ShowtimeSeat.Status = ShowtimeSeatStatus.Available;
+                    }
+                }
+
+                _context.Tickets.RemoveRange(tickets);
+
+                // Xóa Booking_Promotion vừa gắn (nếu có) để mã không bị tính là đã dùng
+                if (newBookingPromo != null)
+                {
+                    _context.BookingPromotions.Remove(newBookingPromo);
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                throw new PaymentFailedException(
+                    "Thanh toán thất bại, ghế đã được nhả. Vui lòng chọn lại ghế.",
+                    booking.BookingId,
+                    BookingStatus.Cancelled,
+                    PaymentStatusValues.Failed);
+            }
+
+            // 3. Xử lý SUCCESS: tạo Payment (Success), Booking -> Confirmed, Showtime_Seat -> Booked,
+            // cấp Barcode cho Ticket, tạo BookingQR (Active), Invoice (Issued) + Invoice_Detail
+            var transactionNo = $"PAY-{Guid.NewGuid():N}";
+            var successPayment = new Payment
             {
                 BookingId = booking.BookingId,
-                Amount = booking.TotalAmount,
-                PaymentMethod = "MOCK",
-                PaymentStatus = "FAILED",
+                Amount = totalAmount,
+                PaymentMethod = paymentMethod,
+                PaymentStatus = PaymentStatusValues.Success,
                 PaymentDate = now,
-                TransactionNo = $"MOCK-FAIL-{Guid.NewGuid():N}"
+                TransactionNo = transactionNo
+            };
+            _context.Payments.Add(successPayment);
+
+            booking.Status = BookingStatus.Confirmed;
+
+            foreach (var ticket in tickets)
+            {
+                ticket.Status = TicketStatus.Unused;
+                ticket.Price = ticket.ShowtimeSeat!.Price;
+                ticket.Barcode = $"TKT-{Guid.NewGuid():N}";
+                ticket.ShowtimeSeat.Status = ShowtimeSeatStatus.Booked;
+            }
+
+            var qrToken = $"BOOKING-{Guid.NewGuid():N}";
+            _context.BookingQRs.Add(new BookingQR
+            {
+                BookingId = booking.BookingId,
+                Token = qrToken,
+                Status = "Active"
             });
 
-            _context.Tickets.RemoveRange(booking.Tickets);
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
-            return ToResponse(booking, showtimeId, seatIds);
+            var invoice = new Invoice
+            {
+                BookingId = booking.BookingId,
+                CreateDate = now,
+                Status = InvoiceStatus.Issued,
+                TotalPrice = totalAmount
+            };
+            _context.Invoices.Add(invoice);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            _context.InvoiceDetails.AddRange(tickets.Select(t => new InvoiceDetail
+            {
+                InvoiceId = invoice.InvoiceId,
+                TicketId = t.TicketId
+            }));
+
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            var response = ToResponse(booking, showtimeId, seatIds);
+            response.PaymentStatus = PaymentStatusValues.Success;
+            response.PaymentMethod = paymentMethod;
+            response.TransactionNo = transactionNo;
+            response.PromoCode = appliedPromotion?.Code;
+            response.InvoiceId = invoice.InvoiceId;
+            response.QrToken = qrToken;
+            response.Barcodes = tickets
+                .Where(t => !string.IsNullOrWhiteSpace(t.Barcode))
+                .Select(t => t.Barcode!)
+                .ToList();
+            return response;
         }
-
-        var invoice = new Invoice { BookingId = booking.BookingId, CreateDate = now, Status = "PAID", TotalPrice = booking.TotalAmount };
-        booking.Status = "PAID";
-        _context.Invoices.Add(invoice);
-        _context.Payments.Add(new Payment
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 1205 or 2601 or 2627)
         {
-            BookingId = booking.BookingId,
-            Amount = booking.TotalAmount,
-            PaymentMethod = "MOCK",
-            PaymentStatus = "SUCCESS",
-            PaymentDate = now,
-            TransactionNo = $"MOCK-{Guid.NewGuid():N}"
-        });
-
-        foreach (var ticket in booking.Tickets)
-        {
-            ticket.Status = "VALID";
-            ticket.Barcode = $"TKT-{Guid.NewGuid():N}";
+            await transaction.RollbackAsync(cancellationToken);
+            throw new InvalidOperationException("Đơn đặt vé đang được xử lý thanh toán hoặc đã hoàn tất.");
         }
-
-        var qrToken = $"BOOKING-{Guid.NewGuid():N}";
-        _context.BookingQRs.Add(new BookingQR
-        {
-            BookingId = booking.BookingId,
-            Token = qrToken,
-            Status = "Active"
-        });
-
-        await _context.SaveChangesAsync();
-        _context.InvoiceDetails.AddRange(booking.Tickets.Select(t => new InvoiceDetail { InvoiceId = invoice.InvoiceId, TicketId = t.TicketId }));
-        await _context.SaveChangesAsync();
-        await transaction.CommitAsync();
-
-        var response = ToResponse(booking, showtimeId, seatIds);
-        response.QrToken = qrToken;
-        response.Barcodes = booking.Tickets.Where(t => !string.IsNullOrWhiteSpace(t.Barcode)).Select(t => t.Barcode!).ToList();
-        return response;
     }
 
-    private async Task<PaymentAttemptResponse> GetResponseAsync(int bookingId)
+    /// <summary>
+    /// Tương thích ngược cho endpoint cũ POST /api/payments/mock/{paymentAttemptId}/complete.
+    /// </summary>
+    public async Task<PaymentAttemptResponse> CompleteAttemptAsync(
+        int userId,
+        int paymentAttemptId,
+        string result,
+        CancellationToken cancellationToken = default)
     {
-        var booking = await _context.Bookings.Include(b => b.BookingQRs).Include(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat).FirstOrDefaultAsync(b => b.BookingId == bookingId) ?? throw new KeyNotFoundException("Không tìm thấy lượt thanh toán.");
-        var response = ToResponse(booking, booking.Tickets.FirstOrDefault()?.ShowtimeSeat?.ShowtimeId ?? 0, booking.Tickets.Where(t => t.ShowtimeSeat?.SeatId != null).Select(t => t.ShowtimeSeat!.SeatId!.Value).ToList());
-        response.QrToken = booking.BookingQRs.Where(q => q.Status == "Active").Select(q => q.Token).FirstOrDefault();
-        response.Barcodes = booking.Tickets.Where(t => !string.IsNullOrWhiteSpace(t.Barcode)).Select(t => t.Barcode!).ToList();
+        var customerId = await _context.Bookings
+            .AsNoTracking()
+            .Where(b => b.BookingId == paymentAttemptId)
+            .Select(b => b.CustomerId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (!customerId.HasValue)
+            throw new KeyNotFoundException("Không tìm thấy lượt thanh toán.");
+
+        var existingPromoCode = await _context.BookingPromotions
+            .AsNoTracking()
+            .Include(bp => bp.Promotion)
+            .Where(bp => bp.BookingId == paymentAttemptId)
+            .Select(bp => bp.Promotion != null ? bp.Promotion.Code : null)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        try
+        {
+            return await PayBookingAsync(
+                userId,
+                customerId.Value,
+                paymentAttemptId,
+                new PayBookingRequest
+                {
+                    PaymentMethod = "MOCK",
+                    PromoCode = existingPromoCode,
+                    Result = result
+                },
+                cancellationToken);
+        }
+        catch (PaymentFailedException)
+        {
+            return await GetResponseAsync(paymentAttemptId, cancellationToken);
+        }
+        catch (BookingExpiredException)
+        {
+            return await GetResponseAsync(paymentAttemptId, cancellationToken);
+        }
+    }
+
+    private async Task<List<ShowtimeSeat>> FindConflictedSeatsAsync(
+        int showtimeId,
+        List<int> seatIds,
+        CancellationToken cancellationToken)
+    {
+        var nonAvailable = await _context.ShowtimeSeats
+            .AsNoTracking()
+            .Include(s => s.Seat)
+            .Where(s =>
+                s.ShowtimeId == showtimeId &&
+                s.SeatId.HasValue &&
+                seatIds.Contains(s.SeatId.Value) &&
+                (s.Status == null || s.Status.ToUpper() != "AVAILABLE"))
+            .ToListAsync(cancellationToken);
+
+        if (nonAvailable.Count > 0)
+            return nonAvailable;
+
+        // Fallback nếu tranh chấp xảy ra trước khi giao dịch thắng kịp commit
+        return await _context.ShowtimeSeats
+            .AsNoTracking()
+            .Include(s => s.Seat)
+            .Where(s => s.ShowtimeId == showtimeId && s.SeatId.HasValue && seatIds.Contains(s.SeatId.Value))
+            .ToListAsync(cancellationToken);
+    }
+
+    private static SeatHoldConflictException BuildSeatConflictException(List<ShowtimeSeat> conflictedSeats)
+    {
+        var ids = conflictedSeats
+            .Where(s => s.SeatId.HasValue)
+            .Select(s => s.SeatId!.Value)
+            .Distinct()
+            .ToList();
+
+        var numbers = conflictedSeats
+            .Where(s => s.Seat != null)
+            .Select(s => $"{s.Seat!.Row?.Trim()}{s.Seat.Column?.Trim()}")
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct()
+            .OrderBy(n => n)
+            .ToList();
+
+        var message = numbers.Count > 0
+            ? $"Ghế {string.Join(", ", numbers)} đã được người khác giữ hoặc đặt. Vui lòng chọn lại ghế."
+            : "Một hoặc nhiều ghế bạn chọn đã được người khác giữ hoặc đặt. Vui lòng chọn lại ghế.";
+
+        return new SeatHoldConflictException(message, ids, numbers);
+    }
+
+    private async Task<PaymentAttemptResponse> GetResponseAsync(int bookingId, CancellationToken cancellationToken = default)
+    {
+        var booking = await _context.Bookings
+            .AsNoTracking()
+            .Include(b => b.Payments)
+            .Include(b => b.Invoice)
+            .Include(b => b.BookingQRs)
+            .Include(b => b.BookingPromotions)
+                .ThenInclude(bp => bp.Promotion)
+            .Include(b => b.Tickets)
+                .ThenInclude(t => t.ShowtimeSeat)
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId, cancellationToken)
+            ?? throw new KeyNotFoundException("Không tìm thấy đơn đặt vé.");
+
+        var isConfirmed = string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) ||
+                          string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase);
+
+        var latestPayment = booking.Payments
+            .OrderByDescending(p => p.PaymentDate)
+            .ThenByDescending(p => p.PaymentId)
+            .FirstOrDefault();
+
+        var response = ToResponse(
+            booking,
+            booking.Tickets.FirstOrDefault()?.ShowtimeSeat?.ShowtimeId ?? 0,
+            booking.Tickets.Where(t => t.ShowtimeSeat?.SeatId != null).Select(t => t.ShowtimeSeat!.SeatId!.Value).ToList());
+
+        response.PaymentStatus = latestPayment?.PaymentStatus;
+        response.PaymentMethod = latestPayment?.PaymentMethod;
+        response.TransactionNo = latestPayment?.TransactionNo;
+        response.PromoCode = booking.BookingPromotions.Select(bp => bp.Promotion?.Code).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+        response.InvoiceId = booking.Invoice?.InvoiceId;
+        response.QrToken = isConfirmed
+            ? booking.BookingQRs.Where(q => q.Status == "Active").Select(q => q.Token).FirstOrDefault()
+            : null;
+        response.Barcodes = isConfirmed
+            ? booking.Tickets.Where(t => !string.IsNullOrWhiteSpace(t.Barcode)).Select(t => t.Barcode!).ToList()
+            : new List<string>();
         return response;
     }
 
@@ -194,10 +1055,12 @@ public class PaymentService
         PaymentAttemptId = booking.BookingId,
         ShowtimeId = showtimeId,
         SeatIds = seatIds,
-        Amount = booking.TotalAmount ?? 0,
-        Status = booking.Status ?? "PENDING",
+        SubTotal = booking.SubTotal ?? booking.TotalAmount ?? 0m,
+        DiscountAmount = booking.DiscountAmount ?? 0m,
+        Amount = booking.TotalAmount ?? 0m,
+        Status = booking.Status ?? BookingStatus.Pending,
         ExpiresAt = booking.ExpiredAt ?? DateTime.UtcNow,
-        RemainingSeconds = booking.ExpiredAt.HasValue
+        RemainingSeconds = string.Equals(booking.Status, BookingStatus.Pending, StringComparison.OrdinalIgnoreCase) && booking.ExpiredAt.HasValue
             ? Math.Max(0, (int)Math.Ceiling((booking.ExpiredAt.Value - DateTime.UtcNow).TotalSeconds))
             : 0
     };

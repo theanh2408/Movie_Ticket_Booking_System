@@ -148,6 +148,7 @@ public partial class ApplicationDbContext : DbContext
         {
             entity.ToTable("Invoice");
 
+            entity.Property(e => e.InvoiceId).HasColumnName("InvoiceID");
             entity.Property(e => e.CreateDate).HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(50);
             entity.Property(e => e.TotalPrice).HasColumnType("decimal(18, 2)");
@@ -219,6 +220,9 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.PaymentMethod).HasMaxLength(50);
             entity.Property(e => e.PaymentStatus).HasMaxLength(50);
             entity.Property(e => e.TransactionNo).HasMaxLength(100);
+            entity.HasIndex(e => e.BookingId, "UQ_Payment_Booking")
+                .IsUnique()
+                .HasFilter("[BookingID] IS NOT NULL");
 
             entity.HasOne(d => d.Booking).WithMany(p => p.Payments)
                 .HasForeignKey(d => d.BookingId)
@@ -311,7 +315,9 @@ public partial class ApplicationDbContext : DbContext
         {
             entity.ToTable("Ticket");
 
-            entity.HasIndex(e => e.ShowtimeSeatId, "UQ_Ticket_ShowtimeSeat").IsUnique();
+            entity.HasIndex(e => e.ShowtimeSeatId, "UQ_Ticket_ShowtimeSeat")
+                .IsUnique()
+                .HasFilter("[Showtime_SeatID] IS NOT NULL AND [Status] <> N'Cancelled'");
 
             entity.Property(e => e.TicketId).HasColumnName("TicketID");
             entity.Property(e => e.BookingId).HasColumnName("Booking_ID");
@@ -319,14 +325,17 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.ShowtimeSeatId).HasColumnName("Showtime_SeatID");
             entity.Property(e => e.Status).HasMaxLength(100);
             entity.Property(e => e.Barcode).HasMaxLength(128).IsUnicode(false);
-            entity.HasIndex(e => e.Barcode).IsUnique().HasDatabaseName("UX_Ticket_Barcode");
+            entity.HasIndex(e => e.Barcode)
+                .IsUnique()
+                .HasDatabaseName("UX_Ticket_Barcode")
+                .HasFilter("[Barcode] IS NOT NULL");
 
             entity.HasOne(d => d.Booking).WithMany(p => p.Tickets)
                 .HasForeignKey(d => d.BookingId)
                 .HasConstraintName("FK_Ticket_Booking");
 
-            entity.HasOne(d => d.ShowtimeSeat).WithOne(p => p.Ticket)
-                .HasForeignKey<Ticket>(d => d.ShowtimeSeatId)
+            entity.HasOne(d => d.ShowtimeSeat).WithMany(p => p.Tickets)
+                .HasForeignKey(d => d.ShowtimeSeatId)
                 .HasConstraintName("FK_Ticket_ShowtimeSeat");
         });
 

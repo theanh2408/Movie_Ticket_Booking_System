@@ -1,217 +1,380 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { MainLayout } from '../../layouts/MainLayout';
 import { Button } from '../../components/Button';
 import bookingApi from '../../api/bookingApi';
+import {
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
+  formatShowtimeTime,
+} from '../../utils/dateFormatter';
+
+const USER_KEY = import.meta.env?.VITE_AUTH_USER_KEY || 'vibe_cinema_user';
+const TOKEN_KEY = import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token';
+const ACTIVE_CHECKOUT_KEY = 'vibe_active_checkout';
+const API_BASE_URL =
+  import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5231/api';
+
+const readStoredUser = () => {
+  try {
+    const stored =
+      localStorage.getItem(USER_KEY) ||
+      localStorage.getItem('vibe_cinema_user') ||
+      localStorage.getItem('Vibe Cinema_user');
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+};
+
+const readActiveCheckoutSession = () => {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_CHECKOUT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const clearActiveCheckoutSession = () => {
+  try {
+    sessionStorage.removeItem(ACTIVE_CHECKOUT_KEY);
+  } catch {
+    // no-op
+  }
+};
+
+const clearSavedSeatSelection = (showtimeId) => {
+  if (!showtimeId) return;
+  try {
+    sessionStorage.removeItem(`vibe_selected_seats_${showtimeId}`);
+  } catch {
+    // no-op
+  }
+};
+
+const computeRemainingSeconds = (expiresAt, fallbackSeconds = 600) => {
+  if (expiresAt) {
+    const diff = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000);
+    if (!Number.isNaN(diff)) {
+      return Math.max(0, diff);
+    }
+  }
+  return Math.max(0, Number(fallbackSeconds) || 0);
+};
 
 export const Checkout = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Booking state from SeatSelection or fallback
-  const rawState = location.state;
-  const bookingData = {
-    movieId: rawState?.movieId || 'chien-binh-vu-tru',
-    movieTitle: rawState?.movieTitle || 'Chiến Binh Vũ Trụ: Tận Thế Kỷ',
-    moviePoster:
-      rawState?.moviePoster ||
-      'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80',
-    theaterName:
-      rawState?.theaterShortName ||
-      (rawState?.theaterName?.includes('Royal Mall') ? 'Royal Mall' : rawState?.theaterName) ||
-      'Royal Mall',
-    theaterAddress: rawState?.theaterAddress || 'Tầng 5, TTTM Royal Mall, 182 Lê Thánh Tôn, Bến Nghé, Quận 1',
-    room: rawState?.room ? rawState.room.replace(/\s*\(.*?\)\s*/g, '') : 'Phòng Chiếu 1',
-    format: rawState?.format || 'IMAX 3D Laser',
-    date: rawState?.date || 'Hôm nay (07/10)',
-    time: rawState?.time || '19:30',
-    selectedSeats:
-      rawState?.selectedSeats && rawState.selectedSeats.length > 0
-        ? rawState.selectedSeats
-        : ['F07', 'F08', 'G07', 'G08'],
-    pricePerSeat: rawState?.price || 95000,
-  };
+  // Nhận thông tin đơn đang giữ (Pending) từ Bước 2 hoặc khôi phục từ sessionStorage khi F5
+  const rawState = useMemo(() => {
+    if (location.state?.bookingId) {
+      return location.state;
+    }
+    return readActiveCheckoutSession();
+  }, [location.state]);
 
-  // Payment method selection: 'vnpay' | 'momo'
+  const bookingId = rawState?.bookingId || rawState?.paymentAttemptId || null;
+  const expiresAt = rawState?.expiresAt || null;
+
+  const hasValidBooking = Boolean(
+    bookingId &&
+      rawState?.showtimeId &&
+      Array.isArray(rawState?.seatIds) &&
+      rawState.seatIds.length > 0
+  );
+
+  const bookingData = useMemo(() => {
+    const seatsList = Array.isArray(rawState?.selectedSeats) ? rawState.selectedSeats : [];
+    const seatIdsList = Array.isArray(rawState?.seatIds) ? rawState.seatIds : [];
+    return {
+      showtimeId: rawState?.showtimeId ? Number(rawState.showtimeId) : null,
+      movieId: rawState?.movieId || null,
+      movieTitle: rawState?.movieTitle || 'Phim đã chọn',
+      moviePoster:
+        rawState?.moviePoster ||
+        'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80',
+      theaterName:
+        rawState?.theaterShortName || rawState?.theaterName || 'Hệ thống rạp Vibe Cinema',
+      theaterAddress: rawState?.theaterAddress || '',
+      room: rawState?.room ? rawState.room.replace(/\s*\(.*?\)\s*/g, '') : 'Phòng chiếu',
+      format: rawState?.format || '2D Kỹ thuật số',
+      date: rawState?.date ? formatDateDDMMYYYY(rawState.date) : '',
+      time: rawState?.time ? formatShowtimeTime(rawState.time) : '',
+      selectedSeats: seatsList,
+      seatIds: seatIdsList,
+      pricePerSeat: Number(rawState?.price) || 0,
+    };
+  }, [rawState]);
+
+  const currentUser = useMemo(() => readStoredUser(), []);
+  const customerId = currentUser?.customerId ?? null;
+
+  // Bước 3: chọn phương thức thanh toán (chỉ lưu state Frontend, chưa ghi DB)
   const [paymentMethod, setPaymentMethod] = useState('vnpay');
 
-  // Promo code state
-  const [promoCode, setPromoCode] = useState('WELCOME10');
+  // Bước 3: xem thử mã giảm giá (gọi /promotion/preview, chưa ghi DB)
+  const [promoCode, setPromoCode] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoMessage, setPromoMessage] = useState('');
+  const [promoStatus, setPromoStatus] = useState(''); // 'success' | 'error' | ''
+  const [isPreviewingPromo, setIsPreviewingPromo] = useState(false);
 
-  // Current user
-  const getUser = () => {
-    try {
-      const stored =
-        localStorage.getItem('vibe_cinema_user') ||
-        localStorage.getItem('Vibe Cinema_user');
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const currentUser = getUser();
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isReleasing, setIsReleasing] = useState(false);
   const [successTicket, setSuccessTicket] = useState(null);
+  const [bookingStatus, setBookingStatus] = useState('Pending'); // 'Pending' | 'Confirmed' | 'Cancelled' | 'Expired'
+  const [shouldReturnToSeats, setShouldReturnToSeats] = useState(false);
 
-  // Backend Booking State
-  const [bookingId, setBookingId] = useState(null);
-  const [remainingSeconds, setRemainingSeconds] = useState(600);
-  const [isHoldingSeats, setIsHoldingSeats] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState(() =>
+    computeRemainingSeconds(expiresAt, rawState?.remainingSeconds ?? 600)
+  );
   const [bookingError, setBookingError] = useState('');
 
-  const selectedCount = bookingData.selectedSeats.length;
-  const rawTotal = selectedCount * bookingData.pricePerSeat;
+  const finalizedRef = useRef(false);
+
+  const selectedCount = bookingData.selectedSeats.length || bookingData.seatIds.length;
+  const initialSubTotal =
+    typeof rawState?.subTotal === 'number' && rawState.subTotal > 0
+      ? rawState.subTotal
+      : typeof rawState?.amount === 'number' && rawState.amount > 0
+      ? rawState.amount
+      : typeof rawState?.totalPrice === 'number' && rawState.totalPrice > 0
+      ? rawState.totalPrice
+      : selectedCount * bookingData.pricePerSeat;
+
+  const [subTotal, setSubTotal] = useState(initialSubTotal);
   const [discountAmount, setDiscountAmount] = useState(0);
-  const [finalTotal, setFinalTotal] = useState(rawTotal);
+  const [finalTotal, setFinalTotal] = useState(initialSubTotal);
 
-  // 1. Tự động gọi API Giữ ghế (Hold seats trong 10 phút) khi vào trang Checkout
+  const effectiveBookingError =
+    bookingError ||
+    (!currentUser || !customerId
+      ? 'Vui lòng đăng nhập bằng tài khoản khách hàng để tiếp tục thanh toán.'
+      : '');
+
+  // Đếm ngược 10 phút dựa trên expiresAt xuyên suốt bước 3 -> 4
+  const isPendingActive =
+    hasValidBooking && bookingStatus === 'Pending' && !successTicket && remainingSeconds > 0;
+
   useEffect(() => {
-    if (!currentUser) return;
-    const cid = currentUser.customerId || currentUser.userId;
-    if (!cid) return;
-    if (!rawState?.seatIds || rawState.seatIds.length === 0 || !rawState?.showtimeId) return;
+    if (!hasValidBooking || bookingStatus !== 'Pending' || successTicket) return;
 
-    let isMounted = true;
-    const holdSeats = async () => {
-      setIsHoldingSeats(true);
-      setBookingError('');
-      try {
-        const res = await bookingApi.createBooking(cid, {
-          showtimeId: Number(rawState.showtimeId),
-          seatIds: rawState.seatIds,
-        });
-        if (isMounted && res && res.data) {
-          const attempt = res.data;
-          const newBookingId = attempt.paymentAttemptId || attempt.bookingId;
-          setBookingId(newBookingId);
-          setRemainingSeconds(attempt.remainingSeconds || 600);
-          if (attempt.amount) {
-            setFinalTotal(attempt.amount);
-          }
-        }
-      } catch (err) {
-        if (isMounted) {
-          console.error('Lỗi khi giữ ghế:', err);
-          setBookingError(err?.message || 'Không thể giữ ghế. Một hoặc nhiều ghế đã được đặt hoặc đang có người giữ.');
-        }
-      } finally {
-        if (isMounted) setIsHoldingSeats(false);
-      }
-    };
-
-    holdSeats();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentUser?.customerId, currentUser?.userId, rawState?.seatIds, rawState?.showtimeId]);
-
-  // 2. Countdown đếm ngược 10 phút (600s)
-  useEffect(() => {
-    if (remainingSeconds <= 0) return;
     const timer = setInterval(() => {
       setRemainingSeconds((prev) => {
-        if (prev <= 1) {
+        const next = expiresAt
+          ? computeRemainingSeconds(expiresAt, prev - 1)
+          : Math.max(0, prev - 1);
+        if (next <= 0) {
           clearInterval(timer);
+          clearActiveCheckoutSession();
+          setBookingStatus('Expired');
+          setShouldReturnToSeats(true);
+          setBookingError(
+            'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại bước 2 chọn lại ghế.'
+          );
           return 0;
         }
-        return prev - 1;
+        return next;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [remainingSeconds]);
+  }, [hasValidBooking, bookingStatus, successTicket, expiresAt]);
 
-  // 3. Áp dụng mã khuyến mãi qua API Backend
-  const handleApplyPromo = async () => {
-    if (!promoCode.trim()) {
-      setPromoMessage('Vui lòng nhập mã ưu đãi.');
-      return;
-    }
+  // Tùy chọn: nhả ghế bằng fetch keepalive khi đóng tab (Lazy Expiration là chốt chặn dự phòng sau 10 phút)
+  useEffect(() => {
+    if (!hasValidBooking || !customerId || !bookingId) return;
 
-    const cid = currentUser?.customerId || currentUser?.userId;
-
-    if (!bookingId || !cid) {
-      // Mock fallback nếu người dùng chưa kết nối bookingId
-      if (promoCode.trim().toUpperCase() === 'WELCOME10') {
-        const disc = Math.round(rawTotal * 0.1);
-        setAppliedPromo('WELCOME10');
-        setDiscountAmount(disc);
-        setFinalTotal(Math.max(0, rawTotal - disc));
-        setPromoMessage(`Đã áp dụng mã WELCOME10: Giảm ${disc.toLocaleString('vi-VN')}đ!`);
-      } else {
-        setPromoMessage(`Mã "${promoCode}" không hợp lệ hoặc đã hết hạn.`);
+    const handlePageHide = () => {
+      if (finalizedRef.current) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+      try {
+        fetch(`${API_BASE_URL}/customers/${customerId}/bookings/${bookingId}/release`, {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+      } catch {
+        // Fallback: Lazy Expiration sẽ tự nhả sau 10 phút
       }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, [hasValidBooking, customerId, bookingId]);
+
+  // Luồng D: Quay lại bước 2 -> Gọi POST /release để NHẢ GHẾ NGAY, giữ highlight ghế đã chọn ở bước 2
+  const handleBackToSeats = useCallback(
+    async (customNotice = '') => {
+      if (isReleasing) return;
+
+      const seatReturnState = {
+        showtimeId: bookingData.showtimeId,
+        movieId: bookingData.movieId,
+        movieTitle: bookingData.movieTitle,
+        moviePoster: bookingData.moviePoster,
+        theaterName: bookingData.theaterName,
+        theaterAddress: bookingData.theaterAddress,
+        room: bookingData.room,
+        format: bookingData.format,
+        date: bookingData.date,
+        time: bookingData.time,
+        price: bookingData.pricePerSeat,
+        restoreSeatIds: bookingData.seatIds,
+        noticeMessage: customNotice || '',
+      };
+
+      if (bookingId && customerId && !finalizedRef.current && bookingStatus === 'Pending') {
+        setIsReleasing(true);
+        try {
+          await bookingApi.releaseBooking(customerId, bookingId);
+        } catch (err) {
+          // Idempotent: nếu đơn đã Expired/Cancelled hoặc mạng lỗi, vẫn cho quay lại bước 2
+          console.warn('Nhả ghế khi quay lại bước 2:', err);
+        } finally {
+          finalizedRef.current = true;
+          clearActiveCheckoutSession();
+          setIsReleasing(false);
+        }
+      } else {
+        finalizedRef.current = true;
+        clearActiveCheckoutSession();
+      }
+
+      if (bookingData.showtimeId) {
+        navigate(`/showtime/${bookingData.showtimeId}/seats`, {
+          state: seatReturnState,
+          replace: true,
+        });
+      } else {
+        navigate('/showtimes');
+      }
+    },
+    [bookingData, bookingId, customerId, bookingStatus, isReleasing, navigate]
+  );
+
+  // Luồng C: Xem thử mã giảm giá (POST /promotion/preview — KHÔNG ghi DB)
+  const handlePreviewPromo = async () => {
+    const trimmedCode = promoCode.trim();
+    if (!trimmedCode) {
+      setPromoStatus('error');
+      setPromoMessage('Vui lòng nhập mã khuyến mãi.');
       return;
     }
 
+    if (!customerId || !bookingId || bookingStatus !== 'Pending' || remainingSeconds === 0) {
+      setPromoStatus('error');
+      setPromoMessage('Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn ghế.');
+      return;
+    }
+
+    setIsPreviewingPromo(true);
+    setPromoMessage('');
     try {
-      const res = await bookingApi.applyPromotion(cid, bookingId, promoCode.trim());
-      if (res && res.data) {
-        const data = res.data;
-        setAppliedPromo(data.code || promoCode.trim());
-        const disc = data.discountAmount || 0;
+      const res = await bookingApi.previewPromotion(customerId, bookingId, trimmedCode);
+      const data = res?.data;
+      if (data) {
+        const previewedCode = data.code || trimmedCode.toUpperCase();
+        const serverSubTotal = typeof data.subTotal === 'number' ? data.subTotal : subTotal;
+        const disc = typeof data.discountAmount === 'number' ? data.discountAmount : 0;
+        const nextTotal =
+          typeof data.totalAmount === 'number'
+            ? data.totalAmount
+            : Math.max(0, serverSubTotal - disc);
+
+        setAppliedPromo(previewedCode);
+        setSubTotal(serverSubTotal);
         setDiscountAmount(disc);
-        setFinalTotal(data.totalAmount !== undefined ? data.totalAmount : Math.max(0, rawTotal - disc));
-        setPromoMessage(`Đã áp dụng mã ${data.code}: Giảm ${disc.toLocaleString('vi-VN')}đ!`);
+        setFinalTotal(nextTotal);
+        setPromoStatus('success');
+        setPromoMessage(
+          `Mã ${previewedCode} hợp lệ: Giảm ${disc.toLocaleString('vi-VN')}đ (sẽ được áp dụng khi thanh toán).`
+        );
+      } else {
+        setPromoStatus('error');
+        setPromoMessage(res?.message || `Mã "${trimmedCode}" không hợp lệ hoặc đã hết hạn.`);
       }
     } catch (err) {
-      console.error('Lỗi áp dụng mã khuyến mãi:', err);
-      setPromoMessage(err?.message || `Mã "${promoCode}" không hợp lệ hoặc đã hết hạn.`);
+      console.error('Lỗi xem thử mã khuyến mãi:', err);
+      setPromoStatus('error');
+      setPromoMessage(err?.message || `Mã "${trimmedCode}" không hợp lệ hoặc đã hết hạn.`);
+    } finally {
+      setIsPreviewingPromo(false);
     }
   };
 
-  const handleClose = () => {
-    if (window.history.length > 2) {
-      navigate(-1);
-    } else {
-      navigate('/');
-    }
+  const handleRemovePreviewPromo = () => {
+    setPromoCode('');
+    setAppliedPromo(null);
+    setDiscountAmount(0);
+    setFinalTotal(subTotal);
+    setPromoMessage('');
+    setPromoStatus('');
   };
 
-  // 4. Xác nhận & Thanh toán (gọi API /complete)
+  // Luồng E: Bấm "Xác Nhận & Thanh Toán" (POST /pay — lúc này mới tạo Payment, Booking_Promotion, QR, Invoice)
   const handleConfirmPayment = async () => {
-    if (!currentUser) {
-      const wantLogin = window.confirm(
-        'Bạn cần đăng nhập để tiến hành đặt vé và lưu vé vào tài khoản. Chuyển đến trang Đăng Nhập ngay?'
-      );
-      if (wantLogin) {
-        navigate('/login', { state: { returnUrl: '/checkout', bookingData: rawState || bookingData } });
-        return;
-      }
+    if (!currentUser || !customerId) {
+      navigate('/login', {
+        state: {
+          returnUrl: '/checkout',
+          bookingData: rawState,
+          message: 'Vui lòng đăng nhập để tiến hành thanh toán.',
+        },
+      });
       return;
     }
 
-    if (remainingSeconds === 0 && bookingId) {
-      alert('Thời gian giữ ghế đã hết hạn. Vui lòng quay lại chọn lại ghế.');
-      navigate(-1);
+    if (!bookingId || bookingStatus !== 'Pending') {
+      setBookingError('Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại bước 2 chọn lại ghế.');
+      setShouldReturnToSeats(true);
+      return;
+    }
+
+    if (remainingSeconds === 0) {
+      setBookingStatus('Expired');
+      setShouldReturnToSeats(true);
+      setBookingError('Thời gian giữ ghế đã hết hạn. Vui lòng quay lại bước 2 chọn lại ghế.');
       return;
     }
 
     setIsProcessing(true);
+    setBookingError('');
+
+    const paymentMethodName =
+      paymentMethod === 'vnpay' ? 'VNPAY-QR' : 'Ví Điện Tử MoMo / ShopeePay';
 
     try {
-      let qrToken = null;
-      let barcodes = [];
+      const res = await bookingApi.payBooking(customerId, bookingId, {
+        paymentMethod: paymentMethodName,
+        promoCode: appliedPromo || null,
+        result: 'Success',
+      });
 
-      if (bookingId) {
-        const res = await bookingApi.completePaymentMock(bookingId, 'SUCCESS');
-        if (res) {
-          qrToken = res.qrToken;
-          barcodes = res.barcodes || [];
-        }
-      }
+      const payload = res?.data ?? res;
+      const qrToken = payload?.qrToken || null;
+      const barcodes = Array.isArray(payload?.barcodes) ? payload.barcodes : [];
+      const paidAmount = typeof payload?.amount === 'number' ? payload.amount : finalTotal;
+      const invoiceId = payload?.invoiceId || null;
 
-      const randomCode = bookingId ? `CT-${bookingId}` : ('CT-' + Math.floor(100000 + Math.random() * 900000));
-      const paymentMethodName =
-        paymentMethod === 'vnpay' ? 'VNPAY-QR' : 'Ví Điện Tử MoMo / ShopeePay';
+      finalizedRef.current = true;
+      setBookingStatus('Confirmed');
+      clearActiveCheckoutSession();
+      clearSavedSeatSelection(bookingData.showtimeId);
 
+      const bookingCode = `CT-${bookingId}`;
       const newTicket = {
-        id: 'ticket-' + (bookingId || Date.now()),
-        bookingId: bookingId,
-        bookingCode: randomCode,
+        id: `ticket-${bookingId}`,
+        bookingId,
+        bookingCode,
+        invoiceId,
+        invoiceCode: invoiceId ? `HD${String(invoiceId).padStart(6, '0')}` : `HD-${bookingId}`,
         movieTitle: bookingData.movieTitle,
         moviePoster: bookingData.moviePoster,
         theaterName: bookingData.theaterName,
@@ -221,38 +384,38 @@ export const Checkout = () => {
         showDate: bookingData.date,
         showTime: bookingData.time,
         seats: bookingData.selectedSeats,
-        totalPrice: finalTotal,
-        paymentMethod: paymentMethodName,
+        totalPrice: paidAmount,
+        paymentMethod: payload?.paymentMethod || paymentMethodName,
         bookingDate: 'Vừa xong',
-        status: 'confirmed',
+        status: 'Unused',
+        bookingStatus: 'Confirmed',
+        paymentStatus: 'Success',
+        invoiceStatus: 'Issued',
         canCancel: true,
-        qrToken: qrToken || `VibeCinema_${randomCode}_${bookingData.selectedSeats.join('_')}`,
-        barcodes: barcodes,
+        qrToken: qrToken || `VibeCinema_${bookingCode}_${bookingData.selectedSeats.join('_')}`,
+        barcodes,
       };
 
       try {
         const stored = localStorage.getItem('Vibe Cinema_tickets');
         const list = stored ? JSON.parse(stored) : [];
-        const updated = [newTicket, ...list];
-        localStorage.setItem('Vibe Cinema_tickets', JSON.stringify(updated));
+        localStorage.setItem('Vibe Cinema_tickets', JSON.stringify([newTicket, ...list]));
 
-        // Đồng bộ với lịch sử giao dịch local
         const txStored = localStorage.getItem('Vibe Cinema_transactions');
         const txList = txStored ? JSON.parse(txStored) : [];
-        const now = new Date();
-        const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const timeStr = formatDateTimeDDMMYYYY(new Date());
         const newTx = {
-          id: 'tx-' + Date.now(),
+          id: `tx-${bookingId}-${Date.now()}`,
           transactionTime: timeStr,
-          paymentMethod: paymentMethodName,
-          invoiceCode: 'HD-' + randomCode.replace('CT-', ''),
+          paymentMethod: newTicket.paymentMethod,
+          invoiceCode: newTicket.invoiceCode,
           theaterInfo: `${bookingData.theaterName} - ${bookingData.room}`,
           theaterName: bookingData.theaterName,
           roomName: bookingData.room,
           movieTitle: bookingData.movieTitle,
           seats: bookingData.selectedSeats,
-          ticketCount: bookingData.selectedSeats.length,
-          totalAmount: finalTotal,
+          ticketCount: selectedCount,
+          totalAmount: paidAmount,
           status: 'Thanh toán thành công',
         };
         localStorage.setItem('Vibe Cinema_transactions', JSON.stringify([newTx, ...txList]));
@@ -261,10 +424,18 @@ export const Checkout = () => {
         // no-op
       }
 
+      setFinalTotal(paidAmount);
       setSuccessTicket(newTicket);
     } catch (err) {
-      console.error('Lỗi khi hoàn tất thanh toán:', err);
-      alert(err?.message || 'Không thể hoàn tất thanh toán. Vui lòng thử lại.');
+      console.error('Lỗi khi thanh toán:', err);
+      const errData = err?.data;
+      if (errData?.shouldReturnToSeats) {
+        finalizedRef.current = true;
+        clearActiveCheckoutSession();
+        setBookingStatus(errData.status || 'Cancelled');
+        setShouldReturnToSeats(true);
+      }
+      setBookingError(err?.message || 'Không thể hoàn tất thanh toán. Vui lòng thử lại.');
     } finally {
       setIsProcessing(false);
     }
@@ -272,6 +443,43 @@ export const Checkout = () => {
 
   const minutesRemaining = Math.floor(remainingSeconds / 60);
   const secondsRemaining = String(remainingSeconds % 60).padStart(2, '0');
+  const displayUnitPrice =
+    selectedCount > 0 ? Math.round(subTotal / selectedCount) : bookingData.pricePerSeat;
+
+  // Chặn truy cập trực tiếp /checkout khi chưa giữ ghế ở bước 2
+  if (!hasValidBooking && !successTicket) {
+    return (
+      <MainLayout>
+        <div className="w-full max-w-xl mx-auto px-4 py-20 text-center space-y-5">
+          <div className="size-16 rounded-full bg-surface-low border border-white/10 text-amber-400 flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-[36px]">confirmation_number</span>
+          </div>
+          <h1 className="font-headline text-2xl font-bold text-white">
+            Chưa có đơn giữ ghế hợp lệ
+          </h1>
+          <p className="text-sm text-zinc-400">
+            Vui lòng chọn phim, suất chiếu và vị trí ghế ngồi ở bước 2 rồi bấm &ldquo;Tiếp tục&rdquo; để giữ ghế.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <Link to="/showtimes">
+              <Button variant="primary" size="md" icon="schedule">
+                Xem Lịch Chiếu
+              </Button>
+            </Link>
+            <Link to="/">
+              <Button variant="secondary" size="md" icon="home">
+                Về Trang Chủ
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </MainLayout>
+    );
+  }
+
+  const canPreviewPromo = isPendingActive && !isPreviewingPromo && !isProcessing && !isReleasing;
+  const canConfirmPayment =
+    isPendingActive && !shouldReturnToSeats && !isProcessing && !isReleasing && Boolean(customerId);
 
   return (
     <MainLayout>
@@ -280,22 +488,22 @@ export const Checkout = () => {
         {!successTicket && (
           <div className="mb-6 p-4 rounded-2xl bg-surface-low border border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-amber-400 text-2xl animate-spin">
-                timer
-              </span>
+              <span className="material-symbols-outlined text-amber-400 text-2xl">timer</span>
               <div>
-                <span className="text-sm font-semibold text-white">Thời gian giữ vé:</span>
+                <span className="text-sm font-semibold text-white">Thời gian giữ ghế:</span>
                 <p className="text-xs text-outline">
-                  Vui lòng hoàn tất thanh toán trước khi thời gian giữ ghế kết thúc.
+                  Vui lòng hoàn tất thanh toán trước khi hết 10 phút giữ ghế. Quay lại bước 2 sẽ nhả ghế ngay.
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className={`font-mono text-xl sm:text-2xl font-black px-4 py-1.5 rounded-xl border ${
-                remainingSeconds < 120 
-                  ? 'bg-red-500/20 text-red-400 border-red-500/40 animate-pulse' 
-                  : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-              }`}>
+              <span
+                className={`font-mono text-xl sm:text-2xl font-black px-4 py-1.5 rounded-xl border ${
+                  remainingSeconds < 120
+                    ? 'bg-red-500/20 text-red-400 border-red-500/40 animate-pulse'
+                    : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                }`}
+              >
                 {minutesRemaining}:{secondsRemaining}
               </span>
             </div>
@@ -303,15 +511,26 @@ export const Checkout = () => {
         )}
 
         {/* Error Alert */}
-        {bookingError && (
-          <div className="mb-6 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-3">
-            <span className="material-symbols-outlined text-red-400">error</span>
-            <span>{bookingError}</span>
+        {effectiveBookingError && (
+          <div className="mb-6 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="material-symbols-outlined text-red-400 shrink-0">error</span>
+              <span>{effectiveBookingError}</span>
+            </div>
+            {shouldReturnToSeats && bookingData.showtimeId && (
+              <button
+                type="button"
+                onClick={() => handleBackToSeats(effectiveBookingError)}
+                className="px-4 py-2 rounded-xl bg-red-500/25 hover:bg-red-500/35 text-red-100 text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+              >
+                Quay lại bước 2 chọn ghế
+              </button>
+            )}
           </div>
         )}
 
         {successTicket ? (
-          /* SUCCESS VIEW (Step 4 Success) */
+          /* STEP 4: SUCCESS VIEW */
           <div className="py-8 space-y-6 max-w-2xl mx-auto">
             <div className="text-center space-y-2">
               <div className="size-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto text-3xl">
@@ -321,10 +540,11 @@ export const Checkout = () => {
                 Đặt Vé &amp; Thanh Toán Thành Công!
               </h1>
               <p className="text-xs text-zinc-400">
-                Phương thức: <span className="text-white font-medium">{successTicket.paymentMethod}</span>.
-                Mã đặt vé là{' '}
-                <span className="text-amber-400 font-bold">#{successTicket.bookingCode}</span>.
-                Vui lòng xuất trình mã QR tại rạp để vào xem phim.
+                Phương thức:{' '}
+                <span className="text-white font-medium">{successTicket.paymentMethod}</span>. Mã
+                đặt vé là{' '}
+                <span className="text-amber-400 font-bold">#{successTicket.bookingCode}</span>. Vui
+                lòng xuất trình mã QR tại rạp để vào xem phim.
               </p>
             </div>
 
@@ -361,7 +581,9 @@ export const Checkout = () => {
               <div className="p-6 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs border-b border-white/5">
                 <div>
                   <span className="text-[10px] text-zinc-400 uppercase block">Ngày chiếu</span>
-                  <span className="font-semibold text-white">{successTicket.showDate}</span>
+                  <span className="font-semibold text-white">
+                    {formatDateDDMMYYYY(successTicket.showDate)}
+                  </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-zinc-400 uppercase block">Suất chiếu</span>
@@ -386,8 +608,10 @@ export const Checkout = () => {
                     Vé Điện Tử Mã QR Một Chiều
                   </div>
                   <p className="text-[11px] text-zinc-400 max-w-sm">
-                    Mã Token: <span className="font-mono text-amber-400">{successTicket.qrToken}</span>.
-                    Quét trực tiếp tại cổng rạp. Hỗ trợ hoàn hủy vé trong vòng 30 phút sau khi thanh toán.
+                    Mã Token:{' '}
+                    <span className="font-mono text-amber-400">{successTicket.qrToken}</span>. Quét
+                    trực tiếp tại cổng rạp. Hỗ trợ hoàn hủy vé trong vòng 30 phút sau khi thanh
+                    toán.
                   </p>
                 </div>
 
@@ -406,11 +630,6 @@ export const Checkout = () => {
 
             {/* Actions */}
             <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
-              <Link to="/my-tickets">
-                <Button variant="primary" size="lg" icon="receipt_long">
-                  Xem Trong Lịch Sử Đặt Vé
-                </Button>
-              </Link>
               <Link to="/">
                 <Button variant="secondary" size="lg" icon="home">
                   Về Trang Chủ
@@ -419,9 +638,9 @@ export const Checkout = () => {
             </div>
           </div>
         ) : (
-          /* STEP 3 CHECKOUT VIEW */
+          /* STEP 3: CHECKOUT VIEW */
           <div className="space-y-8">
-            {/* Top Bar matching image */}
+            {/* Top Bar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4">
               {/* Left: Movie Header Info */}
               <div className="flex items-center gap-3 sm:gap-4">
@@ -434,13 +653,6 @@ export const Checkout = () => {
                   <h1 className="font-headline text-lg sm:text-xl font-bold text-white tracking-wide">
                     {bookingData.movieTitle}
                   </h1>
-                  <div className="flex items-center gap-2 text-xs sm:text-sm text-zinc-400 mt-0.5">
-                    <span>{bookingData.theaterName}</span>
-                    <span className="text-zinc-600">•</span>
-                    <span className="text-amber-400 font-semibold">{bookingData.format}</span>
-                    <span className="text-zinc-600">•</span>
-                    <span>{bookingData.time}</span>
-                  </div>
                 </div>
               </div>
 
@@ -448,19 +660,27 @@ export const Checkout = () => {
               <div className="flex items-center gap-3 sm:gap-5 self-end md:self-center">
                 <div className="flex items-center text-xs sm:text-sm font-medium text-zinc-400">
                   <Link
-                    to={`/movie/${bookingData.movieId}`}
+                    to={bookingData.movieId ? `/movies/${bookingData.movieId}` : '/showtimes'}
+                    onClick={() => {
+                      if (bookingId && customerId && !finalizedRef.current && bookingStatus === 'Pending') {
+                        finalizedRef.current = true;
+                        clearActiveCheckoutSession();
+                        bookingApi.releaseBooking(customerId, bookingId).catch(() => {});
+                      }
+                    }}
                     className="hover:text-white transition-colors"
                   >
                     1. Suất chiếu
                   </Link>
                   <span className="mx-2 text-zinc-600">/</span>
-                  <Link
-                    to={`/showtime/${bookingData.movieId}/seats`}
-                    state={rawState || bookingData}
-                    className="hover:text-white transition-colors"
+                  <button
+                    type="button"
+                    disabled={isReleasing || isProcessing}
+                    onClick={() => handleBackToSeats()}
+                    className="hover:text-white transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    2. Chọn ghế
-                  </Link>
+                    {isReleasing ? 'Đang nhả ghế...' : '2. Chọn ghế'}
+                  </button>
                   <span className="mx-2 text-zinc-600">/</span>
                   <span className="bg-[#e50914] text-white font-bold px-3.5 py-1 rounded-full text-xs sm:text-sm inline-flex items-center shadow-md">
                     3. Thanh toán
@@ -469,9 +689,10 @@ export const Checkout = () => {
 
                 <button
                   type="button"
-                  onClick={handleClose}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#1c202c] hover:bg-[#262c3e] text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                  title="Đóng / Quay lại"
+                  disabled={isReleasing || isProcessing}
+                  onClick={() => handleBackToSeats()}
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#1c202c] hover:bg-[#262c3e] text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                  title="Quay lại bước 2 và nhả ghế"
                 >
                   <span className="material-symbols-outlined text-xl">close</span>
                 </button>
@@ -480,7 +701,7 @@ export const Checkout = () => {
 
             {/* Main 2-column Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left Column: Payment Methods & Promo Code */}
+              {/* Left Column: Payment Methods & Promo Preview */}
               <div className="lg:col-span-7 space-y-6">
                 <div>
                   <h2 className="text-lg sm:text-xl font-bold text-white mb-4">
@@ -511,7 +732,6 @@ export const Checkout = () => {
                         </div>
                       </div>
 
-                      {/* Radio Indicator */}
                       <div className="shrink-0 pl-3">
                         {paymentMethod === 'vnpay' ? (
                           <div className="w-5 h-5 rounded-full border-2 border-red-600 flex items-center justify-center">
@@ -534,9 +754,7 @@ export const Checkout = () => {
                     >
                       <div className="flex items-center gap-4">
                         <div className="w-12 h-12 rounded-xl bg-[#1e1912] border border-amber-500/40 flex items-center justify-center shrink-0 text-amber-400 shadow-inner">
-                          <span className="material-symbols-outlined text-[24px]">
-                            payments
-                          </span>
+                          <span className="material-symbols-outlined text-[24px]">payments</span>
                         </div>
                         <div>
                           <div className="font-bold text-white text-base">
@@ -548,7 +766,6 @@ export const Checkout = () => {
                         </div>
                       </div>
 
-                      {/* Radio Indicator */}
                       <div className="shrink-0 pl-3">
                         {paymentMethod === 'momo' ? (
                           <div className="w-5 h-5 rounded-full border-2 border-red-600 flex items-center justify-center">
@@ -562,28 +779,55 @@ export const Checkout = () => {
                   </div>
                 </div>
 
-                {/* Promo / Voucher Code Row */}
+                {/* Promo / Voucher Preview Row */}
                 <div className="space-y-2 pt-1">
                   <div className="flex gap-3">
                     <input
                       type="text"
                       value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value)}
-                      placeholder="Nhập mã ưu đãi (VD: WELCOME10, VIBE20K)"
-                      className="flex-1 bg-[#121620] border border-zinc-800 focus:border-zinc-600 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none transition-colors"
+                      onChange={(e) => {
+                        setPromoCode(e.target.value);
+                        if (promoStatus === 'error') {
+                          setPromoMessage('');
+                          setPromoStatus('');
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && canPreviewPromo) {
+                          e.preventDefault();
+                          handlePreviewPromo();
+                        }
+                      }}
+                      disabled={!isPendingActive}
+                      placeholder="Nhập mã khuyến mãi..."
+                      className="flex-1 bg-[#121620] border border-zinc-800 focus:border-zinc-600 disabled:opacity-50 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none transition-colors"
                     />
                     <button
                       type="button"
-                      onClick={handleApplyPromo}
-                      className="bg-[#202534] hover:bg-[#2b3246] text-white font-medium px-6 py-3 rounded-xl text-sm transition-colors cursor-pointer shrink-0"
+                      disabled={!canPreviewPromo}
+                      onClick={handlePreviewPromo}
+                      className="bg-[#202534] hover:bg-[#2b3246] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium px-6 py-3 rounded-xl text-sm transition-colors cursor-pointer shrink-0"
                     >
-                      Áp dụng
+                      {isPreviewingPromo ? 'Đang kiểm tra...' : 'Áp dụng'}
                     </button>
+                    {appliedPromo && (
+                      <button
+                        type="button"
+                        onClick={handleRemovePreviewPromo}
+                        className="bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 font-medium px-4 py-3 rounded-xl text-xs transition-colors cursor-pointer shrink-0"
+                      >
+                        Bỏ mã
+                      </button>
+                    )}
                   </div>
                   {promoMessage && (
                     <div
                       className={`text-xs ${
-                        appliedPromo ? 'text-emerald-400' : 'text-zinc-400'
+                        promoStatus === 'success'
+                          ? 'text-emerald-400'
+                          : promoStatus === 'error'
+                          ? 'text-red-400'
+                          : 'text-zinc-400'
                       }`}
                     >
                       {promoMessage}
@@ -601,7 +845,6 @@ export const Checkout = () => {
                     </h2>
 
                     <div className="space-y-4 text-sm">
-                      {/* Row: Phim */}
                       <div className="flex justify-between items-start gap-4">
                         <span className="text-zinc-400 shrink-0">Phim:</span>
                         <span className="font-bold text-white text-right">
@@ -609,7 +852,6 @@ export const Checkout = () => {
                         </span>
                       </div>
 
-                      {/* Row: Rạp */}
                       <div className="flex justify-between items-center gap-4">
                         <span className="text-zinc-400">Rạp:</span>
                         <span className="font-medium text-white text-right">
@@ -617,15 +859,14 @@ export const Checkout = () => {
                         </span>
                       </div>
 
-                      {/* Row: Suất chiếu */}
                       <div className="flex justify-between items-center gap-4">
                         <span className="text-zinc-400">Suất chiếu:</span>
                         <span className="font-bold text-amber-400 text-right">
-                          {bookingData.time} • {bookingData.date}
+                          {bookingData.time}
+                          {bookingData.date ? ` • ${bookingData.date}` : ''}
                         </span>
                       </div>
 
-                      {/* Row: Phòng chiếu */}
                       <div className="flex justify-between items-center gap-4">
                         <span className="text-zinc-400">Phòng chiếu:</span>
                         <span className="font-medium text-white text-right">
@@ -633,7 +874,6 @@ export const Checkout = () => {
                         </span>
                       </div>
 
-                      {/* Row: Ghế đã chọn */}
                       <div className="flex justify-between items-center gap-4">
                         <span className="text-zinc-400">Ghế đã chọn:</span>
                         <span className="font-bold text-white text-right">
@@ -641,19 +881,17 @@ export const Checkout = () => {
                         </span>
                       </div>
 
-                      {/* Row: Đơn giá */}
                       <div className="flex justify-between items-center gap-4">
                         <span className="text-zinc-400">Đơn giá:</span>
                         <span className="font-medium text-white text-right">
-                          {bookingData.pricePerSeat.toLocaleString('vi-VN')}đ / ghế
+                          {displayUnitPrice.toLocaleString('vi-VN')}đ / ghế
                         </span>
                       </div>
 
-                      {/* Row: Tổng tiền vé */}
                       <div className="flex justify-between items-center gap-4">
                         <span className="text-zinc-400">Tổng tiền vé:</span>
                         <span className="font-bold text-white text-right">
-                          {rawTotal.toLocaleString('vi-VN')}đ
+                          {subTotal.toLocaleString('vi-VN')}đ
                         </span>
                       </div>
 
@@ -679,29 +917,27 @@ export const Checkout = () => {
 
                     <button
                       type="button"
-                      disabled={isProcessing || isHoldingSeats || remainingSeconds === 0}
+                      disabled={!canConfirmPayment}
                       onClick={handleConfirmPayment}
-                      className="w-full bg-[#e50914] hover:bg-[#f40612] disabled:opacity-50 text-white font-bold py-4 px-6 rounded-2xl flex items-center justify-center gap-2 text-base transition-all duration-200 shadow-lg shadow-red-900/30 active:scale-[0.99] cursor-pointer"
+                      className="w-full bg-[#e50914] hover:bg-[#f40612] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-2xl flex items-center justify-center gap-2 text-base transition-all duration-200 shadow-lg shadow-red-900/30 active:scale-[0.99] cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[20px]">
                         {isProcessing ? 'hourglass_top' : 'lock'}
                       </span>
                       <span>
-                        {isHoldingSeats
-                          ? 'Đang giữ ghế...'
-                          : isProcessing
+                        {isProcessing
                           ? 'Đang Xử Lý Thanh Toán...'
-                          : remainingSeconds === 0
+                          : isReleasing
+                          ? 'Đang Nhả Ghế...'
+                          : bookingStatus === 'Expired' || remainingSeconds === 0
                           ? 'Đã Hết Thời Gian Giữ Ghế'
+                          : bookingStatus === 'Cancelled'
+                          ? 'Đơn Đã Hủy - Chọn Lại Ghế'
                           : 'Xác Nhận & Thanh Toán'}
                       </span>
                     </button>
 
-                    <p className="text-xs text-zinc-400 text-center flex items-center justify-center gap-1.5 pt-1">
-                      <span>Bảo mật chuẩn PCI-DSS 256-bit</span>
-                      <span>•</span>
-                      <span>Hỗ trợ hoàn hủy trong vòng 30 phút sau khi thanh toán</span>
-                    </p>
+                    
                   </div>
                 </div>
               </div>

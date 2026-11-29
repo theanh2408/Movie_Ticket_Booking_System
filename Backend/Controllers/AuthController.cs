@@ -57,7 +57,7 @@ public class AuthController : ControllerBase
             {
                 success = false,
                 data = (object?)null,
-                message = "Email or phone already exists"
+                message = "Email hoặc số điện thoại đã tồn tại."
             });
         }
         catch (Exception ex)

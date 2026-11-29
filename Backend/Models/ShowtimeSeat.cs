@@ -19,5 +19,5 @@ public partial class ShowtimeSeat
 
     public virtual Showtime? Showtime { get; set; }
 
-    public virtual Ticket? Ticket { get; set; }
+    public virtual ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();
 }

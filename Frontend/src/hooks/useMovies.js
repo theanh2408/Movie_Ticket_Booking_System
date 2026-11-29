@@ -1,5 +1,16 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import movieApi from '../api/movieApi';
+
+export const normalizeMovieStatus = (status) => {
+  const key = String(status || '')
+    .trim()
+    .replace(/[-_\s]/g, '')
+    .toLowerCase();
+  if (key === 'comingsoon' || key === 'upcoming') return 'ComingSoon';
+  if (key === 'nowshowing') return 'NowShowing';
+  if (key === 'ended') return 'Ended';
+  return '';
+};
 
 export const useMovies = (filters = {}) => {
   const [items, setItems] = useState([]);
@@ -14,112 +25,183 @@ export const useMovies = (filters = {}) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Ưu tiên filter truyền qua prop của hook (được cập nhật động theo re-render của parent component)
   const activeStatus = filters.status !== undefined ? filters.status : internalStatus;
   const activeSearch = filters.search !== undefined ? filters.search : internalSearch;
   const activeGenreId = filters.genreId !== undefined ? filters.genreId : internalGenreId;
+  const activeCinemaId = filters.cinemaId !== undefined ? filters.cinemaId : null;
+  const activeOnlyWithShowtimes = Boolean(filters.onlyWithShowtimes);
+  const skipFetch = Boolean(filters.skip);
   const activePage = filters.page !== undefined ? filters.page : internalPage;
   const activePageSize = filters.pageSize !== undefined ? filters.pageSize : internalPageSize;
 
-  // Chuẩn hóa dữ liệu phim: phân loại rõ ràng NOW_SHOWING và COMING_SOON
+  // Chuẩn hóa dữ liệu phim theo quy định Status: ComingSoon, NowShowing, Ended
   const normalizeMovie = useCallback((m) => {
-    const rawStatus = (m.status || '').trim().toUpperCase();
-    const isComingSoon = rawStatus === 'COMING_SOON' || rawStatus === 'COMING-SOON';
-    const isNowShowing = rawStatus === 'NOW_SHOWING' || rawStatus === 'NOW-SHOWING';
-
-    const normalizedStatus = isComingSoon ? 'COMING_SOON' : (isNowShowing ? 'NOW_SHOWING' : rawStatus || 'NOW_SHOWING');
-    const normalizedStatusTab = isComingSoon ? 'coming-soon' : 'now-showing';
+    const normalizedStatus = normalizeMovieStatus(m.status) || 'NowShowing';
+    const isComingSoon = normalizedStatus === 'ComingSoon';
+    const isNowShowing = normalizedStatus === 'NowShowing';
+    const isEnded = normalizedStatus === 'Ended';
+    const normalizedStatusTab = isComingSoon
+      ? 'coming-soon'
+      : isEnded
+      ? 'ended'
+      : 'now-showing';
 
     return {
       ...m,
       id: m.movieId ?? m.id,
       movieId: m.movieId ?? m.id,
-      poster: m.posterUrl || m.poster || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
-      posterUrl: m.posterUrl || m.poster || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
-      backdrop: m.posterUrl || m.poster,
-      duration: m.durationMinutes ?? m.duration ?? 120,
-      durationMinutes: m.durationMinutes ?? m.duration ?? 120,
+      poster: m.posterUrl || m.poster || '',
+      posterUrl: m.posterUrl || m.poster || '',
+      backdrop: m.posterUrl || m.poster || '',
+      duration: m.durationMinutes ?? m.duration ?? 0,
+      durationMinutes: m.durationMinutes ?? m.duration ?? 0,
       synopsis: m.description || m.synopsis || '',
       description: m.description || m.synopsis || '',
       genre: Array.isArray(m.genres) && m.genres.length > 0
-        ? m.genres.map((g) => (typeof g === 'object' && g !== null ? (g.genreName || g.name || '') : g)).filter(Boolean).join(' • ')
-        : (typeof m.genre === 'string' && m.genre.trim() ? m.genre : 'Hành động'),
-      rating: m.rating || 9.2,
-      voteCount: m.voteCount || '12.4k đánh giá',
-      ageRating: m.ageRating || 'C13',
-      releaseDate: m.releaseDate || '2026-10-01',
-      language: m.language || 'Tiếng Việt - Phụ đề',
+        ? m.genres.map((g) => (typeof g === 'object' && g !== null ? (g.genreName || g.name || '') : g)).filter(Boolean).join(', ')
+        : (typeof m.genre === 'string' && m.genre.trim() ? m.genre : ''),
+      ageRating: m.ageRating || '',
+      releaseDate: m.releaseDate || '',
+      trailerUrl: m.trailerUrl || '',
       status: normalizedStatus,
       statusTab: normalizedStatusTab,
-      isNowShowing: !isComingSoon && isNowShowing,
-      isComingSoon: isComingSoon,
+      isNowShowing,
+      isComingSoon,
+      isEnded,
+      hasActiveShowtimes: m.hasActiveShowtimes,
     };
   }, []);
 
-  // Tải danh sách thể loại từ API
-  const fetchGenres = useCallback(async () => {
-    try {
-      const res = await movieApi.getGenres();
-      if (res && res.data) {
-        setGenres(res.data);
-      }
-    } catch (err) {
-      console.error('Lỗi khi tải danh sách thể loại:', err);
-    }
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const refetchMovies = useCallback(() => {
+    setRefreshTick((t) => t + 1);
   }, []);
 
-  // Tải danh sách phim với các bộ lọc
-  const fetchMovies = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = {
-        page: activePage,
-        pageSize: activePageSize,
-      };
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const loadGenres = async () => {
+      try {
+        const res = await movieApi.getGenres({ signal: controller.signal });
+        if (!cancelled && !controller.signal.aborted && res && res.data) {
+          setGenres(res.data);
+        }
+      } catch (err) {
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          err?.name === 'CanceledError' ||
+          err?.name === 'AbortError' ||
+          err?.code === 'ERR_CANCELED'
+        ) {
+          return;
+        }
+        console.error('Lỗi khi tải danh sách thể loại:', err);
+      }
+    };
+    loadGenres();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, []);
 
-      if (activeSearch && activeSearch.trim()) {
-        params.search = activeSearch.trim();
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const loadMovies = async () => {
+      await Promise.resolve();
+      if (cancelled || controller.signal.aborted) return;
+
+      if (skipFetch) {
+        setLoading(true);
+        return;
       }
 
-      if (activeGenreId) {
-        params.genreId = activeGenreId;
-      }
+      setLoading(true);
+      setError(null);
+      try {
+        const params = {
+          page: activePage,
+          pageSize: activePageSize,
+        };
 
-      if (activeStatus) {
-        // Chuyển đổi chính xác: NOW_SHOWING hoặc COMING_SOON
-        params.status = activeStatus.toUpperCase().replace('-', '_');
-      }
+        if (activeSearch && activeSearch.trim()) {
+          params.name = activeSearch.trim();
+        }
 
-      const res = await movieApi.getMovies(params);
-      if (res && res.data) {
-        const rawItems = Array.isArray(res.data) ? res.data : (res.data?.items || []);
-        setItems(rawItems.map(normalizeMovie));
-        setTotalItems(res.data.totalItems || rawItems.length);
-        setTotalPages(res.data.totalPages || 1);
-      } else {
+        if (activeGenreId) {
+          params.genreId = activeGenreId;
+        }
+
+        const normalizedStatusParam = activeStatus
+          ? normalizeMovieStatus(activeStatus) || activeStatus
+          : '';
+
+        if (normalizedStatusParam) {
+          params.status = normalizedStatusParam;
+        }
+
+        // Chỉ lọc theo cinemaId khi không phải phim ComingSoon
+        if (activeCinemaId && normalizedStatusParam !== 'ComingSoon') {
+          params.cinemaId = activeCinemaId;
+        }
+
+        if (activeOnlyWithShowtimes) {
+          params.onlyWithShowtimes = true;
+        }
+
+        const res = await movieApi.getMovies(params, { signal: controller.signal });
+        if (cancelled || controller.signal.aborted) return;
+        if (res && res.data) {
+          const rawItems = Array.isArray(res.data) ? res.data : (res.data?.items || []);
+          setItems(rawItems.map(normalizeMovie));
+          setTotalItems(res.data.totalItems || rawItems.length);
+          setTotalPages(res.data.totalPages || 1);
+        } else {
+          setItems([]);
+          setTotalItems(0);
+          setTotalPages(1);
+        }
+      } catch (err) {
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          err?.name === 'CanceledError' ||
+          err?.name === 'AbortError' ||
+          err?.code === 'ERR_CANCELED'
+        ) {
+          return;
+        }
+        console.error('Lỗi khi tải danh sách phim:', err);
+        setError(err?.message || 'Không thể kết nối đến máy chủ để tải danh sách phim.');
         setItems([]);
-        setTotalItems(0);
-        setTotalPages(1);
+      } finally {
+        if (!cancelled && !controller.signal.aborted) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      console.error('Lỗi khi tải danh sách phim:', err);
-      setError(err?.message || 'Không thể kết nối đến máy chủ để tải danh sách phim.');
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [activePage, activePageSize, activeSearch, activeGenreId, activeStatus, normalizeMovie]);
+    };
 
-  // Load genres một lần khi mount
-  useEffect(() => {
-    fetchGenres();
-  }, [fetchGenres]);
-
-  // Load movies khi dependencies thay đổi
-  useEffect(() => {
-    fetchMovies();
-  }, [fetchMovies]);
+    loadMovies();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    activePage,
+    activePageSize,
+    activeSearch,
+    activeGenreId,
+    activeStatus,
+    activeCinemaId,
+    activeOnlyWithShowtimes,
+    skipFetch,
+    normalizeMovie,
+    refreshTick,
+  ]);
 
   const resetFilters = useCallback(() => {
     setInternalSearch('');
@@ -145,7 +227,7 @@ export const useMovies = (filters = {}) => {
     setStatus: setInternalStatus,
     loading,
     error,
-    refetch: fetchMovies,
+    refetch: refetchMovies,
     resetFilters,
   };
 };

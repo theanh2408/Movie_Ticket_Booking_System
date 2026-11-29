@@ -1,18 +1,59 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { MainLayout } from '../../layouts/MainLayout';
 import { SeatIcon } from '../../components/SeatIcon';
 import { Button } from '../../components/Button';
 import { useShowtimeSeats } from '../../hooks/useShowtimeSeats';
 import showtimeApi from '../../api/showtimeApi';
-import { cn } from '../../lib/cn';
+import bookingApi from '../../api/bookingApi';
+import { formatDateDDMMYYYY, formatShowtimeTime } from '../../utils/dateFormatter';
+import {
+  SESSION_EXPIRED_MESSAGE,
+  isTokenValid,
+  clearAuthStorage,
+  savePendingBookingData,
+} from '../../utils/auth';
+
+const USER_KEY = import.meta.env?.VITE_AUTH_USER_KEY || 'vibe_cinema_user';
+const ACTIVE_CHECKOUT_KEY = 'vibe_active_checkout';
+
+const generateGuid = () => {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+};
+
+const readStoredUser = () => {
+  try {
+    const stored =
+      localStorage.getItem(USER_KEY) ||
+      localStorage.getItem('vibe_cinema_user') ||
+      localStorage.getItem('Vibe Cinema_user');
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+};
 
 export const SeatSelection = () => {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Custom hook tải dữ liệu ghế từ Backend và quản lý giới hạn chọn ghế
+  const restoreSeatIds = useMemo(() => {
+    if (Array.isArray(location.state?.restoreSeatIds) && location.state.restoreSeatIds.length > 0) {
+      return location.state.restoreSeatIds;
+    }
+    return null;
+  }, [location.state?.restoreSeatIds]);
+
+  // Custom hook tải dữ liệu ghế từ Backend (chỉ đọc, không giữ ghế) và khôi phục ghế đã chọn khi quay lại
   const {
     seats,
     rows,
@@ -22,82 +63,160 @@ export const SeatSelection = () => {
     totalPrice,
     maxSeats,
     warningMessage,
+    setWarningMessage,
     toggleSeat,
+    removeSeatIds,
     loading,
     error,
     refetch,
-  } = useShowtimeSeats(id);
+  } = useShowtimeSeats(id, restoreSeatIds);
 
   // Thông tin suất chiếu từ state điều hướng hoặc tải trực tiếp từ API nếu F5
   const [session, setSession] = useState(location.state || null);
-  const [loadingSession, setLoadingSession] = useState(!location.state);
+  const [loadingSession, setLoadingSession] = useState(!location.state?.movieTitle);
+  const [isHoldingSeats, setIsHoldingSeats] = useState(false);
+  const [noticeMessage, setNoticeMessage] = useState(location.state?.noticeMessage || '');
 
-  // Kiểm tra đăng nhập
+  // Lưu dự phòng thông tin suất chiếu để khôi phục bookingData nếu gặp 401 khi đang chọn ghế
   useEffect(() => {
-    const token =
-      localStorage.getItem(import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token') ||
-      localStorage.getItem('Vibe Cinema_user') ||
-      localStorage.getItem('vibe_cinema_user');
+    if (session && (session.showtimeId || session.movieTitle)) {
+      savePendingBookingData(session);
+    }
+  }, [session]);
 
-    if (!token) {
+  // Kiểm tra đăng nhập bằng JWT hợp lệ (chưa hết hạn)
+  useEffect(() => {
+    if (!isTokenValid()) {
+      clearAuthStorage();
       navigate('/login', {
         state: {
           returnUrl: location.pathname,
           bookingData: session,
-          message: 'Vui lòng đăng nhập để tiếp tục chọn ghế và đặt vé.',
+          message: SESSION_EXPIRED_MESSAGE,
         },
         replace: true,
       });
     }
   }, [navigate, location.pathname, session]);
 
-  // Nếu người dùng tải lại trang mà không có location.state -> fetch thông tin suất chiếu từ API
+  // Nếu người dùng tải lại trang mà không có đủ thông tin suất chiếu -> fetch từ API
   useEffect(() => {
-    if (!session && id) {
+    if ((!session || !session.movieTitle) && id) {
+      let cancelled = false;
       const fetchShowtime = async () => {
         setLoadingSession(true);
         try {
           const res = await showtimeApi.getShowtimeDetail(id);
-          if (res && res.data) {
+          if (!cancelled && res && res.data) {
             const st = res.data;
-            setSession({
+            setSession((prev) => ({
+              ...(prev || {}),
               showtimeId: st.showtimeId,
               movieId: st.movieId,
               movieTitle: st.movieTitle || 'Phim đã chọn',
-              moviePoster: st.posterUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
+              moviePoster:
+                st.posterUrl ||
+                prev?.moviePoster ||
+                'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
               theaterId: st.cinemaId,
               theaterName: st.cinemaName || 'Cụm rạp Vibe Cinema',
-              theaterAddress: '',
+              theaterAddress: prev?.theaterAddress || '',
               room: st.roomName || 'Phòng chiếu',
-              format: '2D Kỹ thuật số',
-              date: st.date || 'Hôm nay',
-              time: st.startTime || st.startHour || '00:00',
+              format: prev?.format || '2D Kỹ thuật số',
+              date: formatDateDDMMYYYY(st.date || st.startTime, 'Hôm nay'),
+              time: formatShowtimeTime(st.startTime || st.startHour, '00:00'),
               price: st.basePrice || 85000,
-            });
+            }));
           }
         } catch (err) {
           console.error('Lỗi khi tải chi tiết suất chiếu:', err);
         } finally {
-          setLoadingSession(false);
+          if (!cancelled) setLoadingSession(false);
         }
       };
       fetchShowtime();
+      return () => {
+        cancelled = true;
+      };
     }
   }, [id, session]);
 
-  const handleContinue = () => {
-    if (selectedSeats.length === 0) return;
+  // Luồng B: Bấm "Tiếp tục" (bước 2 -> 3) mới bắt đầu gọi API giữ ghế 10 phút với Idempotency-Key MỚI
+  const handleContinue = async () => {
+    if (selectedSeats.length === 0 || isHoldingSeats) return;
 
-    navigate('/checkout', {
-      state: {
+    const currentUser = readStoredUser();
+    const customerId = currentUser?.customerId;
+    if (!currentUser || !customerId) {
+      navigate('/login', {
+        state: {
+          returnUrl: location.pathname,
+          bookingData: session,
+          message: 'Vui lòng đăng nhập bằng tài khoản khách hàng để giữ ghế và đặt vé.',
+        },
+      });
+      return;
+    }
+
+    setWarningMessage('');
+    setNoticeMessage('');
+    setIsHoldingSeats(true);
+
+    const seatIds = selectedSeats.map((s) => Number(s.seatId));
+    const idempotencyKey = generateGuid();
+
+    try {
+      const res = await bookingApi.createBooking(
+        customerId,
+        {
+          showtimeId: Number(id),
+          seatIds,
+        },
+        idempotencyKey
+      );
+
+      const attempt = res?.data ?? res;
+      const bookingId = attempt?.bookingId || attempt?.paymentAttemptId;
+      if (!bookingId) {
+        setWarningMessage('Không nhận được mã đơn giữ ghế từ máy chủ. Vui lòng thử lại.');
+        return;
+      }
+
+      const checkoutState = {
         ...(session || {}),
-        showtimeId: id,
+        showtimeId: Number(id),
+        bookingId,
+        expiresAt: attempt.expiresAt,
+        remainingSeconds:
+          typeof attempt.remainingSeconds === 'number' ? attempt.remainingSeconds : 600,
+        subTotal: typeof attempt.subTotal === 'number' ? attempt.subTotal : attempt.amount ?? totalPrice,
+        amount: typeof attempt.amount === 'number' ? attempt.amount : totalPrice,
         selectedSeats: selectedSeatNumbers,
         selectedSeatObjects: selectedSeats,
-        seatIds: selectedSeats.map((s) => s.seatId),
-        totalPrice,
-      },
-    });
+        seatIds,
+        totalPrice: typeof attempt.amount === 'number' ? attempt.amount : totalPrice,
+      };
+
+      try {
+        sessionStorage.setItem(ACTIVE_CHECKOUT_KEY, JSON.stringify(checkoutState));
+      } catch {
+        // no-op
+      }
+
+      navigate('/checkout', { state: checkoutState });
+    } catch (err) {
+      console.error('Lỗi khi giữ ghế:', err);
+      const conflictedSeatIds = err?.data?.conflictedSeatIds;
+      if (Array.isArray(conflictedSeatIds) && conflictedSeatIds.length > 0) {
+        removeSeatIds(conflictedSeatIds);
+      }
+      await refetch();
+      setWarningMessage(
+        err?.message || 'Một hoặc nhiều ghế bạn chọn đã bị người khác giữ hoặc đặt. Vui lòng chọn lại ghế.'
+      );
+    } finally {
+      setIsHoldingSeats(false);
+    }
   };
 
   return (
@@ -107,7 +226,7 @@ export const SeatSelection = () => {
         <div className="flex items-center justify-between pb-4 border-b border-white/5">
           <div className="flex items-center gap-3">
             <Link
-              to={session?.movieId ? `/movie/${session.movieId}` : '/'}
+              to={session?.movieId ? `/movies/${session.movieId}` : '/'}
               className="p-2 rounded-xl bg-surface-low hover:bg-surface-high text-outline hover:text-on-surface transition-colors"
               title="Quay lại chi tiết phim"
             >
@@ -129,14 +248,34 @@ export const SeatSelection = () => {
               <span>•</span>
               <span className="text-secondary">{session.room}</span>
               <span>•</span>
-              <span className="text-tertiary">{session.time} ({session.date})</span>
+              <span className="text-tertiary">
+                {formatShowtimeTime(session.time)} ({formatDateDDMMYYYY(session.date)})
+              </span>
             </div>
           )}
         </div>
 
-        {/* Warning notification */}
+        {/* Notice from Step 3/4 (e.g., payment failed or expired) */}
+        {noticeMessage && (
+          <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-amber-400">info</span>
+              <span>{noticeMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNoticeMessage('')}
+              className="text-amber-300 hover:text-white cursor-pointer"
+              aria-label="Đóng thông báo"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        )}
+
+        {/* Warning notification (409 conflict / max seats / occupied seat) */}
         {warningMessage && (
-          <div className="p-3.5 rounded-xl bg-primary-dark/30 border border-primary-dark text-xs text-[#ffdad6] flex items-center gap-2 animate-bounce">
+          <div className="p-3.5 rounded-xl bg-primary-dark/30 border border-primary-dark text-xs text-[#ffdad6] flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px]">warning</span>
             <span>{warningMessage}</span>
           </div>
@@ -200,13 +339,16 @@ export const SeatSelection = () => {
                         <div className="flex items-center gap-1 sm:gap-1.5">
                           {rowSeats.map((seat) => {
                             const isSelected = selectedSeatNumbers.includes(seat.seatNumber);
-                            const isAvailable = seat.status?.toUpperCase() === 'AVAILABLE';
+                            const rawStatus = (seat.status || 'Available').trim();
+                            const statusLower = rawStatus.toLowerCase();
 
-                            let visualStatus = 'available';
+                            let visualStatus = 'Available';
                             if (isSelected) {
-                              visualStatus = 'selected';
-                            } else if (!isAvailable) {
-                              visualStatus = 'booked';
+                              visualStatus = 'Selected';
+                            } else if (statusLower === 'held') {
+                              visualStatus = 'Held';
+                            } else if (statusLower !== 'available') {
+                              visualStatus = 'Booked';
                             }
 
                             return (
@@ -236,15 +378,19 @@ export const SeatSelection = () => {
             <div className="flex flex-wrap items-center justify-center gap-6 pt-4 border-t border-white/5 text-xs text-outline">
               <div className="flex items-center gap-2">
                 <span className="size-5 rounded-t-md bg-seat-available border border-white/20" />
-                <span>Ghế trống ({(session?.price || 85000).toLocaleString('vi-VN')}đ)</span>
+                <span>Còn trống</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="size-5 rounded-t-md bg-seat-selected text-white shadow-glow-seat" />
                 <span className="text-on-surface font-semibold">Ghế đang chọn</span>
               </div>
               <div className="flex items-center gap-2">
+                <span className="size-5 rounded-t-md bg-amber-500/25 border border-amber-400/50" />
+                <span>Đang giữ ghế</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <span className="size-5 rounded-t-md bg-seat-booked" />
-                <span>Ghế đã đặt / Đang giữ</span>
+                <span>Ghế đã đặt</span>
               </div>
             </div>
           </div>
@@ -270,7 +416,8 @@ export const SeatSelection = () => {
                 </div>
                 {session && (
                   <div className="text-[11px] text-outline mt-0.5">
-                    {session.theaterName} • {session.room} • {session.time} ({session.date})
+                    {session.theaterName} • {session.room} • {formatShowtimeTime(session.time)} (
+                    {formatDateDDMMYYYY(session.date)})
                   </div>
                 )}
               </div>
@@ -278,7 +425,7 @@ export const SeatSelection = () => {
 
             <div className="flex items-center justify-between md:justify-end gap-6 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 border-white/5">
               <div className="text-right">
-                <div className="text-xs text-outline">Tổng tạm tính:</div>
+                <div className="text-xs text-outline">Tổng tiền:</div>
                 <div className="font-headline text-2xl font-bold text-primary">
                   {totalPrice.toLocaleString('vi-VN')}đ
                 </div>
@@ -287,11 +434,11 @@ export const SeatSelection = () => {
               <Button
                 variant="primary"
                 size="lg"
-                disabled={selectedSeats.length === 0}
+                disabled={selectedSeats.length === 0 || isHoldingSeats}
                 onClick={handleContinue}
-                icon="arrow_forward"
+                icon={isHoldingSeats ? 'hourglass_top' : 'arrow_forward'}
               >
-                Tiếp tục
+                {isHoldingSeats ? 'Đang giữ ghế...' : 'Tiếp tục'}
               </Button>
             </div>
           </div>

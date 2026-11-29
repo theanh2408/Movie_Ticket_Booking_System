@@ -2,6 +2,7 @@ using System.Data;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Backend.Constants;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -26,127 +27,144 @@ public class AuthService
     public async Task<(bool Success, string Message, object? User)>
         RegisterAsync(RegisterRequest request)
     {
+        var normalizedFullName = RegisterRequest.NormalizeFullName(request.FullName);
+        var normalizedPhone = request.Phone.Trim();
+        var normalizedEmail = RegisterRequest.NormalizeEmail(request.Email);
+        var normalizedGender = string.IsNullOrWhiteSpace(request.Gender)
+            ? null
+            : request.Gender.Trim();
+
         await using var connection =
             _connectionFactory.CreateConnection();
 
         await connection.OpenAsync();
 
-        await using var tx = await connection.BeginTransactionAsync();
+        await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
 
-        const string checkSql = """
-            SELECT COUNT(1)
-            FROM dbo.Account
-            WHERE Email = @Email;
-            """;
-
-        await using (var checkCommand =
-            new SqlCommand(checkSql, connection, (SqlTransaction)tx))
+        try
         {
-            checkCommand.Parameters.AddWithValue(
-                "@Email", request.Email.Trim());
+            const string checkSql = """
+                SELECT TOP 1 1
+                FROM dbo.Account WITH (UPDLOCK, HOLDLOCK)
+                WHERE Email = @Email OR Phone = @Phone;
+                """;
 
-            var result = await checkCommand.ExecuteScalarAsync();
-            var count = Convert.ToInt32(result);
+            await using (var checkCommand =
+                new SqlCommand(checkSql, connection, tx))
+            {
+                checkCommand.Parameters.Add("@Email", SqlDbType.NVarChar, 255).Value = normalizedEmail;
+                checkCommand.Parameters.Add("@Phone", SqlDbType.NVarChar, 20).Value = normalizedPhone;
 
-            if (count > 0)
+                var existing = await checkCommand.ExecuteScalarAsync();
+                if (existing != null && existing != DBNull.Value)
+                {
+                    await tx.RollbackAsync();
+                    return (false, "Email hoặc số điện thoại đã tồn tại.", null);
+                }
+            }
+
+            var passwordHash = BCrypt.Net.BCrypt.HashPassword(
+                request.Password);
+
+            const string insertSql = """
+                INSERT INTO dbo.Account
+                    (FullName, Phone, Email, DOB, Gender, PasswordHash, Role, Status)
+                OUTPUT
+                    INSERTED.UserID,
+                    INSERTED.FullName,
+                    INSERTED.Phone,
+                    INSERTED.Email,
+                    INSERTED.DOB,
+                    INSERTED.Gender,
+                    INSERTED.Role,
+                    INSERTED.Status
+                VALUES
+                    (@FullName, @Phone, @Email, @DOB, @Gender,
+                     @PasswordHash, @Role, @Status);
+                """;
+
+            int registeredUserId;
+            string? fullName;
+            string? phone;
+            string? email;
+            DateTime? dob;
+            string? gender;
+            string? role;
+            string? status;
+
+            await using (var insertCommand =
+                new SqlCommand(insertSql, connection, tx))
+            {
+                insertCommand.Parameters.Add("@FullName", SqlDbType.NVarChar, 100).Value = normalizedFullName;
+                insertCommand.Parameters.Add("@Phone", SqlDbType.NVarChar, 20).Value = normalizedPhone;
+                insertCommand.Parameters.Add("@Email", SqlDbType.NVarChar, 255).Value = normalizedEmail;
+                insertCommand.Parameters.Add("@DOB", SqlDbType.Date).Value =
+                    (object?)request.Dob?.Date ?? DBNull.Value;
+                insertCommand.Parameters.Add("@Gender", SqlDbType.NVarChar, 20).Value =
+                    (object?)normalizedGender ?? DBNull.Value;
+                insertCommand.Parameters.Add("@PasswordHash", SqlDbType.NVarChar, 255).Value = passwordHash;
+                insertCommand.Parameters.Add("@Role", SqlDbType.NVarChar, 50).Value = "CUSTOMER";
+                insertCommand.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = AccountStatus.Active;
+
+                await using var reader =
+                    await insertCommand.ExecuteReaderAsync();
+
+                if (!await reader.ReadAsync())
+                {
+                    throw new InvalidOperationException(
+                        "Could not retrieve the registered account.");
+                }
+
+                registeredUserId = Convert.ToInt32(reader["UserID"]);
+                fullName = reader["FullName"] as string;
+                phone = reader["Phone"] as string;
+                email = reader["Email"] as string;
+                dob = reader["DOB"] == DBNull.Value
+                    ? (DateTime?)null
+                    : Convert.ToDateTime(reader["DOB"]);
+                gender = reader["Gender"] == DBNull.Value
+                    ? null
+                    : reader["Gender"] as string;
+                role = reader["Role"] as string;
+                status = reader["Status"] as string;
+            }
+
+            const string insertCustomerSql = """
+                INSERT INTO dbo.Customer (UserID)
+                OUTPUT INSERTED.CustomerID
+                VALUES (@UserID);
+                """;
+
+            await using var customerCommand = new SqlCommand(
+                insertCustomerSql, connection, tx);
+            customerCommand.Parameters.Add("@UserID", SqlDbType.Int).Value = registeredUserId;
+            var registeredCustomerId = Convert.ToInt32(await customerCommand.ExecuteScalarAsync());
+
+            await tx.CommitAsync();
+
+            var user = new
+            {
+                userId = registeredUserId,
+                customerId = registeredCustomerId,
+                fullName,
+                phone,
+                email,
+                dob,
+                gender,
+                role,
+                status
+            };
+
+            return (true, "Đăng ký tài khoản thành công.", user);
+        }
+        catch
+        {
+            if (tx.Connection != null)
             {
                 await tx.RollbackAsync();
-                return (false, "Email already exists", null);
             }
+            throw;
         }
-
-        var passwordHash = BCrypt.Net.BCrypt.HashPassword(
-            request.Password);
-
-        const string insertSql = """
-            INSERT INTO dbo.Account
-                (FullName, Phone, Email, DOB, Gender, PasswordHash, Role)
-            OUTPUT
-                INSERTED.UserID,
-                INSERTED.FullName,
-                INSERTED.Phone,
-                INSERTED.Email,
-                INSERTED.DOB,
-                INSERTED.Gender,
-                INSERTED.Role
-            VALUES
-                (@FullName, @Phone, @Email, @DOB, @Gender,
-                 @PasswordHash, @Role);
-            """;
-
-        await using var insertCommand =
-            new SqlCommand(insertSql, connection, (SqlTransaction)tx);
-
-        insertCommand.Parameters.AddWithValue(
-            "@FullName", request.FullName.Trim());
-
-        insertCommand.Parameters.AddWithValue(
-            "@Phone", request.Phone.Trim());
-
-        insertCommand.Parameters.AddWithValue(
-            "@Email", request.Email.Trim());
-
-        insertCommand.Parameters.AddWithValue(
-            "@DOB", (object?)request.Dob?.Date ?? DBNull.Value);
-
-        insertCommand.Parameters.AddWithValue(
-            "@Gender", (object?)request.Gender ?? DBNull.Value);
-
-        insertCommand.Parameters.AddWithValue(
-            "@PasswordHash", passwordHash);
-
-        insertCommand.Parameters.AddWithValue(
-            "@Role", "CUSTOMER");
-
-        await using var reader =
-            await insertCommand.ExecuteReaderAsync();
-
-        if (!await reader.ReadAsync())
-        {
-            throw new InvalidOperationException(
-                "Could not retrieve the registered account.");
-        }
-
-        var registeredUserId = Convert.ToInt32(reader["UserID"]);
-        var fullName = reader["FullName"] as string;
-        var phone = reader["Phone"] as string;
-        var email = reader["Email"] as string;
-        var dob = reader["DOB"] == DBNull.Value
-            ? (DateTime?)null
-            : Convert.ToDateTime(reader["DOB"]);
-        var gender = reader["Gender"] == DBNull.Value
-            ? null
-            : reader["Gender"] as string;
-        var role = reader["Role"] as string;
-
-        await reader.DisposeAsync();
-
-        const string insertCustomerSql = """
-            INSERT INTO dbo.Customer (UserID)
-            OUTPUT INSERTED.CustomerID
-            VALUES (@UserID);
-            """;
-
-        await using var customerCommand = new SqlCommand(
-            insertCustomerSql, connection, (SqlTransaction)tx);
-        customerCommand.Parameters.Add("@UserID", SqlDbType.Int).Value = registeredUserId;
-        var registeredCustomerId = Convert.ToInt32(await customerCommand.ExecuteScalarAsync());
-
-        await tx.CommitAsync();
-
-        var user = new
-        {
-            userId = registeredUserId,
-            customerId = registeredCustomerId,
-            fullName,
-            phone,
-            email,
-            dob,
-            gender,
-            role
-        };
-
-        return (true, "Registration successful", user);
     }
 
     public async Task<(
@@ -161,7 +179,7 @@ public class AuthService
         await connection.OpenAsync();
 
         const string sql = """
-            SELECT a.UserID, a.FullName, a.Email, a.PasswordHash, a.Role, c.CustomerID
+            SELECT a.UserID, a.FullName, a.Email, a.PasswordHash, a.Role, a.Status, c.CustomerID
             FROM dbo.Account a
             LEFT JOIN dbo.Customer c ON a.UserID = c.UserID
             WHERE a.Email = @Email;
@@ -170,13 +188,20 @@ public class AuthService
         await using var command =
             new SqlCommand(sql, connection);
 
-        command.Parameters.AddWithValue(
-            "@Email", request.Email.Trim());
+        command.Parameters.Add("@Email", SqlDbType.NVarChar, 255).Value =
+            request.Email.Trim().ToLowerInvariant();
 
         await using var reader =
             await command.ExecuteReaderAsync();
 
         if (!await reader.ReadAsync())
+        {
+            return null;
+        }
+
+        var accountStatus = reader["Status"] as string ?? string.Empty;
+
+        if (!string.Equals(accountStatus, AccountStatus.Active, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -245,7 +270,8 @@ public class AuthService
             customerId,
             fullName,
             email,
-            role
+            role,
+            status = AccountStatus.Active
         };
 
         return (
@@ -256,22 +282,23 @@ public class AuthService
     }
 
     public async Task<bool> UpdateProfileAsync(
-    int userId,
-    UpdateProfileRequest request)
+        int userId,
+        UpdateProfileRequest request)
     {
-        using var connection = _connectionFactory.CreateConnection();
+        await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
 
         const string sql = """
-        UPDATE dbo.Account
-        SET FullName = @FullName,
-            Phone = @Phone,
-            DOB = @DOB,
-            Gender = @Gender
-        WHERE UserID = @UserID;
-        """;
+            UPDATE dbo.Account
+            SET FullName = @FullName,
+                Phone = @Phone,
+                DOB = @DOB,
+                Gender = @Gender
+            WHERE UserID = @UserID
+              AND Status = @ActiveStatus;
+            """;
 
-        using var command = new SqlCommand(sql, connection);
+        await using var command = new SqlCommand(sql, connection);
 
         command.Parameters.Add("@FullName", SqlDbType.NVarChar, 100)
             .Value = request.FullName.Trim();
@@ -290,12 +317,12 @@ public class AuthService
                 : request.Gender.Trim();
 
         command.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
+        command.Parameters.Add("@ActiveStatus", SqlDbType.NVarChar, 50).Value = AccountStatus.Active;
 
         int rowsAffected = await command.ExecuteNonQueryAsync();
 
         return rowsAffected > 0;
     }
-
 
     public async Task<bool?> ChangePasswordAsync(
         int userId,
@@ -308,10 +335,11 @@ public class AuthService
         await connection.OpenAsync();
 
         const string sql = """
-        SELECT PasswordHash
-        FROM dbo.Account
-        WHERE UserID = @UserID;
-        """;
+            SELECT PasswordHash
+            FROM dbo.Account
+            WHERE UserID = @UserID
+              AND Status = @ActiveStatus;
+            """;
 
         string? passwordHash;
 
@@ -319,6 +347,8 @@ public class AuthService
         {
             command.Parameters.Add("@UserID", SqlDbType.Int)
                 .Value = userId;
+            command.Parameters.Add("@ActiveStatus", SqlDbType.NVarChar, 50)
+                .Value = AccountStatus.Active;
 
             var result = await command.ExecuteScalarAsync();
 
@@ -340,10 +370,10 @@ public class AuthService
             BCrypt.Net.BCrypt.HashPassword(newPassword);
 
         const string updateSql = """
-        UPDATE dbo.Account
-        SET PasswordHash = @PasswordHash
-        WHERE UserID = @UserID;
-        """;
+            UPDATE dbo.Account
+            SET PasswordHash = @PasswordHash
+            WHERE UserID = @UserID;
+            """;
 
         await using var updateCommand =
             new SqlCommand(updateSql, connection);
@@ -358,7 +388,6 @@ public class AuthService
         return await updateCommand.ExecuteNonQueryAsync() > 0;
     }
 
-
     public async Task<object?> GetProfileAsync(int userId)
     {
         await using var connection =
@@ -367,15 +396,17 @@ public class AuthService
         await connection.OpenAsync();
 
         const string sql = """
-        SELECT a.UserID, a.FullName, a.Phone, a.Email, a.DOB, a.Gender, a.Role, c.CustomerID
-        FROM dbo.Account a
-        LEFT JOIN dbo.Customer c ON a.UserID = c.UserID
-        WHERE a.UserID = @UserID;
-        """;
+            SELECT a.UserID, a.FullName, a.Phone, a.Email, a.DOB, a.Gender, a.Role, a.Status, c.CustomerID
+            FROM dbo.Account a
+            LEFT JOIN dbo.Customer c ON a.UserID = c.UserID
+            WHERE a.UserID = @UserID
+              AND a.Status = @ActiveStatus;
+            """;
 
         await using var command = new SqlCommand(sql, connection);
 
         command.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
+        command.Parameters.Add("@ActiveStatus", SqlDbType.NVarChar, 50).Value = AccountStatus.Active;
 
         await using var reader = await command.ExecuteReaderAsync();
 
@@ -387,6 +418,8 @@ public class AuthService
         var customerId = reader["CustomerID"] == DBNull.Value
             ? (int?)null
             : Convert.ToInt32(reader["CustomerID"]);
+
+        var status = reader["Status"] as string ?? AccountStatus.Active;
 
         return new
         {
@@ -403,7 +436,8 @@ public class AuthService
             gender = reader["Gender"] == DBNull.Value
                 ? null
                 : reader["Gender"] as string,
-            role = reader["Role"] as string
+            role = reader["Role"] as string,
+            status
         };
     }
 }

@@ -1,13 +1,30 @@
-import axios from "axios";
+import axios from 'axios';
+import {
+  TOKEN_KEY,
+  AUTH_UNAUTHORIZED_EVENT,
+  SESSION_EXPIRED_MESSAGE,
+  FORBIDDEN_MESSAGE,
+  clearAuthStorage,
+  beginUnauthorizedRedirect,
+  resolveCurrentBookingData,
+  saveAuthRedirectState,
+} from '../utils/auth.js';
 
-// Đọc URL từ file .env (Hỗ trợ cả Vite lẫn CRA)
-const baseURL = import.meta.env?.VITE_API_BASE_URL || process.env?.REACT_APP_API_BASE_URL || "http://localhost:5231/api";
-const TOKEN_KEY = import.meta.env?.VITE_AUTH_TOKEN_KEY || "vibe_cinema_access_token";
+const baseURL =
+  import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5231/api';
+
+const isPublicAuthRequest = (url = '') => {
+  const normalized = String(url || '').split('?')[0].toLowerCase();
+  return (
+    normalized.endsWith('/auth/login') ||
+    normalized.endsWith('/auth/register')
+  );
+};
 
 const axiosClient = axios.create({
-  baseURL: baseURL,
+  baseURL,
   headers: {
-    "Content-Type": "application/json",
+    'Content-Type': 'application/json',
   },
 });
 
@@ -20,16 +37,20 @@ axiosClient.interceptors.request.use(
     }
 
     // Tự động gắn Idempotency-Key dạng GUID khi tạo đơn đặt vé nếu chưa có
-    if (config.method === 'post' && config.url?.includes('/bookings') && !config.headers['Idempotency-Key']) {
+    if (
+      config.method === 'post' &&
+      config.url?.includes('/bookings') &&
+      !config.headers['Idempotency-Key']
+    ) {
       try {
         config.headers['Idempotency-Key'] = crypto.randomUUID();
       } catch {
-        // Fallback tạo GUID nếu crypto.randomUUID không khả dụng
-        config.headers['Idempotency-Key'] = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-          const r = (Math.random() * 16) | 0;
-          const v = c === 'x' ? r : (r & 0x3) | 0x8;
-          return v.toString(16);
-        });
+        config.headers['Idempotency-Key'] =
+          'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0;
+            const v = c === 'x' ? r : (r & 0x3) | 0x8;
+            return v.toString(16);
+          });
       }
     }
 
@@ -38,19 +59,60 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// 2. Response Interceptor: Chuẩn hóa dữ liệu trả về theo cấu trúc { success, data, message } của Specs
+// 2. Response Interceptor: Chuẩn hóa dữ liệu trả về và xử lý 401/403 toàn cục
 axiosClient.interceptors.response.use(
-  (response) => {
-    return response.data; // Trả thẳng về object { success: true, data: ..., message: ... }
-  },
+  (response) => response.data,
   (error) => {
-    // Nếu lỗi 401 (Hết hạn token hoặc chưa đăng nhập) -> Xóa token và thông báo
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem('vibe_cinema_user');
-      localStorage.removeItem('Vibe Cinema_user');
-      window.dispatchEvent(new Event('authChange'));
+    // Giữ nguyên lỗi khi request bị hủy chủ động bởi AbortController
+    if (
+      axios.isCancel(error) ||
+      error?.name === 'CanceledError' ||
+      error?.code === 'ERR_CANCELED'
+    ) {
+      return Promise.reject(error);
     }
+
+    const status = error.response?.status;
+    const requestUrl = error.config?.url || '';
+
+    // 401 Unauthorized: xóa token/user và điều hướng /login 1 lần (bỏ qua login/register để tránh lặp)
+    if (status === 401 && !isPublicAuthRequest(requestUrl)) {
+      clearAuthStorage();
+
+      if (beginUnauthorizedRedirect() && typeof window !== 'undefined') {
+        const currentPath = window.location.pathname || '/';
+        const currentSearch = window.location.search || '';
+        const returnUrl = `${currentPath}${currentSearch}`;
+        const bookingData = resolveCurrentBookingData(currentPath);
+
+        const redirectPayload = {
+          returnUrl,
+          bookingData,
+          message: SESSION_EXPIRED_MESSAGE,
+        };
+
+        saveAuthRedirectState(redirectPayload);
+        window.dispatchEvent(
+          new CustomEvent(AUTH_UNAUTHORIZED_EVENT, {
+            detail: redirectPayload,
+          })
+        );
+      }
+    }
+
+    // 403 Forbidden: KHÔNG xóa token, chỉ báo không có quyền
+    if (status === 403) {
+      const serverData =
+        error.response?.data && typeof error.response.data === 'object'
+          ? error.response.data
+          : {};
+      return Promise.reject({
+        ...serverData,
+        status: 403,
+        message: serverData.message || FORBIDDEN_MESSAGE,
+      });
+    }
+
     return Promise.reject(error.response ? error.response.data : error);
   }
 );

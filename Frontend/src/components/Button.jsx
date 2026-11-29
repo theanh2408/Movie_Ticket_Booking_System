@@ -1,9 +1,8 @@
-import React from 'react';
 import { cn } from '../lib/cn';
 
 export const Button = ({
   children,
-  variant = 'primary', // 'primary' | 'secondary' | 'outline' | 'danger'
+  variant = 'primary', // 'primary' | 'orange' | 'secondary' | 'outline' | 'danger'
   size = 'md', // 'sm' | 'md' | 'lg'
   icon,
   className = '',
@@ -23,6 +22,8 @@ export const Button = ({
   const variantClasses = {
     primary:
       'bg-primary text-white hover:brightness-110 shadow-glow-primary active:scale-95',
+    orange:
+      'bg-[#F58020] hover:bg-[#DC6E14] text-white shadow-md shadow-[#F58020]/25 transition-colors active:scale-95',
     secondary:
       'bg-surface-container text-on-surface hover:bg-surface-high border border-white/5',
     outline:

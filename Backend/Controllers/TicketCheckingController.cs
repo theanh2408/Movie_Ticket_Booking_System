@@ -1,3 +1,4 @@
+using Backend.Constants;
 using Backend.Data;
 using Backend.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -39,12 +40,21 @@ public class TicketCheckingController : ControllerBase
 
         var validationError = ValidateBooking(qr.Booking);
         if (validationError != null) return Conflict(new { success = false, message = validationError });
-        if (qr.Status != "Active" && !qr.Booking!.Tickets.All(t => t.Status == "PRINTED"))
+
+        var allUsed = qr.Booking!.Tickets.All(t =>
+            string.Equals(t.Status, TicketStatus.Used, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.Status, "PRINTED", StringComparison.OrdinalIgnoreCase));
+
+        if (qr.Status != "Active" && !allUsed)
             return Conflict(new { success = false, message = "QR Token không còn hiệu lực để in vé." });
 
         foreach (var ticket in qr.Booking!.Tickets)
         {
-            if (ticket.Status != "PRINTED") ticket.Status = "PRINTED";
+            if (string.Equals(ticket.Status, TicketStatus.Unused, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ticket.Status, "VALID", StringComparison.OrdinalIgnoreCase))
+            {
+                ticket.Status = TicketStatus.Used;
+            }
         }
         qr.Status = "Revoked";
         await _context.SaveChangesAsync(cancellationToken);
@@ -57,7 +67,7 @@ public class TicketCheckingController : ControllerBase
             {
                 bookingId = qr.Booking.BookingId,
                 qrStatus = qr.Status,
-                printStatus = "PRINTED",
+                printStatus = TicketStatus.Used,
                 printedAt = DateTime.UtcNow,
                 tickets = qr.Booking.Tickets.Select(ToTicketResponse).ToList()
             },
@@ -78,9 +88,21 @@ public class TicketCheckingController : ControllerBase
     private static string? ValidateBooking(Booking? booking)
     {
         if (booking == null) return "Booking không tồn tại.";
-        if (booking.Status != "PAID") return "Booking chưa thanh toán thành công hoặc đã bị hủy.";
-        if (!booking.Payments.Any(p => p.PaymentStatus == "SUCCESS")) return "Booking chưa có thanh toán thành công.";
-        if (booking.Tickets.Count == 0) return "Booking không có ticket.";
+
+        var isConfirmed = string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) ||
+                          string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase);
+        if (!isConfirmed) return "Booking chưa thanh toán thành công hoặc đã bị hủy.";
+
+        var hasSuccessPayment = booking.Payments.Any(p =>
+            string.Equals(p.PaymentStatus, PaymentStatusValues.Success, StringComparison.OrdinalIgnoreCase));
+        if (!hasSuccessPayment) return "Booking chưa có thanh toán thành công.";
+
+        var activeTickets = booking.Tickets
+            .Where(t => !string.Equals(t.Status, TicketStatus.Cancelled, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(t.Status, TicketStatus.Expired, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (activeTickets.Count == 0) return "Booking không có ticket hợp lệ.";
+
         return null;
     }
 
@@ -96,7 +118,11 @@ public class TicketCheckingController : ControllerBase
             email = qr.Booking.Customer?.User?.Email
         },
         totalAmount = qr.Booking.TotalAmount,
-        printStatus = qr.Booking.Tickets.All(t => t.Status == "PRINTED") ? "PRINTED" : "NOT_PRINTED",
+        printStatus = qr.Booking.Tickets.All(t =>
+            string.Equals(t.Status, TicketStatus.Used, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.Status, "PRINTED", StringComparison.OrdinalIgnoreCase))
+            ? TicketStatus.Used
+            : TicketStatus.Unused,
         tickets = qr.Booking.Tickets.Select(ToTicketResponse).ToList()
     };
 

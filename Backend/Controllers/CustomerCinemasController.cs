@@ -1,4 +1,4 @@
-
+using Backend.Constants;
 using Backend.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -21,16 +21,17 @@ public class CustomerCinemasController : ControllerBase
     public async Task<IActionResult> GetCinemas(
         CancellationToken cancellationToken)
     {
-        var cinemas = await _context.Cinemas
+        var rawCinemas = await _context.Cinemas
             .AsNoTracking()
-            .Select(c => new
-            {
-                cinemaId = c.CinemaId,
-                cinemaName = c.CinemaName,
-                address = c.Address,
-                status = c.Status
-            })
             .ToListAsync(cancellationToken);
+
+        var cinemas = rawCinemas.Select(c => new
+        {
+            cinemaId = c.CinemaId,
+            cinemaName = c.CinemaName,
+            address = c.Address,
+            status = CinemaStatus.Normalize(c.Status) ?? c.Status
+        }).ToList();
 
         return Ok(new
         {
@@ -40,26 +41,17 @@ public class CustomerCinemasController : ControllerBase
         });
     }
 
-
     // GET: /api/cinemas/{cinemaId}
     [HttpGet("{cinemaId:int}")]
     public async Task<IActionResult> GetCinemaById(
         int cinemaId,
         CancellationToken cancellationToken)
     {
-        var cinema = await _context.Cinemas
+        var c = await _context.Cinemas
             .AsNoTracking()
-            .Where(c => c.CinemaId == cinemaId)
-            .Select(c => new
-            {
-                cinemaId = c.CinemaId,
-                cinemaName = c.CinemaName,
-                address = c.Address,
-                status = c.Status
-            })
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(x => x.CinemaId == cinemaId, cancellationToken);
 
-        if (cinema == null)
+        if (c == null)
         {
             return NotFound(new
             {
@@ -72,7 +64,13 @@ public class CustomerCinemasController : ControllerBase
         return Ok(new
         {
             success = true,
-            data = cinema,
+            data = new
+            {
+                cinemaId = c.CinemaId,
+                cinemaName = c.CinemaName,
+                address = c.Address,
+                status = CinemaStatus.Normalize(c.Status) ?? c.Status
+            },
             message = "Lấy thông tin rạp thành công."
         });
     }
@@ -96,17 +94,18 @@ public class CustomerCinemasController : ControllerBase
             });
         }
 
-        var rooms = await _context.Rooms
+        var rawRooms = await _context.Rooms
             .AsNoTracking()
             .Where(r => r.CinemaId == cinemaId)
-            .Select(r => new
-            {
-                roomId = r.RoomId,
-                roomName = r.RoomName,
-                status = r.Status,
-                cinemaId = r.CinemaId
-            })
             .ToListAsync(cancellationToken);
+
+        var rooms = rawRooms.Select(r => new
+        {
+            roomId = r.RoomId,
+            roomName = r.RoomName,
+            status = RoomStatus.Normalize(r.Status) ?? r.Status,
+            cinemaId = r.CinemaId
+        }).ToList();
 
         return Ok(new
         {

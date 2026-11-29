@@ -3,16 +3,21 @@ import { cn } from '../lib/cn';
 
 export const SeatIcon = ({
   seatId,
-  status = 'available', // 'available' | 'selected' | 'booked'
+  status = 'Available', // 'Available' | 'Selected' | 'Held' | 'Booked'
   price = 95000,
   onClick,
   className = '',
 }) => {
+  const normalized = String(status || 'Available').toLowerCase();
+  const isUnavailable = normalized === 'booked' || normalized === 'held';
+
   const statusVariants = {
     available:
       'bg-seat-available border-white/20 text-on-surface hover:border-white hover:bg-surface-high',
     selected:
       'bg-seat-selected text-white font-bold border-seat-selected shadow-glow-seat scale-105',
+    held:
+      'bg-amber-500/25 text-amber-200 cursor-not-allowed border-amber-400/50',
     booked:
       'bg-seat-booked text-white/70 cursor-not-allowed border-transparent',
   };
@@ -20,16 +25,18 @@ export const SeatIcon = ({
   return (
     <button
       type="button"
-      disabled={status === 'booked'}
+      disabled={isUnavailable}
       onClick={onClick}
       className={cn(
         'size-7 sm:size-8 border rounded-t-md rounded-b-xs text-[10px] font-headline flex items-center justify-center transition-all cursor-pointer select-none',
-        statusVariants[status] || statusVariants.available,
+        statusVariants[normalized] || statusVariants.available,
         className
       )}
       title={
-        status === 'booked'
-          ? `Ghế ${seatId} (Đã được đặt)`
+        normalized === 'booked'
+          ? `Ghế ${seatId} (Ghế đã đặt)`
+          : normalized === 'held'
+          ? `Ghế ${seatId} (Đang giữ ghế)`
           : `Ghế ${seatId} - ${price.toLocaleString('vi-VN')}đ`
       }
     >

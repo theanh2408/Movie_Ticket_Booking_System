@@ -54,6 +54,15 @@ public class PaymentController : ControllerBase
 
             return StatusCode(201, result);
         }
+        catch (SeatHoldConflictException ex)
+        {
+            return Conflict(new
+            {
+                message = ex.Message,
+                conflictedSeatIds = ex.ConflictedSeatIds,
+                conflictedSeatNumbers = ex.ConflictedSeatNumbers
+            });
+        }
         catch (ArgumentException ex)
         {
             return BadRequest(new
