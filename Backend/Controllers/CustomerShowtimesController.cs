@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Backend.Constants;
 using Backend.Data;
 using Backend.Options;
@@ -170,10 +173,27 @@ public class CustomerShowtimesController : ControllerBase
     [HttpGet("{showtimeId:int}/seats")]
     public async Task<IActionResult> GetShowtimeSeats(int showtimeId, CancellationToken cancellationToken)
     {
-        var exists = await _context.Showtimes
-            .AnyAsync(s => s.ShowtimeId == showtimeId, cancellationToken);
+        // Nếu client gửi Bearer token nhưng JWT hết hạn / không hợp lệ -> trả 401 để Frontend chuyển /login kèm returnUrl
+        if (Request.Headers.TryGetValue("Authorization", out var authHeader) &&
+            !string.IsNullOrWhiteSpace(authHeader.ToString()) &&
+            !(User.Identity?.IsAuthenticated ?? false))
+        {
+            return Unauthorized(new
+            {
+                success = false,
+                data = (object?)null,
+                message = "Phiên đăng nhập đã hết hạn hoặc không hợp lệ."
+            });
+        }
 
-        if (!exists)
+        var showtime = await _context.Showtimes
+            .AsNoTracking()
+            .Include(s => s.Movie)
+            .Include(s => s.Room)
+                .ThenInclude(r => r!.Cinema)
+            .FirstOrDefaultAsync(s => s.ShowtimeId == showtimeId, cancellationToken);
+
+        if (showtime == null)
         {
             return NotFound(new
             {
@@ -186,7 +206,40 @@ public class CustomerShowtimesController : ControllerBase
         var now = DateTime.UtcNow;
         await PaymentService.ExpireStaleBookingsAsync(_context, now, cancellationToken);
 
-        var seats = await _context.ShowtimeSeats
+        // Xác định trạng thái hiệu lực của suất chiếu (giữ nguyên tập Active / Inactive / Cancelled)
+        var effectiveShowtimeStatus = ShowtimeStatus.Normalize(showtime.Status) ?? ShowtimeStatus.Inactive;
+        if (effectiveShowtimeStatus == ShowtimeStatus.Active)
+        {
+            var isOpenByCutoff = VietnamTime.IsShowtimeOpenForBooking(
+                showtime.Date,
+                showtime.StartHour,
+                _bookingOptions.BookingCutoffMinutes);
+
+            var isHierarchyOpen =
+                showtime.Movie != null &&
+                MovieStatus.Normalize(showtime.Movie.Status) == MovieStatus.NowShowing &&
+                showtime.Room != null &&
+                RoomStatus.Normalize(showtime.Room.Status) == RoomStatus.Active &&
+                showtime.Room.Cinema != null &&
+                CinemaStatus.Normalize(showtime.Room.Cinema.Status) == CinemaStatus.Opened;
+
+            if (!isOpenByCutoff || !isHierarchyOpen)
+            {
+                effectiveShowtimeStatus = ShowtimeStatus.Inactive;
+            }
+        }
+
+        int? currentCustomerId = null;
+        if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId))
+        {
+            currentCustomerId = await _context.Customers
+                .AsNoTracking()
+                .Where(c => c.UserId == currentUserId)
+                .Select(c => (int?)c.CustomerId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        var rawSeats = await _context.ShowtimeSeats
             .AsNoTracking()
             .Where(ss =>
                 ss.ShowtimeId == showtimeId &&
@@ -196,36 +249,78 @@ public class CustomerShowtimesController : ControllerBase
             .Select(ss => new
             {
                 seatId = ss.SeatId,
-
-                seatNumber =
-                    $"{ss.Seat!.Row!.Trim()}{ss.Seat.Column!.Trim()}",
-
+                seatNumber = $"{ss.Seat!.Row!.Trim()}{ss.Seat.Column!.Trim()}",
                 // Priority:
                 // 1. Booked: Showtime_Seat.Status == Booked hoặc có Ticket (chưa hủy) thuộc Booking Confirmed
                 // 2. Held: có Ticket thuộc Booking Pending với ExpiredAt > now
                 // 3. Available
-                status = ss.Status == ShowtimeSeatStatus.Booked ||
+                isBooked = ss.Status == ShowtimeSeatStatus.Booked ||
                     _context.Tickets.Any(t =>
                         t.ShowtimeSeatId == ss.ShowtimeSeatId &&
                         t.Status != TicketStatus.Cancelled &&
                         t.Status != "CANCELLED" &&
                         t.Booking != null &&
-                        (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID"))
-                    ? ShowtimeSeatStatus.Booked
-
-                    : _context.Tickets.Any(t =>
-                        t.ShowtimeSeatId == ss.ShowtimeSeatId &&
-                        (t.Status == TicketStatus.Unused || t.Status == "HELD") &&
-                        t.Booking != null &&
-                        (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
-                        t.Booking.ExpiredAt > now)
-                        ? ShowtimeSeatStatus.Held
-
-                        : ShowtimeSeatStatus.Available,
-
+                        (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID")),
+                isHeld = _context.Tickets.Any(t =>
+                    t.ShowtimeSeatId == ss.ShowtimeSeatId &&
+                    (t.Status == TicketStatus.Unused || t.Status == "HELD") &&
+                    t.Booking != null &&
+                    (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
+                    t.Booking.ExpiredAt > now),
+                isHeldByMe = currentCustomerId.HasValue && _context.Tickets.Any(t =>
+                    t.ShowtimeSeatId == ss.ShowtimeSeatId &&
+                    (t.Status == TicketStatus.Unused || t.Status == "HELD") &&
+                    t.Booking != null &&
+                    t.Booking.CustomerId == currentCustomerId.Value &&
+                    (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
+                    t.Booking.ExpiredAt > now),
                 price = ss.Price
             })
             .ToListAsync(cancellationToken);
+
+        // Không trả expiredAt, bookingId, customerId hay bất kỳ thông tin nhận diện nào cho ghế Held của người khác
+        var seats = rawSeats.Select(s =>
+        {
+            var status = s.isBooked
+                ? ShowtimeSeatStatus.Booked
+                : s.isHeld
+                    ? ShowtimeSeatStatus.Held
+                    : ShowtimeSeatStatus.Available;
+
+            return new
+            {
+                seatId = s.seatId,
+                seatNumber = s.seatNumber,
+                status,
+                heldByMe = status == ShowtimeSeatStatus.Held && s.isHeldByMe,
+                price = s.price
+            };
+        }).ToList();
+
+        // Tính ETag từ (showtimeStatus, seatId, status, heldByMe, price) — không gộp serverTime để tránh miss cache mỗi giây
+        var etagBuilder = new StringBuilder();
+        etagBuilder.Append(showtimeId).Append('|').Append(effectiveShowtimeStatus);
+        foreach (var seat in seats)
+        {
+            etagBuilder.Append('|')
+                .Append(seat.seatId).Append(':')
+                .Append(seat.status).Append(':')
+                .Append(seat.heldByMe ? '1' : '0').Append(':')
+                .Append(seat.price);
+        }
+
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(etagBuilder.ToString()));
+        var etag = $"W/\"{Convert.ToHexString(hashBytes, 0, 12)}\"";
+
+        Response.Headers.CacheControl = "no-cache";
+        Response.Headers.ETag = etag;
+
+        var ifNoneMatch = Request.Headers.IfNoneMatch.ToString();
+        if (!string.IsNullOrWhiteSpace(ifNoneMatch) &&
+            string.Equals(ifNoneMatch.Trim(), etag, StringComparison.Ordinal))
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
 
         return Ok(new
         {
@@ -233,6 +328,8 @@ public class CustomerShowtimesController : ControllerBase
             data = new
             {
                 showtimeId,
+                showtimeStatus = effectiveShowtimeStatus,
+                serverTime = DateTime.SpecifyKind(now, DateTimeKind.Utc),
                 seats
             },
             message = "Lấy sơ đồ ghế thành công."

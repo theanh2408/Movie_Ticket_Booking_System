@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { MainLayout } from '../../layouts/MainLayout';
 import { SeatIcon } from '../../components/SeatIcon';
 import { Button } from '../../components/Button';
 import { useShowtimeSeats } from '../../hooks/useShowtimeSeats';
+import { useToast } from '../../context/toastContextValue';
 import showtimeApi from '../../api/showtimeApi';
 import bookingApi from '../../api/bookingApi';
 import { formatDateDDMMYYYY, formatShowtimeTime } from '../../utils/dateFormatter';
@@ -13,9 +14,11 @@ import {
   clearAuthStorage,
   savePendingBookingData,
 } from '../../utils/auth';
+import { saveActiveCheckout, releaseCheckoutHold } from '../../utils/checkoutHold';
 
 const USER_KEY = import.meta.env?.VITE_AUTH_USER_KEY || 'vibe_cinema_user';
-const ACTIVE_CHECKOUT_KEY = 'vibe_active_checkout';
+const SKELETON_ROWS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const SKELETON_COLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 const generateGuid = () => {
   try {
@@ -41,10 +44,52 @@ const readStoredUser = () => {
   }
 };
 
+const SeatMapSkeleton = () => (
+  <div
+    className="p-6 rounded-3xl bg-surface-low border border-white/5 space-y-8 animate-pulse"
+    aria-busy="true"
+    aria-label="Đang tải sơ đồ ghế"
+  >
+    <div className="flex flex-col items-center pt-2 pb-4 space-y-3">
+      <div className="w-3/4 h-3 rounded-full bg-white/10" />
+      <div className="w-32 h-3 rounded bg-white/10" />
+    </div>
+
+    <div className="overflow-x-auto pb-2 flex justify-center">
+      <div className="inline-block space-y-2.5 min-w-[460px]">
+        {SKELETON_ROWS.map((row) => (
+          <div key={row} className="flex items-center justify-center gap-2">
+            <span className="w-5 h-4 rounded bg-white/10" />
+            <div className="flex items-center gap-1.5">
+              {SKELETON_COLS.map((col) => (
+                <span
+                  key={`${row}-${col}`}
+                  className="size-8 sm:size-9 rounded-t-lg rounded-b-xs bg-white/10 border border-white/5"
+                />
+              ))}
+            </div>
+            <span className="w-5 h-4 rounded bg-white/10" />
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div className="flex flex-wrap items-center justify-center gap-6 pt-4 border-t border-white/5">
+      {[1, 2, 3, 4].map((item) => (
+        <div key={item} className="flex items-center gap-2">
+          <span className="size-6 rounded-t-md bg-white/10" />
+          <span className="w-20 h-3 rounded bg-white/10" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
 export const SeatSelection = () => {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const restoreSeatIds = useMemo(() => {
     if (Array.isArray(location.state?.restoreSeatIds) && location.state.restoreSeatIds.length > 0) {
@@ -53,7 +98,21 @@ export const SeatSelection = () => {
     return null;
   }, [location.state?.restoreSeatIds]);
 
-  // Custom hook tải dữ liệu ghế từ Backend (chỉ đọc, không giữ ghế) và khôi phục ghế đã chọn khi quay lại
+  const handleSeatsTaken = useCallback(
+    (takenSeatNumbers) => {
+      if (!Array.isArray(takenSeatNumbers) || takenSeatNumbers.length === 0) return;
+      const label = takenSeatNumbers.join(', ');
+      toast.warning(
+        `Ghế ${label} vừa được người khác chọn`,
+        'Sơ đồ ghế vừa cập nhật'
+      );
+    },
+    [toast]
+  );
+
+  const hasValidToken = isTokenValid();
+
+  // Custom hook kết hợp Short Polling (useSeatPolling) + quản lý chọn ghế & khôi phục khi quay lại từ bước 3
   const {
     seats,
     rows,
@@ -62,20 +121,36 @@ export const SeatSelection = () => {
     selectedSeatNumbers,
     totalPrice,
     maxSeats,
+    showtimeStatus,
+    isShowtimeClosed,
+    serverTime,
     warningMessage,
     setWarningMessage,
     toggleSeat,
     removeSeatIds,
     loading,
     error,
+    pollWarning,
+    changedSeatIds,
     refetch,
-  } = useShowtimeSeats(id, restoreSeatIds);
+  } = useShowtimeSeats(id, restoreSeatIds, {
+    enabled: Boolean(id && hasValidToken),
+    onSeatsTaken: handleSeatsTaken,
+  });
 
   // Thông tin suất chiếu từ state điều hướng hoặc tải trực tiếp từ API nếu F5
   const [session, setSession] = useState(location.state || null);
   const [loadingSession, setLoadingSession] = useState(!location.state?.movieTitle);
   const [isHoldingSeats, setIsHoldingSeats] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState(location.state?.noticeMessage || '');
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Lưu dự phòng thông tin suất chiếu để khôi phục bookingData nếu gặp 401 khi đang chọn ghế
   useEffect(() => {
@@ -90,14 +165,14 @@ export const SeatSelection = () => {
       clearAuthStorage();
       navigate('/login', {
         state: {
-          returnUrl: location.pathname,
+          returnUrl: `${location.pathname}${location.search || ''}`,
           bookingData: session,
           message: SESSION_EXPIRED_MESSAGE,
         },
         replace: true,
       });
     }
-  }, [navigate, location.pathname, session]);
+  }, [navigate, location.pathname, location.search, session]);
 
   // Nếu người dùng tải lại trang mà không có đủ thông tin suất chiếu -> fetch từ API
   useEffect(() => {
@@ -143,14 +218,14 @@ export const SeatSelection = () => {
 
   // Luồng B: Bấm "Tiếp tục" (bước 2 -> 3) mới bắt đầu gọi API giữ ghế 10 phút với Idempotency-Key MỚI
   const handleContinue = async () => {
-    if (selectedSeats.length === 0 || isHoldingSeats) return;
+    if (selectedSeats.length === 0 || isHoldingSeats || isShowtimeClosed) return;
 
     const currentUser = readStoredUser();
     const customerId = currentUser?.customerId;
     if (!currentUser || !customerId) {
       navigate('/login', {
         state: {
-          returnUrl: location.pathname,
+          returnUrl: `${location.pathname}${location.search || ''}`,
           bookingData: session,
           message: 'Vui lòng đăng nhập bằng tài khoản khách hàng để giữ ghế và đặt vé.',
         },
@@ -178,15 +253,32 @@ export const SeatSelection = () => {
       const attempt = res?.data ?? res;
       const bookingId = attempt?.bookingId || attempt?.paymentAttemptId;
       if (!bookingId) {
-        setWarningMessage('Không nhận được mã đơn giữ ghế từ máy chủ. Vui lòng thử lại.');
+        if (isMountedRef.current) {
+          setWarningMessage('Không nhận được mã đơn giữ ghế từ máy chủ. Vui lòng thử lại.');
+        }
+        return;
+      }
+
+      // Trường hợp biên: người dùng đã bấm Back / rời khỏi bước 2 trong lúc API giữ ghế đang chạy -> nhả ghế ngay
+      if (!isMountedRef.current) {
+        releaseCheckoutHold({
+          customerId,
+          bookingId,
+          showtimeId: Number(id),
+          seatIds,
+          keepalive: true,
+          preserveSeats: true,
+        });
         return;
       }
 
       const checkoutState = {
         ...(session || {}),
+        customerId,
         showtimeId: Number(id),
         bookingId,
         expiresAt: attempt.expiresAt,
+        serverTime: attempt.serverTime || serverTime || null,
         remainingSeconds:
           typeof attempt.remainingSeconds === 'number' ? attempt.remainingSeconds : 600,
         subTotal: typeof attempt.subTotal === 'number' ? attempt.subTotal : attempt.amount ?? totalPrice,
@@ -197,27 +289,48 @@ export const SeatSelection = () => {
         totalPrice: typeof attempt.amount === 'number' ? attempt.amount : totalPrice,
       };
 
-      try {
-        sessionStorage.setItem(ACTIVE_CHECKOUT_KEY, JSON.stringify(checkoutState));
-      } catch {
-        // no-op
-      }
+      saveActiveCheckout(checkoutState);
 
       navigate('/checkout', { state: checkoutState });
     } catch (err) {
+      if (!isMountedRef.current) return;
       console.error('Lỗi khi giữ ghế:', err);
+
+      const errStatus = err?.status ?? err?.response?.status;
+      const errCode = err?.data?.code || err?.code;
       const conflictedSeatIds = err?.data?.conflictedSeatIds;
+
+      // 409 Conflict: chỉ bỏ các ghế bị tranh chấp, giữ nguyên ghế còn hợp lệ
       if (Array.isArray(conflictedSeatIds) && conflictedSeatIds.length > 0) {
         removeSeatIds(conflictedSeatIds);
       }
+
+      // Gọi refetch ngay sau thao tác (không chờ chu kỳ polling 5s)
       await refetch();
-      setWarningMessage(
-        err?.message || 'Một hoặc nhiều ghế bạn chọn đã bị người khác giữ hoặc đặt. Vui lòng chọn lại ghế.'
-      );
+
+      if (errStatus === 422 || errCode === 'ORPHAN_SEAT') {
+        setWarningMessage(
+          err?.message ||
+            'Không thể để trống một ghế lẻ trên hàng. Vui lòng điều chỉnh lại lựa chọn ghế.'
+        );
+      } else {
+        setWarningMessage(
+          err?.message ||
+            'Một hoặc nhiều ghế bạn chọn đã bị người khác giữ hoặc đặt. Vui lòng chọn lại ghế.'
+        );
+      }
     } finally {
-      setIsHoldingSeats(false);
+      if (isMountedRef.current) {
+        setIsHoldingSeats(false);
+      }
     }
   };
+
+  const scheduleBackLink = session?.movieId
+    ? `/movie/${session.movieId}/showtime`
+    : '/showtimes';
+
+  const isSeatMapLocked = isHoldingSeats || isShowtimeClosed;
 
   return (
     <MainLayout>
@@ -241,19 +354,33 @@ export const SeatSelection = () => {
               </h1>
             </div>
           </div>
-
-          {session && (
-            <div className="hidden sm:flex items-center gap-2 text-xs text-outline">
-              <span className="text-on-surface font-semibold">{session.theaterName}</span>
-              <span>•</span>
-              <span className="text-secondary">{session.room}</span>
-              <span>•</span>
-              <span className="text-tertiary">
-                {formatShowtimeTime(session.time)} ({formatDateDDMMYYYY(session.date)})
-              </span>
-            </div>
-          )}
         </div>
+
+        {/* Banner khi suất chiếu đã đóng đặt vé (Inactive / Cancelled / quá cutoff) */}
+        {!loading && isShowtimeClosed && (
+          <div className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="material-symbols-outlined text-[22px] text-red-400 shrink-0 mt-0.5">
+                event_busy
+              </span>
+              <div className="space-y-0.5">
+                <p className="font-headline text-sm font-bold text-white">
+                  Suất chiếu đã đóng đặt vé
+                </p>
+                <p className="text-xs text-red-200/90">
+                  {String(showtimeStatus).toLowerCase() === 'cancelled'
+                    ? 'Suất chiếu này đã bị hủy. Vui lòng chọn suất chiếu khác.'
+                    : 'Suất chiếu đã ngừng nhận đặt vé hoặc sắp bắt đầu. Vui lòng quay lại lịch chiếu để chọn suất khác.'}
+                </p>
+              </div>
+            </div>
+            <Link to={scheduleBackLink} className="shrink-0">
+              <Button variant="primary" size="sm" icon="calendar_month">
+                Quay lại lịch chiếu
+              </Button>
+            </Link>
+          </div>
+        )}
 
         {/* Notice from Step 3/4 (e.g., payment failed or expired) */}
         {noticeMessage && (
@@ -273,21 +400,22 @@ export const SeatSelection = () => {
           </div>
         )}
 
-        {/* Warning notification (409 conflict / max seats / occupied seat) */}
+        {/* Warning notification (409 conflict / 422 / max seats / occupied seat) */}
         {warningMessage && (
           <div className="p-3.5 rounded-xl bg-primary-dark/30 border border-primary-dark text-xs text-[#ffdad6] flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px]">warning</span>
+            <span className="material-symbols-outlined text-[18px] shrink-0">warning</span>
             <span>{warningMessage}</span>
           </div>
         )}
 
-        {/* Error State */}
-        {error && (
+        {/* Error State (chỉ thay thế sơ đồ khi lần tải đầu thất bại và chưa có dữ liệu ghế nào) */}
+        {error && seats.length === 0 && !loading && (
           <div className="p-6 rounded-3xl bg-surface-low border border-primary/20 text-center space-y-3">
             <span className="material-symbols-outlined text-[48px] text-primary">error</span>
             <h2 className="text-base font-bold text-on-surface">Không thể tải sơ đồ ghế</h2>
             <p className="text-xs text-outline">{error}</p>
             <button
+              type="button"
               onClick={() => refetch()}
               className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-dark transition-all cursor-pointer"
             >
@@ -296,17 +424,26 @@ export const SeatSelection = () => {
           </div>
         )}
 
-        {/* Loading Spinner */}
-        {(loading || loadingSession) && (
-          <div className="py-24 flex flex-col items-center justify-center space-y-4">
-            <div className="size-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs text-outline">Đang tải trạng thái ghế thực tế từ hệ thống...</p>
-          </div>
-        )}
+        {/* Initial Loading Skeleton */}
+        {(loading || (loadingSession && seats.length === 0)) && <SeatMapSkeleton />}
 
         {/* Auditorium Screen & Seats Map */}
-        {!loading && !error && (
+        {!loading && (!error || seats.length > 0) && (
           <div className="p-6 rounded-3xl bg-surface-low border border-white/5 space-y-8">
+            {pollWarning && (
+              <div className="flex justify-center">
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-xs"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    wifi_off
+                  </span>
+                  <span>{pollWarning}</span>
+                </span>
+              </div>
+            )}
+
             {/* Cinema Screen Curve */}
             <div className="relative flex flex-col items-center pt-2 pb-4">
               <div className="w-4/5 h-3 border-t-4 border-primary rounded-[50%] shadow-[0_6px_25px_rgba(229,9,20,0.8)]" />
@@ -324,7 +461,11 @@ export const SeatSelection = () => {
               </div>
             ) : (
               /* Seat Grid */
-              <div className="overflow-x-auto pb-4 flex justify-center">
+              <div
+                className={`overflow-x-auto pb-4 flex justify-center transition-opacity ${
+                  isSeatMapLocked ? 'opacity-70' : ''
+                }`}
+              >
                 <div className="inline-block space-y-2 min-w-[500px]">
                   {rows.map((row) => {
                     const rowSeats = seatsByRow[row] || [];
@@ -343,12 +484,12 @@ export const SeatSelection = () => {
                             const statusLower = rawStatus.toLowerCase();
 
                             let visualStatus = 'Available';
-                            if (isSelected) {
-                              visualStatus = 'Selected';
+                            if (statusLower === 'booked') {
+                              visualStatus = 'Booked';
                             } else if (statusLower === 'held') {
                               visualStatus = 'Held';
-                            } else if (statusLower !== 'available') {
-                              visualStatus = 'Booked';
+                            } else if (isSelected) {
+                              visualStatus = 'Selected';
                             }
 
                             return (
@@ -356,7 +497,10 @@ export const SeatSelection = () => {
                                 key={seat.seatId}
                                 seatId={seat.seatNumber}
                                 status={visualStatus}
+                                heldByMe={Boolean(seat.heldByMe)}
                                 price={seat.price || session?.price || 85000}
+                                disabled={isSeatMapLocked}
+                                isRecentlyChanged={changedSeatIds.has(Number(seat.seatId))}
                                 onClick={() => toggleSeat(seat)}
                               />
                             );
@@ -374,22 +518,22 @@ export const SeatSelection = () => {
               </div>
             )}
 
-            {/* Seat Legend */}
+            {/* Seat Legend (highlight màu đồng nhất với sơ đồ ghế, không icon ở giữa) */}
             <div className="flex flex-wrap items-center justify-center gap-6 pt-4 border-t border-white/5 text-xs text-outline">
               <div className="flex items-center gap-2">
-                <span className="size-5 rounded-t-md bg-seat-available border border-white/20" />
+                <span className="size-5 rounded-t-md rounded-b-xs bg-seat-available border border-white/20" />
                 <span>Còn trống</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="size-5 rounded-t-md bg-seat-selected text-white shadow-glow-seat" />
+                <span className="size-5 rounded-t-md rounded-b-xs bg-seat-selected shadow-glow-seat" />
                 <span className="text-on-surface font-semibold">Ghế đang chọn</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="size-5 rounded-t-md bg-amber-500/25 border border-amber-400/50" />
-                <span>Đang giữ ghế</span>
+                <span className="size-5 rounded-t-md rounded-b-xs bg-amber-500/25 border border-amber-400/60" />
+                <span>Đang được giữ</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="size-5 rounded-t-md bg-seat-booked" />
+                <span className="size-5 rounded-t-md rounded-b-xs bg-seat-booked" />
                 <span>Ghế đã đặt</span>
               </div>
             </div>
@@ -434,11 +578,21 @@ export const SeatSelection = () => {
               <Button
                 variant="primary"
                 size="lg"
-                disabled={selectedSeats.length === 0 || isHoldingSeats}
+                disabled={selectedSeats.length === 0 || isHoldingSeats || isShowtimeClosed}
                 onClick={handleContinue}
-                icon={isHoldingSeats ? 'hourglass_top' : 'arrow_forward'}
+                icon={isHoldingSeats ? undefined : 'arrow_forward'}
               >
-                {isHoldingSeats ? 'Đang giữ ghế...' : 'Tiếp tục'}
+                {isHoldingSeats ? (
+                  <>
+                    <span
+                      className="size-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Đang giữ ghế...</span>
+                  </>
+                ) : (
+                  'Tiếp tục'
+                )}
               </Button>
             </div>
           </div>

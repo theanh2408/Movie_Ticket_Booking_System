@@ -11,7 +11,7 @@ export const Home = () => {
   const [statusTab, setStatusTab] = useState('now-showing'); // 'now-showing' | 'coming-soon'
   const [selectedGenreId, setSelectedGenreId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('hot');
+  const [sortBy, setSortBy] = useState('duration');
 
   // Debounce từ khóa tìm kiếm 350ms (reset về '' sẽ tải lại ngay lập tức)
   const debouncedSearch = useDebounce(searchQuery, 350);
@@ -37,7 +37,6 @@ export const Home = () => {
   // Lọc và sắp xếp phía client nếu cần thêm tiêu chí bổ sung
   const sortedMovies = useMemo(() => {
     return [...movies].sort((a, b) => {
-      if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
       if (sortBy === 'duration') return (b.duration || 0) - (a.duration || 0);
       if (sortBy === 'title') return a.title.localeCompare(b.title);
       return 0;
@@ -119,8 +118,6 @@ export const Home = () => {
                   onChange={(e) => setSortBy(e.target.value)}
                   className="px-3 py-2 rounded-xl bg-white border border-gray-300 text-gray-900 text-xs font-medium focus:border-[#005198] focus:ring-2 focus:ring-[#005198]/20 outline-none cursor-pointer"
                 >
-                  <option value="hot">Mới nhất</option>
-                  <option value="rating">Đánh giá cao nhất</option>
                   <option value="duration">Thời lượng dài nhất</option>
                   <option value="title">Tên phim A-Z</option>
                 </select>

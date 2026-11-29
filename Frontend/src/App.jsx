@@ -31,9 +31,11 @@ import SeatSelection from './pages/customer/SeatSelection';
 import Checkout from './pages/customer/Checkout';
 import AccountProfile from './pages/customer/AccountProfile';
 import TransactionHistory from './pages/customer/TransactionHistory';
+import InvoiceDetail from './pages/customer/InvoiceDetail';
 
 // Admin Providers, Guard & Pages
 import { ToastProvider } from './context/ToastContext';
+import { ToastContainer } from './components/admin/ToastContainer';
 import { AdminMockProvider } from './context/AdminMockContext';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { RoleGuard } from './components/admin/RoleGuard';
@@ -47,9 +49,12 @@ import ManageAccounts from './pages/admin/ManageAccounts';
 import AdminProfile from './pages/admin/AdminProfile';
 
 const CustomerProvidersLayout = () => (
-  <CinemaProvider>
-    <Outlet />
-  </CinemaProvider>
+  <ToastProvider>
+    <CinemaProvider>
+      <ToastContainer />
+      <Outlet />
+    </CinemaProvider>
+  </ToastProvider>
 );
 
 const AdminProvidersLayout = () => (
@@ -136,6 +141,7 @@ function App() {
           <Route path="/account" element={<AccountProfile />} />
           <Route path="/transactions" element={<TransactionHistory />} />
           <Route path="/transaction-history" element={<TransactionHistory />} />
+          <Route path="/invoices/:invoiceId" element={<InvoiceDetail />} />
         </Route>
 
         {/* Admin & Staff Subsystem (Isolated Mock State MVP) */}

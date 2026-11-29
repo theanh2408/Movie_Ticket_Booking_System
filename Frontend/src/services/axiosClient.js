@@ -61,7 +61,7 @@ axiosClient.interceptors.request.use(
 
 // 2. Response Interceptor: Chuẩn hóa dữ liệu trả về và xử lý 401/403 toàn cục
 axiosClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => (response.config?.returnFullResponse ? response : response.data),
   (error) => {
     // Giữ nguyên lỗi khi request bị hủy chủ động bởi AbortController
     if (
@@ -113,7 +113,23 @@ axiosClient.interceptors.response.use(
       });
     }
 
-    return Promise.reject(error.response ? error.response.data : error);
+    if (error.response) {
+      const serverData = error.response.data;
+      if (serverData && typeof serverData === 'object' && !Array.isArray(serverData)) {
+        return Promise.reject({
+          ...serverData,
+          status,
+        });
+      }
+      return Promise.reject({
+        status,
+        message: typeof serverData === 'string' && serverData.trim()
+          ? serverData
+          : error.message || 'Đã xảy ra lỗi từ máy chủ.',
+      });
+    }
+
+    return Promise.reject(error);
   }
 );
 

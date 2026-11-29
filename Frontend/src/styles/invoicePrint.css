@@ -1,0 +1,75 @@
+/* Quy tắc in riêng cho trang Chi tiết hóa đơn: chỉ in thông tin hóa đơn, ghế và mã QR */
+@media print {
+  @page {
+    margin: 12mm;
+    size: A4 portrait;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Ẩn Header, Footer và các phần không in */
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding-top: 0 !important;
+  }
+
+  .invoice-print-page {
+    background: #ffffff !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  .invoice-print-container {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .invoice-print-card {
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Trên bản in luôn giữ thứ tự chuẩn: Thông tin hóa đơn + Phim -> Bảng ghế -> QR */
+  .invoice-print-stack {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 16px !important;
+  }
+
+  .invoice-print-top-grid {
+    order: 1 !important;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 16px !important;
+  }
+
+  .invoice-print-seats {
+    order: 2 !important;
+  }
+
+  .invoice-print-qr {
+    order: 3 !important;
+  }
+
+  .invoice-print-seats-table {
+    display: block !important;
+  }
+
+  .invoice-print-seats-mobile {
+    display: none !important;
+  }
+}

@@ -8,54 +8,36 @@ import {
   formatDateTimeDDMMYYYY,
   formatShowtimeTime,
 } from '../../utils/dateFormatter';
-
-const USER_KEY = import.meta.env?.VITE_AUTH_USER_KEY || 'vibe_cinema_user';
-const TOKEN_KEY = import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token';
-const ACTIVE_CHECKOUT_KEY = 'vibe_active_checkout';
-const API_BASE_URL =
-  import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5231/api';
+import {
+  USER_KEY,
+  LEGACY_USER_KEY,
+  isTokenValid,
+} from '../../utils/auth';
+import {
+  readActiveCheckout,
+  clearActiveCheckout,
+  clearSavedSeatSelection,
+  isBookingMarkedReleased,
+  releaseCheckoutHold,
+} from '../../utils/checkoutHold';
 
 const readStoredUser = () => {
   try {
     const stored =
       localStorage.getItem(USER_KEY) ||
       localStorage.getItem('vibe_cinema_user') ||
-      localStorage.getItem('Vibe Cinema_user');
+      localStorage.getItem(LEGACY_USER_KEY);
     return stored ? JSON.parse(stored) : null;
   } catch {
     return null;
   }
 };
 
-const readActiveCheckoutSession = () => {
-  try {
-    const raw = sessionStorage.getItem(ACTIVE_CHECKOUT_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-const clearActiveCheckoutSession = () => {
-  try {
-    sessionStorage.removeItem(ACTIVE_CHECKOUT_KEY);
-  } catch {
-    // no-op
-  }
-};
-
-const clearSavedSeatSelection = (showtimeId) => {
-  if (!showtimeId) return;
-  try {
-    sessionStorage.removeItem(`vibe_selected_seats_${showtimeId}`);
-  } catch {
-    // no-op
-  }
-};
-
 const computeRemainingSeconds = (expiresAt, fallbackSeconds = 600) => {
   if (expiresAt) {
-    const diff = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000);
+    const targetMs =
+      typeof expiresAt === 'number' ? expiresAt : new Date(expiresAt).getTime();
+    const diff = Math.ceil((targetMs - Date.now()) / 1000);
     if (!Number.isNaN(diff)) {
       return Math.max(0, diff);
     }
@@ -63,20 +45,22 @@ const computeRemainingSeconds = (expiresAt, fallbackSeconds = 600) => {
   return Math.max(0, Number(fallbackSeconds) || 0);
 };
 
+const normalizePath = (pathname) => (pathname || '/').replace(/\/+$/, '') || '/';
+
 export const Checkout = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Nhận thông tin đơn đang giữ (Pending) từ Bước 2 hoặc khôi phục từ sessionStorage khi F5
+  // Nhận thông tin đơn đang giữ (Pending) từ Bước 2 hoặc khôi phục từ sessionStorage
   const rawState = useMemo(() => {
     if (location.state?.bookingId) {
       return location.state;
     }
-    return readActiveCheckoutSession();
+    return readActiveCheckout();
   }, [location.state]);
 
   const bookingId = rawState?.bookingId || rawState?.paymentAttemptId || null;
-  const expiresAt = rawState?.expiresAt || null;
+  const rawExpiresAt = rawState?.expiresAt || null;
 
   const hasValidBooking = Boolean(
     bookingId &&
@@ -110,6 +94,7 @@ export const Checkout = () => {
 
   const currentUser = useMemo(() => readStoredUser(), []);
   const customerId = currentUser?.customerId ?? null;
+  const initialAlreadyReleased = Boolean(bookingId && isBookingMarkedReleased(bookingId));
 
   // Bước 3: chọn phương thức thanh toán (chỉ lưu state Frontend, chưa ghi DB)
   const [paymentMethod, setPaymentMethod] = useState('vnpay');
@@ -124,15 +109,45 @@ export const Checkout = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
   const [successTicket, setSuccessTicket] = useState(null);
-  const [bookingStatus, setBookingStatus] = useState('Pending'); // 'Pending' | 'Confirmed' | 'Cancelled' | 'Expired'
-  const [shouldReturnToSeats, setShouldReturnToSeats] = useState(false);
+  const [bookingStatus, setBookingStatus] = useState(() =>
+    initialAlreadyReleased ? 'Cancelled' : 'Pending'
+  ); // 'Pending' | 'Confirmed' | 'Cancelled' | 'Expired'
+  const [shouldReturnToSeats, setShouldReturnToSeats] = useState(() => initialAlreadyReleased);
 
+  const [deadlineAt, setDeadlineAt] = useState(() => rawExpiresAt);
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
-    computeRemainingSeconds(expiresAt, rawState?.remainingSeconds ?? 600)
+    initialAlreadyReleased
+      ? 0
+      : computeRemainingSeconds(rawExpiresAt, rawState?.remainingSeconds ?? 600)
   );
-  const [bookingError, setBookingError] = useState('');
+  const [bookingError, setBookingError] = useState(() =>
+    initialAlreadyReleased
+      ? 'Đơn giữ ghế này đã kết thúc và ghế đã được nhả. Vui lòng quay lại bước 2 để chọn lại ghế.'
+      : ''
+  );
 
-  const finalizedRef = useRef(false);
+  const finalizedRef = useRef(initialAlreadyReleased);
+  const isProcessingRef = useRef(false);
+  const bookingStatusRef = useRef(initialAlreadyReleased ? 'Cancelled' : 'Pending');
+  const holdInfoRef = useRef({
+    customerId,
+    bookingId,
+    showtimeId: bookingData.showtimeId,
+    seatIds: bookingData.seatIds,
+  });
+
+  useEffect(() => {
+    bookingStatusRef.current = bookingStatus;
+  }, [bookingStatus]);
+
+  useEffect(() => {
+    holdInfoRef.current = {
+      customerId,
+      bookingId,
+      showtimeId: bookingData.showtimeId,
+      seatIds: bookingData.seatIds,
+    };
+  }, [customerId, bookingId, bookingData.showtimeId, bookingData.seatIds]);
 
   const selectedCount = bookingData.selectedSeats.length || bookingData.seatIds.length;
   const initialSubTotal =
@@ -154,21 +169,161 @@ export const Checkout = () => {
       ? 'Vui lòng đăng nhập bằng tài khoản khách hàng để tiếp tục thanh toán.'
       : '');
 
-  // Đếm ngược 10 phút dựa trên expiresAt xuyên suốt bước 3 -> 4
+  // Đếm ngược 10 phút dựa trên deadlineAt xuyên suốt bước 3 -> 4
   const isPendingActive =
     hasValidBooking && bookingStatus === 'Pending' && !successTicket && remainingSeconds > 0;
+
+  // Đồng bộ trạng thái thực tế của đơn từ Backend (xử lý Back->Forward, F5, tab ngủ/thức, tab nhân bản, sau khi đăng nhập lại)
+  const syncBookingFromServer = useCallback(async () => {
+    if (!hasValidBooking || !customerId || !bookingId || !isTokenValid()) return;
+    if (isProcessingRef.current) return;
+
+    await Promise.resolve();
+    if (isProcessingRef.current) return;
+
+    if (isBookingMarkedReleased(bookingId)) {
+      finalizedRef.current = true;
+      clearActiveCheckout(bookingId);
+      setBookingStatus('Cancelled');
+      setRemainingSeconds(0);
+      setShouldReturnToSeats(true);
+      setBookingError(
+        'Đơn giữ ghế này đã kết thúc và ghế đã được nhả. Vui lòng quay lại bước 2 để chọn lại ghế.'
+      );
+      return;
+    }
+
+    try {
+      const res = await bookingApi.getBookingDetail(customerId, bookingId);
+      const detail = res?.data;
+      if (!detail) return;
+
+      const serverStatus = String(detail.status || '').trim();
+      const normalized = serverStatus.toLowerCase();
+
+      if (normalized === 'confirmed' || normalized === 'paid') {
+        finalizedRef.current = true;
+        clearActiveCheckout(bookingId);
+        clearSavedSeatSelection(bookingData.showtimeId);
+        setBookingStatus('Confirmed');
+        setRemainingSeconds(0);
+        if (detail.invoiceId) {
+          navigate(`/invoices/${detail.invoiceId}`, { replace: true });
+        }
+        return;
+      }
+
+      if (normalized === 'expired') {
+        finalizedRef.current = true;
+        clearActiveCheckout(bookingId);
+        setBookingStatus('Expired');
+        setRemainingSeconds(0);
+        setShouldReturnToSeats(true);
+        setBookingError(
+          'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại bước 2 chọn lại ghế.'
+        );
+        return;
+      }
+
+      if (normalized === 'cancelled') {
+        finalizedRef.current = true;
+        clearActiveCheckout(bookingId);
+        setBookingStatus('Cancelled');
+        setRemainingSeconds(0);
+        setShouldReturnToSeats(true);
+        setBookingError(
+          'Đơn giữ ghế này đã bị hủy và ghế đã được nhả. Vui lòng quay lại bước 2 để chọn lại ghế.'
+        );
+        return;
+      }
+
+      if (normalized === 'pending') {
+        const serverRemaining =
+          typeof detail.remainingSeconds === 'number'
+            ? Math.max(0, detail.remainingSeconds)
+            : computeRemainingSeconds(detail.expiresAt, 0);
+
+        if (serverRemaining <= 0) {
+          finalizedRef.current = true;
+          clearActiveCheckout(bookingId);
+          setBookingStatus('Expired');
+          setRemainingSeconds(0);
+          setShouldReturnToSeats(true);
+          setBookingError(
+            'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại bước 2 chọn lại ghế.'
+          );
+          return;
+        }
+
+        // Hiệu chỉnh deadline theo đồng hồ server để tránh lệch giờ máy khách
+        setDeadlineAt(Date.now() + serverRemaining * 1000);
+        setRemainingSeconds(serverRemaining);
+      }
+    } catch (err) {
+      if (err?.status === 404) {
+        finalizedRef.current = true;
+        clearActiveCheckout(bookingId);
+        setBookingStatus('Cancelled');
+        setRemainingSeconds(0);
+        setShouldReturnToSeats(true);
+        setBookingError(
+          'Không tìm thấy đơn giữ ghế hợp lệ cho tài khoản hiện tại. Vui lòng quay lại bước 2 để chọn lại ghế.'
+        );
+      }
+    }
+  }, [hasValidBooking, customerId, bookingId, bookingData.showtimeId, navigate]);
+
+  useEffect(() => {
+    if (!hasValidBooking || !customerId || !bookingId) return;
+
+    // Nếu đơn đã được đánh dấu nhả trước đó (vd: F5 sau pagehide), gửi thêm 1 lần release idempotent để chắc chắn DB đã nhả
+    if (isBookingMarkedReleased(bookingId)) {
+      bookingApi.releaseBooking(customerId, bookingId).catch(() => {});
+      return;
+    }
+
+    let cancelled = false;
+    const initSync = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await syncBookingFromServer();
+    };
+    initSync();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncBookingFromServer();
+      }
+    };
+
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        syncBookingFromServer();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [hasValidBooking, customerId, bookingId, syncBookingFromServer]);
 
   useEffect(() => {
     if (!hasValidBooking || bookingStatus !== 'Pending' || successTicket) return;
 
     const timer = setInterval(() => {
       setRemainingSeconds((prev) => {
-        const next = expiresAt
-          ? computeRemainingSeconds(expiresAt, prev - 1)
+        const next = deadlineAt
+          ? computeRemainingSeconds(deadlineAt, prev - 1)
           : Math.max(0, prev - 1);
         if (next <= 0) {
           clearInterval(timer);
-          clearActiveCheckoutSession();
+          finalizedRef.current = true;
+          clearActiveCheckout(bookingId);
           setBookingStatus('Expired');
           setShouldReturnToSeats(true);
           setBookingError(
@@ -181,38 +336,63 @@ export const Checkout = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [hasValidBooking, bookingStatus, successTicket, expiresAt]);
+  }, [hasValidBooking, bookingStatus, successTicket, deadlineAt, bookingId]);
 
-  // Tùy chọn: nhả ghế bằng fetch keepalive khi đóng tab (Lazy Expiration là chốt chặn dự phòng sau 10 phút)
+  // Tự động nhả ghế khi rời bước 3 bằng:
+  // 1) Nút Back/Forward trên trình duyệt (popstate)
+  // 2) Bất kỳ liên kết SPA nào rời khỏi /checkout (Header, Footer, Breadcrumb...)
+  // 3) Đóng tab / tải lại trang / nhập URL ngoài (pagehide với fetch keepalive)
+  // Lưu ý: Không nhả khi React StrictMode remount ở dev (pathname vẫn là /checkout),
+  // không nhả khi đang gửi thanh toán (/pay), đã thanh toán xong, hoặc chuyển sang /login do 401.
   useEffect(() => {
     if (!hasValidBooking || !customerId || !bookingId) return;
 
-    const handlePageHide = () => {
-      if (finalizedRef.current) return;
-      const token = localStorage.getItem(TOKEN_KEY);
-      if (!token) return;
-      try {
-        fetch(`${API_BASE_URL}/customers/${customerId}/bookings/${bookingId}/release`, {
-          method: 'POST',
-          keepalive: true,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        });
-      } catch {
-        // Fallback: Lazy Expiration sẽ tự nhả sau 10 phút
+    const releaseOnLeave = (markImmediately = false) => {
+      if (finalizedRef.current || isProcessingRef.current) return;
+      if (bookingStatusRef.current !== 'Pending') return;
+
+      finalizedRef.current = true;
+      const info = holdInfoRef.current;
+      releaseCheckoutHold({
+        customerId: info.customerId,
+        bookingId: info.bookingId,
+        showtimeId: info.showtimeId,
+        seatIds: info.seatIds,
+        keepalive: true,
+        preserveSeats: true,
+        markImmediately,
+      });
+    };
+
+    const handlePopState = () => {
+      const currentPath = normalizePath(window.location.pathname);
+      if (currentPath !== '/checkout' && currentPath !== '/login') {
+        releaseOnLeave(false);
       }
     };
 
+    const handlePageHide = () => {
+      releaseOnLeave(true);
+    };
+
+    window.addEventListener('popstate', handlePopState);
     window.addEventListener('pagehide', handlePageHide);
-    return () => window.removeEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('pagehide', handlePageHide);
+
+      const currentPath = normalizePath(window.location.pathname);
+      if (currentPath !== '/checkout' && currentPath !== '/login') {
+        releaseOnLeave(false);
+      }
+    };
   }, [hasValidBooking, customerId, bookingId]);
 
   // Luồng D: Quay lại bước 2 -> Gọi POST /release để NHẢ GHẾ NGAY, giữ highlight ghế đã chọn ở bước 2
   const handleBackToSeats = useCallback(
     async (customNotice = '') => {
-      if (isReleasing) return;
+      if (isReleasing || isProcessingRef.current) return;
 
       const seatReturnState = {
         showtimeId: bookingData.showtimeId,
@@ -231,20 +411,24 @@ export const Checkout = () => {
       };
 
       if (bookingId && customerId && !finalizedRef.current && bookingStatus === 'Pending') {
+        finalizedRef.current = true;
         setIsReleasing(true);
         try {
-          await bookingApi.releaseBooking(customerId, bookingId);
-        } catch (err) {
-          // Idempotent: nếu đơn đã Expired/Cancelled hoặc mạng lỗi, vẫn cho quay lại bước 2
-          console.warn('Nhả ghế khi quay lại bước 2:', err);
+          await releaseCheckoutHold({
+            customerId,
+            bookingId,
+            showtimeId: bookingData.showtimeId,
+            seatIds: bookingData.seatIds,
+            keepalive: true,
+            preserveSeats: true,
+          });
         } finally {
-          finalizedRef.current = true;
-          clearActiveCheckoutSession();
+          clearActiveCheckout(bookingId);
           setIsReleasing(false);
         }
       } else {
         finalizedRef.current = true;
-        clearActiveCheckoutSession();
+        clearActiveCheckout(bookingId);
       }
 
       if (bookingData.showtimeId) {
@@ -302,6 +486,15 @@ export const Checkout = () => {
       }
     } catch (err) {
       console.error('Lỗi xem thử mã khuyến mãi:', err);
+      const errData = err?.data;
+      if (errData?.shouldReturnToSeats) {
+        finalizedRef.current = true;
+        clearActiveCheckout(bookingId);
+        setBookingStatus(errData.status || 'Cancelled');
+        setRemainingSeconds(0);
+        setShouldReturnToSeats(true);
+        setBookingError(err?.message || 'Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại bước 2 chọn lại ghế.');
+      }
       setPromoStatus('error');
       setPromoMessage(err?.message || `Mã "${trimmedCode}" không hợp lệ hoặc đã hết hạn.`);
     } finally {
@@ -338,12 +531,15 @@ export const Checkout = () => {
     }
 
     if (remainingSeconds === 0) {
+      finalizedRef.current = true;
+      clearActiveCheckout(bookingId);
       setBookingStatus('Expired');
       setShouldReturnToSeats(true);
       setBookingError('Thời gian giữ ghế đã hết hạn. Vui lòng quay lại bước 2 chọn lại ghế.');
       return;
     }
 
+    isProcessingRef.current = true;
     setIsProcessing(true);
     setBookingError('');
 
@@ -365,7 +561,7 @@ export const Checkout = () => {
 
       finalizedRef.current = true;
       setBookingStatus('Confirmed');
-      clearActiveCheckoutSession();
+      clearActiveCheckout(bookingId);
       clearSavedSeatSelection(bookingData.showtimeId);
 
       const bookingCode = `CT-${bookingId}`;
@@ -425,18 +621,30 @@ export const Checkout = () => {
       }
 
       setFinalTotal(paidAmount);
+
+      // Điều hướng thẳng sang trang Chi tiết hóa đơn sau khi thanh toán thành công
+      if (invoiceId) {
+        navigate(`/invoices/${invoiceId}`, {
+          replace: true,
+          state: { fromCheckout: true },
+        });
+        return;
+      }
+
       setSuccessTicket(newTicket);
     } catch (err) {
       console.error('Lỗi khi thanh toán:', err);
       const errData = err?.data;
       if (errData?.shouldReturnToSeats) {
         finalizedRef.current = true;
-        clearActiveCheckoutSession();
+        clearActiveCheckout(bookingId);
         setBookingStatus(errData.status || 'Cancelled');
+        setRemainingSeconds(0);
         setShouldReturnToSeats(true);
       }
       setBookingError(err?.message || 'Không thể hoàn tất thanh toán. Vui lòng thử lại.');
     } finally {
+      isProcessingRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -491,9 +699,7 @@ export const Checkout = () => {
               <span className="material-symbols-outlined text-amber-400 text-2xl">timer</span>
               <div>
                 <span className="text-sm font-semibold text-white">Thời gian giữ ghế:</span>
-                <p className="text-xs text-outline">
-                  Vui lòng hoàn tất thanh toán trước khi hết 10 phút giữ ghế. Quay lại bước 2 sẽ nhả ghế ngay.
-                </p>
+                
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -662,10 +868,22 @@ export const Checkout = () => {
                   <Link
                     to={bookingData.movieId ? `/movies/${bookingData.movieId}` : '/showtimes'}
                     onClick={() => {
-                      if (bookingId && customerId && !finalizedRef.current && bookingStatus === 'Pending') {
+                      if (
+                        bookingId &&
+                        customerId &&
+                        !finalizedRef.current &&
+                        !isProcessingRef.current &&
+                        bookingStatus === 'Pending'
+                      ) {
                         finalizedRef.current = true;
-                        clearActiveCheckoutSession();
-                        bookingApi.releaseBooking(customerId, bookingId).catch(() => {});
+                        releaseCheckoutHold({
+                          customerId,
+                          bookingId,
+                          showtimeId: bookingData.showtimeId,
+                          seatIds: bookingData.seatIds,
+                          keepalive: true,
+                          preserveSeats: true,
+                        });
                       }
                     }}
                     className="hover:text-white transition-colors"

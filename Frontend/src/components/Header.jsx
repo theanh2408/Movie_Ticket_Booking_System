@@ -4,6 +4,7 @@ import { CineLogo } from './CineLogo';
 import authApi from '../api/authApi';
 import { useCinema } from '../context/cinemaContextValue';
 import { cn } from '../lib/cn';
+import { releaseActiveCheckoutBeforeLogout } from '../utils/checkoutHold';
 
 const TOKEN_KEY = import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token';
 const USER_KEY = import.meta.env?.VITE_AUTH_USER_KEY || 'vibe_cinema_user';
@@ -113,6 +114,8 @@ export const Header = () => {
   }, [getUser]);
 
   const handleLogout = () => {
+    // Nhả ghế đang giữ (nếu đang ở bước 3) TRƯỚC khi xóa JWT token khỏi localStorage
+    releaseActiveCheckoutBeforeLogout();
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem('Vibe Cinema_user');

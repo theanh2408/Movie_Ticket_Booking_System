@@ -120,6 +120,21 @@ public class CustomerBookingsController : ControllerBase
                 message = ex.Message
             });
         }
+        catch (BookingCancelledException ex)
+        {
+            return Conflict(new
+            {
+                success = false,
+                data = new
+                {
+                    bookingId = ex.BookingId,
+                    status = BookingStatus.Cancelled,
+                    code = "BOOKING_CANCELLED",
+                    shouldReturnToSeats = true
+                },
+                message = ex.Message
+            });
+        }
         catch (PaymentFailedException ex)
         {
             return Conflict(new
@@ -229,6 +244,7 @@ public class CustomerBookingsController : ControllerBase
 
         var booking = await _context.Bookings.AsNoTracking()
             .Where(b => b.BookingId == bookingId && b.CustomerId == customerId)
+            .Include(b => b.Invoice)
             .Include(b => b.Payments).Include(b => b.BookingQRs).Include(b => b.Tickets)
             .FirstOrDefaultAsync(cancellationToken);
         if (booking == null) return NotFound(new { success = false, message = "Không tìm thấy đơn đặt vé." });
@@ -245,6 +261,7 @@ public class CustomerBookingsController : ControllerBase
             data = new
             {
                 bookingId = booking.BookingId,
+                invoiceId = isConfirmed ? booking.Invoice?.InvoiceId : null,
                 status = booking.Status,
                 subTotal = booking.SubTotal,
                 discountAmount = booking.DiscountAmount,

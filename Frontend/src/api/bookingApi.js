@@ -39,9 +39,14 @@ const bookingApi = {
     return axiosClient.get('/customers/me/transactions');
   },
 
-  // Lấy chi tiết 1 hóa đơn giao dịch theo InvoiceID
+  // Lấy chi tiết 1 hóa đơn giao dịch theo InvoiceID (legacy)
   getTransactionDetail: (invoiceId) => {
     return axiosClient.get(`/customers/me/transactions/${invoiceId}`);
+  },
+
+  // Lấy chi tiết hóa đơn & mã QR vé theo customerId + invoiceId (chỉ đọc)
+  getInvoiceDetail: (customerId, invoiceId, config = {}) => {
+    return axiosClient.get(`/customers/${customerId}/invoices/${invoiceId}`, config);
   },
 
   // Hủy vé trong vòng 30 phút sau khi thanh toán thành công

@@ -39,9 +39,34 @@ public class CustomerBillingController : ControllerBase
         if (booking == null)
             return NotFound(new { success = false, message = "Không tìm thấy đơn đặt vé." });
         if (!string.Equals(booking.Status, BookingStatus.Pending, StringComparison.OrdinalIgnoreCase))
-            return Conflict(new { success = false, message = "Chỉ được xem thử mã cho đơn đang ở trạng thái Pending." });
+        {
+            return Conflict(new
+            {
+                success = false,
+                data = new
+                {
+                    bookingId,
+                    status = booking.Status,
+                    shouldReturnToSeats = !string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) &&
+                                          !string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase)
+                },
+                message = "Đơn đặt vé không còn ở trạng thái chờ thanh toán. Vui lòng quay lại chọn ghế."
+            });
+        }
         if (booking.ExpiredAt <= DateTime.UtcNow)
-            return Conflict(new { success = false, message = "Đơn đặt vé đã hết thời gian giữ ghế." });
+        {
+            return Conflict(new
+            {
+                success = false,
+                data = new
+                {
+                    bookingId,
+                    status = BookingStatus.Expired,
+                    shouldReturnToSeats = true
+                },
+                message = "Đơn đặt vé đã hết thời gian giữ ghế. Vui lòng quay lại chọn ghế."
+            });
+        }
 
         var subtotal = booking.SubTotal ?? booking.TotalAmount ?? 0m;
         var check = await PaymentService.ValidatePromotionAsync(_context, customerId, request?.Code, subtotal, cancellationToken);
@@ -260,7 +285,9 @@ public class CustomerBillingController : ControllerBase
                 i.Booking != null &&
                 i.Booking.CustomerId == customerId &&
                 i.Booking.Status != null &&
-                i.Booking.Status.ToUpper() == "CONFIRMED" &&
+                (i.Booking.Status.ToUpper() == "CONFIRMED" ||
+                 i.Booking.Status.ToUpper() == "PAID" ||
+                 i.Booking.Status.ToUpper() == "CANCELLED") &&
                 i.Booking.Payments.Any(p =>
                     p.PaymentStatus != null &&
                     (p.PaymentStatus.ToUpper() == "SUCCESS" || p.PaymentStatus.ToUpper() == "PENDING")));
@@ -272,6 +299,8 @@ public class CustomerBillingController : ControllerBase
             {
                 InvoiceId = i.InvoiceId,
                 BookingId = i.BookingId ?? i.Booking!.BookingId,
+                InvoiceStatus = i.Status,
+                BookingStatus = i.Booking!.Status,
                 InvoiceCreateDate = i.CreateDate,
                 BookingCreatedDate = i.Booking!.CreatedDate,
                 TotalPrice = i.TotalPrice,
@@ -374,11 +403,27 @@ public class CustomerBillingController : ControllerBase
             ? "Success"
             : "Pending";
 
+        var normalizedInvoiceStatus = string.Equals(
+            row.InvoiceStatus?.Trim(),
+            InvoiceStatus.Cancelled,
+            StringComparison.OrdinalIgnoreCase)
+            ? InvoiceStatus.Cancelled
+            : InvoiceStatus.Issued;
+
+        var normalizedBookingStatus = string.Equals(
+            row.BookingStatus?.Trim(),
+            BookingStatus.Cancelled,
+            StringComparison.OrdinalIgnoreCase)
+            ? BookingStatus.Cancelled
+            : BookingStatus.Confirmed;
+
         return new
         {
             invoiceId = row.InvoiceId,
             invoiceCode = $"HD{row.InvoiceId:D6}",
+            invoiceStatus = normalizedInvoiceStatus,
             bookingId = row.BookingId,
+            bookingStatus = normalizedBookingStatus,
             movieTitle = showtime?.MovieTitle ?? string.Empty,
             showDate = showtime?.ShowDate?.ToString("yyyy-MM-dd"),
             startTime = showtime?.StartHour?.ToString("HH:mm:ss"),
@@ -413,6 +458,8 @@ public class CustomerBillingController : ControllerBase
     {
         public int InvoiceId { get; set; }
         public int BookingId { get; set; }
+        public string? InvoiceStatus { get; set; }
+        public string? BookingStatus { get; set; }
         public DateTime? InvoiceCreateDate { get; set; }
         public DateTime? BookingCreatedDate { get; set; }
         public decimal? TotalPrice { get; set; }

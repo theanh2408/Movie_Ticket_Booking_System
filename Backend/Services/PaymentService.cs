@@ -38,6 +38,16 @@ public sealed class BookingExpiredException : InvalidOperationException
     }
 }
 
+public sealed class BookingCancelledException : InvalidOperationException
+{
+    public int BookingId { get; }
+
+    public BookingCancelledException(string message, int bookingId) : base(message)
+    {
+        BookingId = bookingId;
+    }
+}
+
 public sealed class PaymentFailedException : InvalidOperationException
 {
     public int BookingId { get; }
@@ -211,8 +221,35 @@ public class PaymentService
             expiredBooking.Status = BookingStatus.Expired;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
-        return expiredBookings.Count;
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return expiredBookings.Count;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Trường hợp biên: 2 request cùng giải phóng 1 đơn hết hạn tại cùng thời điểm.
+            // Tách các entity đã bị xử lý bởi request khác để không làm bẩn ChangeTracker và tránh lỗi 500.
+            foreach (var expiredBooking in expiredBookings)
+            {
+                foreach (var ticket in expiredBooking.Tickets)
+                {
+                    if (ticket.ShowtimeSeat != null)
+                        context.Entry(ticket.ShowtimeSeat).State = EntityState.Detached;
+                    context.Entry(ticket).State = EntityState.Detached;
+                }
+
+                foreach (var bp in expiredBooking.BookingPromotions)
+                    context.Entry(bp).State = EntityState.Detached;
+
+                foreach (var payment in expiredBooking.Payments)
+                    context.Entry(payment).State = EntityState.Detached;
+
+                context.Entry(expiredBooking).State = EntityState.Detached;
+            }
+
+            return 0;
+        }
     }
 
     public static async Task<int> ExpirePastUnusedTicketsAsync(
@@ -613,7 +650,19 @@ public class PaymentService
             _context.BookingPromotions.RemoveRange(promotions);
         }
 
-        var targetStatus = booking.ExpiredAt.HasValue && booking.ExpiredAt.Value <= DateTime.UtcNow
+        var pendingPayments = await _context.Payments
+            .Where(p => p.BookingId == bookingId &&
+                        p.PaymentStatus != null &&
+                        p.PaymentStatus.ToUpper() == "PENDING")
+            .ToListAsync(cancellationToken);
+        var utcNow = DateTime.UtcNow;
+        foreach (var pendingPayment in pendingPayments)
+        {
+            pendingPayment.PaymentStatus = PaymentStatusValues.Failed;
+            pendingPayment.PaymentDate ??= utcNow;
+        }
+
+        var targetStatus = booking.ExpiredAt.HasValue && booking.ExpiredAt.Value <= utcNow
             ? BookingStatus.Expired
             : BookingStatus.Cancelled;
 
@@ -621,10 +670,34 @@ public class PaymentService
         booking.DiscountAmount = 0m;
         booking.TotalAmount = booking.SubTotal;
 
-        await _context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new ReleaseBookingResult(booking.BookingId, targetStatus, true, releasedSeatIds);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Trường hợp biên: đơn vừa được tác vụ hết hạn/request song song xử lý cùng thời điểm -> giữ idempotent 200 OK
+            await transaction.RollbackAsync(cancellationToken);
+            var latestStatus = await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.BookingId == bookingId && b.CustomerId == customerId)
+                .Select(b => b.Status)
+                .FirstOrDefaultAsync(cancellationToken);
 
-        return new ReleaseBookingResult(booking.BookingId, targetStatus, true, releasedSeatIds);
+            if (string.Equals(latestStatus, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(latestStatus, "PAID", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Đơn đặt vé đã thanh toán thành công, không thể nhả ghế.");
+            }
+
+            return new ReleaseBookingResult(
+                bookingId,
+                latestStatus ?? BookingStatus.Expired,
+                false,
+                new List<int>());
+        }
     }
 
     /// <summary>
@@ -673,10 +746,18 @@ public class PaymentService
                 throw new InvalidOperationException("Đơn đặt vé này đã được thanh toán trước đó.");
             }
 
-            if (string.Equals(booking.Status, BookingStatus.Cancelled, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(booking.Status, BookingStatus.Expired, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(booking.Status, BookingStatus.Expired, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Đơn đặt vé đã bị hủy hoặc hết hạn, không thể thanh toán.");
+                throw new BookingExpiredException(
+                    "Đơn đặt vé đã hết thời gian giữ ghế (10 phút). Ghế đã được nhả, vui lòng chọn lại ghế.",
+                    booking.BookingId);
+            }
+
+            if (string.Equals(booking.Status, BookingStatus.Cancelled, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BookingCancelledException(
+                    "Đơn đặt vé đã bị hủy và ghế đã được nhả. Vui lòng quay lại bước 2 chọn lại ghế.",
+                    booking.BookingId);
             }
 
             if (!string.Equals(booking.Status, BookingStatus.Pending, StringComparison.OrdinalIgnoreCase))
@@ -955,6 +1036,10 @@ public class PaymentService
             return await GetResponseAsync(paymentAttemptId, cancellationToken);
         }
         catch (BookingExpiredException)
+        {
+            return await GetResponseAsync(paymentAttemptId, cancellationToken);
+        }
+        catch (BookingCancelledException)
         {
             return await GetResponseAsync(paymentAttemptId, cancellationToken);
         }

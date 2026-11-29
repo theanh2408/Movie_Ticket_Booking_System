@@ -1,8 +1,11 @@
+using Backend.Data;
+
 namespace Backend.Services;
 
 /// <summary>
-/// Tác vụ nền chạy tự động cập nhật trạng thái Phim (ComingSoon -> NowShowing)
-/// và Suất chiếu (Active -> Inactive trước giờ chiếu BookingCutoffMinutes):
+/// Tác vụ nền chạy tự động cập nhật trạng thái Phim (ComingSoon -> NowShowing),
+/// Suất chiếu (Active -> Inactive trước giờ chiếu BookingCutoffMinutes),
+/// và giải phóng các đơn Pending đã quá hạn giữ ghế (10 phút):
 /// - Chạy 1 lần ngay khi Backend khởi động.
 /// - Lặp định kỳ mỗi 1 phút bằng PeriodicTimer.
 /// </summary>
@@ -76,14 +79,52 @@ public sealed class StatusAutomationBackgroundService : BackgroundService
             {
                 _logger.LogError(ex, "Lỗi khi chạy DeactivateClosedShowtimesAsync trong tác vụ nền.");
             }
+
+            try
+            {
+                var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var expiredCount = await PaymentService.ExpireStaleBookingsAsync(dbContext, DateTime.UtcNow, cancellationToken);
+                if (expiredCount > 0)
+                {
+                    _logger.LogInformation("Đã tự động giải phóng {ExpiredCount} đơn giữ ghế quá hạn.", expiredCount);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi khi chạy ExpireStaleBookingsAsync trong tác vụ nền.");
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Bỏ qua khi host đang shutdown
         }
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Bỏ qua khi DI container / logger đã bị dispose trong lúc host đang shutdown
+        }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Lỗi ngoài dự kiến trong chu kỳ StatusAutomationBackgroundService.");
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            try
+            {
+                _logger.LogError(ex, "Lỗi ngoài dự kiến trong chu kỳ StatusAutomationBackgroundService.");
+            }
+            catch (ObjectDisposedException)
+            {
+                // Tránh crash nền nếu EventLogLogger đã dispose khi ứng dụng đang dừng
+            }
+            catch (AggregateException)
+            {
+                // Tránh crash nền nếu một logger provider đã dispose khi ứng dụng đang dừng
+            }
         }
     }
 }

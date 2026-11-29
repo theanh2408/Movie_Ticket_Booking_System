@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import showtimeApi from '../api/showtimeApi';
+import { useSeatPolling } from './useSeatPolling';
 
 const MAX_SEATS = Number(import.meta.env?.VITE_MAX_SEATS_PER_BOOKING) || 8;
+const SEAT_CHANGE_ANIMATION_MS = 350;
 
 const getSelectionStorageKey = (showtimeId) => `vibe_selected_seats_${showtimeId}`;
 
@@ -30,41 +31,98 @@ const writeSavedSeatIds = (showtimeId, seatIds) => {
   }
 };
 
-export const useShowtimeSeats = (showtimeId, initialRestoreSeatIds = null) => {
-  const [seats, setSeats] = useState([]);
+export const useShowtimeSeats = (
+  showtimeId,
+  initialRestoreSeatIds = null,
+  options = {}
+) => {
+  const { enabled = true, onSeatsTaken } = options || {};
+
   const [selectedSeats, setSelectedSeats] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [warningMessage, setWarningMessage] = useState('');
+  const [changedSeatIds, setChangedSeatIds] = useState(() => new Set());
+
+  const selectedSeatsRef = useRef([]);
+  const hasHydratedRef = useRef(false);
+  const changeAnimTimerRef = useRef(null);
+  const onSeatsTakenRef = useRef(onSeatsTaken);
+
+  useEffect(() => {
+    onSeatsTakenRef.current = onSeatsTaken;
+  }, [onSeatsTaken]);
 
   const restoreIdsRef = useRef(
     Array.isArray(initialRestoreSeatIds) && initialRestoreSeatIds.length > 0
       ? initialRestoreSeatIds.map(Number).filter(Boolean)
       : readSavedSeatIds(showtimeId)
   );
-  const hasHydratedRef = useRef(false);
 
-  // Tải danh sách ghế của suất chiếu từ Backend (chỉ đọc, không giữ ghế)
-  const fetchSeats = useCallback(async () => {
-    if (!showtimeId) return [];
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await showtimeApi.getShowtimeSeats(showtimeId);
-      const fetchedSeats =
-        res && res.data && Array.isArray(res.data.seats) ? res.data.seats : [];
-      setSeats(fetchedSeats);
+  // Reset trạng thái chọn cục bộ khi đổi suất chiếu
+  useEffect(() => {
+    hasHydratedRef.current = false;
+    selectedSeatsRef.current = [];
+    restoreIdsRef.current =
+      Array.isArray(initialRestoreSeatIds) && initialRestoreSeatIds.length > 0
+        ? initialRestoreSeatIds.map(Number).filter(Boolean)
+        : readSavedSeatIds(showtimeId);
 
-      // Đồng bộ lại danh sách ghế đang chọn với trạng thái thực tế từ DB
-      setSelectedSeats((prevSelected) => {
-        const desiredIds = !hasHydratedRef.current
-          ? restoreIdsRef.current
-          : prevSelected.map((s) => Number(s.seatId));
+    Promise.resolve().then(() => {
+      setSelectedSeats([]);
+      setWarningMessage('');
+      setChangedSeatIds(new Set());
+    });
 
+    return () => {
+      if (changeAnimTimerRef.current) {
+        clearTimeout(changeAnimTimerRef.current);
+        changeAnimTimerRef.current = null;
+      }
+    };
+  }, [showtimeId, initialRestoreSeatIds]);
+
+  const handleSeatsUpdate = useCallback(
+    (fetchedSeats, { prevSeats = [], isInitial = false } = {}) => {
+      // 1. Đánh dấu các ghế vừa đổi trạng thái giữa 2 lần polling để chạy hiệu ứng ~300ms
+      if (!isInitial && Array.isArray(prevSeats) && prevSeats.length > 0) {
+        const prevStatusMap = new Map(
+          prevSeats.map((s) => [Number(s.seatId), String(s.status || '').trim().toLowerCase()])
+        );
+        const changed = new Set();
+        fetchedSeats.forEach((seat) => {
+          const seatId = Number(seat.seatId);
+          const prevStatus = prevStatusMap.get(seatId);
+          const nextStatus = String(seat.status || '').trim().toLowerCase();
+          if (prevStatus && prevStatus !== nextStatus) {
+            changed.add(seatId);
+          }
+        });
+
+        if (changed.size > 0) {
+          setChangedSeatIds(changed);
+          if (changeAnimTimerRef.current) {
+            clearTimeout(changeAnimTimerRef.current);
+          }
+          changeAnimTimerRef.current = setTimeout(() => {
+            changeAnimTimerRef.current = null;
+            setChangedSeatIds(new Set());
+          }, SEAT_CHANGE_ANIMATION_MS);
+        }
+      }
+
+      // 2. Khôi phục lần đầu hoặc đối chiếu ghế đang chọn với dữ liệu mới nhất từ server
+      const fetchedById = new Map(fetchedSeats.map((s) => [Number(s.seatId), s]));
+
+      if (!hasHydratedRef.current) {
         hasHydratedRef.current = true;
+        const desiredIds =
+          restoreIdsRef.current.length > 0
+            ? restoreIdsRef.current
+            : readSavedSeatIds(showtimeId);
 
         if (!desiredIds || desiredIds.length === 0) {
-          return [];
+          selectedSeatsRef.current = [];
+          setSelectedSeats([]);
+          return;
         }
 
         const desiredSet = new Set(desiredIds.map(Number));
@@ -76,44 +134,70 @@ export const useShowtimeSeats = (showtimeId, initialRestoreSeatIds = null) => {
           )
           .slice(0, MAX_SEATS);
 
+        selectedSeatsRef.current = stillAvailable;
         writeSavedSeatIds(
           showtimeId,
           stillAvailable.map((s) => Number(s.seatId))
         );
-        return stillAvailable;
+        setSelectedSeats(stillAvailable);
+        return;
+      }
+
+      const currentSelected = selectedSeatsRef.current;
+      if (currentSelected.length === 0) return;
+
+      const stillAvailable = [];
+      const takenSeatNumbers = [];
+
+      currentSelected.forEach((selected) => {
+        const latest = fetchedById.get(Number(selected.seatId));
+        const latestStatus = String(latest?.status || '').trim().toLowerCase();
+        if (latest && latestStatus === 'available') {
+          stillAvailable.push(latest);
+        } else {
+          takenSeatNumbers.push(latest?.seatNumber || selected.seatNumber);
+        }
       });
 
-      return fetchedSeats;
-    } catch (err) {
-      console.error('Lỗi khi tải sơ đồ ghế:', err);
-      setError(err?.message || 'Không thể tải sơ đồ ghế cho suất chiếu này.');
-      setSeats([]);
-      return [];
-    } finally {
-      setLoading(false);
-    }
-  }, [showtimeId]);
+      const selectionChanged =
+        takenSeatNumbers.length > 0 ||
+        stillAvailable.length !== currentSelected.length ||
+        stillAvailable.some((s, idx) => s.price !== currentSelected[idx]?.price);
 
-  useEffect(() => {
-    hasHydratedRef.current = false;
-    restoreIdsRef.current =
-      Array.isArray(initialRestoreSeatIds) && initialRestoreSeatIds.length > 0
-        ? initialRestoreSeatIds.map(Number).filter(Boolean)
-        : readSavedSeatIds(showtimeId);
+      if (selectionChanged) {
+        selectedSeatsRef.current = stillAvailable;
+        writeSavedSeatIds(
+          showtimeId,
+          stillAvailable.map((s) => Number(s.seatId))
+        );
+        setSelectedSeats(stillAvailable);
+      }
 
-    let cancelled = false;
-    const init = async () => {
-      await Promise.resolve();
-      if (cancelled) return;
-      setWarningMessage('');
-      await fetchSeats();
-    };
+      if (takenSeatNumbers.length > 0 && typeof onSeatsTakenRef.current === 'function') {
+        onSeatsTakenRef.current(takenSeatNumbers);
+      }
+    },
+    [showtimeId]
+  );
 
-    init();
-    return () => {
-      cancelled = true;
-    };
-  }, [showtimeId, fetchSeats, initialRestoreSeatIds]);
+  const {
+    seats,
+    showtimeStatus,
+    serverTime,
+    loading,
+    isRefreshing,
+    error,
+    pollWarning,
+    lastUpdatedAt,
+    refetch,
+  } = useSeatPolling(showtimeId, {
+    enabled,
+    onSeatsUpdate: handleSeatsUpdate,
+  });
+
+  const isShowtimeClosed = Boolean(
+    showtimeStatus && String(showtimeStatus).trim().toLowerCase() !== 'active'
+  );
 
   // Phân nhóm ghế theo hàng (Row: A, B, C...)
   const { rows, seatsByRow, maxCols } = useMemo(() => {
@@ -162,6 +246,11 @@ export const useShowtimeSeats = (showtimeId, initialRestoreSeatIds = null) => {
     (seatOrNumber) => {
       setWarningMessage('');
 
+      if (isShowtimeClosed) {
+        setWarningMessage('Suất chiếu đã đóng đặt vé.');
+        return;
+      }
+
       const targetSeat =
         typeof seatOrNumber === 'string'
           ? seats.find((s) => s.seatNumber === seatOrNumber)
@@ -176,40 +265,40 @@ export const useShowtimeSeats = (showtimeId, initialRestoreSeatIds = null) => {
       if (!isAvailable) {
         setWarningMessage(
           isHeld
-            ? `Ghế ${targetSeat.seatNumber} đang được người khác giữ chỗ tạm thời.`
+            ? `Ghế ${targetSeat.seatNumber} đang được người khác giữ, có thể trống lại sau.`
             : `Ghế ${targetSeat.seatNumber} đã được đặt.`
         );
         return;
       }
 
-      setSelectedSeats((prev) => {
-        const isAlreadySelected = prev.some(
-          (s) => s.seatId === targetSeat.seatId || s.seatNumber === targetSeat.seatNumber
-        );
+      const prev = selectedSeatsRef.current;
+      const isAlreadySelected = prev.some(
+        (s) => s.seatId === targetSeat.seatId || s.seatNumber === targetSeat.seatNumber
+      );
 
-        let next;
-        if (isAlreadySelected) {
-          next = prev.filter(
-            (s) => s.seatId !== targetSeat.seatId && s.seatNumber !== targetSeat.seatNumber
+      let next;
+      if (isAlreadySelected) {
+        next = prev.filter(
+          (s) => s.seatId !== targetSeat.seatId && s.seatNumber !== targetSeat.seatNumber
+        );
+      } else {
+        if (prev.length >= MAX_SEATS) {
+          setWarningMessage(
+            `Bạn chỉ có thể chọn tối đa ${MAX_SEATS} ghế trong một lượt đặt vé!`
           );
-        } else {
-          if (prev.length >= MAX_SEATS) {
-            setWarningMessage(
-              `Bạn chỉ có thể chọn tối đa ${MAX_SEATS} ghế trong một lượt đặt vé!`
-            );
-            return prev;
-          }
-          next = [...prev, targetSeat];
+          return;
         }
+        next = [...prev, targetSeat];
+      }
 
-        writeSavedSeatIds(
-          showtimeId,
-          next.map((s) => Number(s.seatId))
-        );
-        return next;
-      });
+      selectedSeatsRef.current = next;
+      writeSavedSeatIds(
+        showtimeId,
+        next.map((s) => Number(s.seatId))
+      );
+      setSelectedSeats(next);
     },
-    [seats, showtimeId]
+    [seats, showtimeId, isShowtimeClosed]
   );
 
   // Bỏ chọn các ghế bị người khác giữ/đặt khi nhận 409 Conflict
@@ -217,19 +306,21 @@ export const useShowtimeSeats = (showtimeId, initialRestoreSeatIds = null) => {
     (seatIdsToRemove = []) => {
       if (!Array.isArray(seatIdsToRemove) || seatIdsToRemove.length === 0) return;
       const removeSet = new Set(seatIdsToRemove.map(Number));
-      setSelectedSeats((prev) => {
-        const next = prev.filter((s) => !removeSet.has(Number(s.seatId)));
-        writeSavedSeatIds(
-          showtimeId,
-          next.map((s) => Number(s.seatId))
-        );
-        return next;
-      });
+      const next = selectedSeatsRef.current.filter(
+        (s) => !removeSet.has(Number(s.seatId))
+      );
+      selectedSeatsRef.current = next;
+      writeSavedSeatIds(
+        showtimeId,
+        next.map((s) => Number(s.seatId))
+      );
+      setSelectedSeats(next);
     },
     [showtimeId]
   );
 
   const clearSelectedSeats = useCallback(() => {
+    selectedSeatsRef.current = [];
     setSelectedSeats([]);
     writeSavedSeatIds(showtimeId, []);
     setWarningMessage('');
@@ -244,14 +335,21 @@ export const useShowtimeSeats = (showtimeId, initialRestoreSeatIds = null) => {
     selectedSeatNumbers,
     totalPrice,
     maxSeats: MAX_SEATS,
+    showtimeStatus,
+    isShowtimeClosed,
+    serverTime,
     warningMessage,
     setWarningMessage,
     toggleSeat,
     removeSeatIds,
     clearSelectedSeats,
     loading,
+    isRefreshing,
     error,
-    refetch: fetchSeats,
+    pollWarning,
+    lastUpdatedAt,
+    changedSeatIds,
+    refetch,
   };
 };
 
