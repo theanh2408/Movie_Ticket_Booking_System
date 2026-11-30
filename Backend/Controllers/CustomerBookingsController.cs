@@ -51,6 +51,20 @@ public class CustomerBookingsController : ControllerBase
                 message = ex.Message
             });
         }
+        catch (OrphanSeatException ex)
+        {
+            return UnprocessableEntity(new
+            {
+                success = false,
+                errorCode = ex.ErrorCode,
+                message = ex.Message,
+                orphanSeats = ex.OrphanSeats.Select(o => new
+                {
+                    seatId = o.SeatId,
+                    label = o.Label
+                }).ToList()
+            });
+        }
         catch (ArgumentException ex) { return BadRequest(new { success = false, message = ex.Message }); }
         catch (KeyNotFoundException ex) { return NotFound(new { success = false, message = ex.Message }); }
         catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }

@@ -47,11 +47,12 @@ public class CustomerController : ControllerBase
     {
         var customer = await GetOwnedCustomerAsync(customerId, cancellationToken);
         if (customer == null) return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
-        if (string.IsNullOrWhiteSpace(request.FullName) || string.IsNullOrWhiteSpace(request.Phone))
+        var normalizedFullName = RegisterRequest.NormalizeFullName(request.FullName);
+        if (string.IsNullOrWhiteSpace(normalizedFullName) || string.IsNullOrWhiteSpace(request.Phone))
             return BadRequest(new { success = false, message = "FullName và Phone không được để trống." });
 
         var account = customer.User!;
-        account.FullName = request.FullName.Trim();
+        account.FullName = normalizedFullName;
         account.Phone = request.Phone.Trim();
         account.Dob = request.Dob.HasValue ? DateOnly.FromDateTime(request.Dob.Value) : null;
         account.Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim();

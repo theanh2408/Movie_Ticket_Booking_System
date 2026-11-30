@@ -183,6 +183,7 @@ export const useShowtimeSeats = (
   const {
     seats,
     showtimeStatus,
+    showtimeInfo,
     serverTime,
     loading,
     isRefreshing,
@@ -336,6 +337,7 @@ export const useShowtimeSeats = (
     totalPrice,
     maxSeats: MAX_SEATS,
     showtimeStatus,
+    showtimeInfo,
     isShowtimeClosed,
     serverTime,
     warningMessage,

@@ -63,6 +63,19 @@ public class PaymentController : ControllerBase
                 conflictedSeatNumbers = ex.ConflictedSeatNumbers
             });
         }
+        catch (OrphanSeatException ex)
+        {
+            return UnprocessableEntity(new
+            {
+                errorCode = ex.ErrorCode,
+                message = ex.Message,
+                orphanSeats = ex.OrphanSeats.Select(o => new
+                {
+                    seatId = o.SeatId,
+                    label = o.Label
+                }).ToList()
+            });
+        }
         catch (ArgumentException ex)
         {
             return BadRequest(new

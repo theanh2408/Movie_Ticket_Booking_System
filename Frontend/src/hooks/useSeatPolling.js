@@ -37,6 +37,40 @@ const isRetryablePollError = (err) => {
 
 const normalizeStatus = (status) => String(status || '').trim();
 
+const extractShowtimeInfo = (payload) => {
+  if (!payload || typeof payload !== 'object') return null;
+  const hasMetadata =
+    payload.movieTitle != null ||
+    payload.cinemaName != null ||
+    payload.roomName != null ||
+    payload.posterUrl != null ||
+    payload.duration != null ||
+    payload.ageRating != null ||
+    Array.isArray(payload.genres) ||
+    payload.date != null ||
+    payload.startHour != null;
+
+  if (!hasMetadata) return null;
+
+  return {
+    showtimeId: payload.showtimeId ?? null,
+    movieId: payload.movieId ?? null,
+    movieTitle: payload.movieTitle || '',
+    genres: Array.isArray(payload.genres) ? payload.genres.filter(Boolean) : [],
+    duration: payload.duration ?? null,
+    ageRating: payload.ageRating || '',
+    posterUrl: payload.posterUrl || '',
+    cinemaId: payload.cinemaId ?? null,
+    cinemaName: payload.cinemaName || '',
+    roomId: payload.roomId ?? null,
+    roomName: payload.roomName || '',
+    date: payload.date || '',
+    startHour: payload.startHour || '',
+    startTime: payload.startTime || null,
+    basePrice: payload.basePrice ?? null,
+  };
+};
+
 const buildSeatsSignature = (seats = []) =>
   seats
     .map(
@@ -52,6 +86,7 @@ export const useSeatPolling = (showtimeId, options = {}) => {
 
   const [seats, setSeats] = useState([]);
   const [showtimeStatus, setShowtimeStatus] = useState('Active');
+  const [showtimeInfo, setShowtimeInfo] = useState(null);
   const [serverTime, setServerTime] = useState(null);
   const [loading, setLoading] = useState(Boolean(showtimeId && enabled));
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -199,10 +234,14 @@ export const useSeatPolling = (showtimeId, options = {}) => {
         const nextShowtimeStatus =
           normalizeStatus(payload.showtimeStatus) || 'Active';
         const nextServerTime = payload.serverTime || null;
+        const nextShowtimeInfo = extractShowtimeInfo(payload);
 
         setShowtimeStatus((prev) =>
           prev === nextShowtimeStatus ? prev : nextShowtimeStatus
         );
+        if (nextShowtimeInfo) {
+          setShowtimeInfo(nextShowtimeInfo);
+        }
         if (nextServerTime) {
           setServerTime(nextServerTime);
         }
@@ -328,6 +367,7 @@ export const useSeatPolling = (showtimeId, options = {}) => {
       if (!isStillActive()) return;
       setSeats([]);
       setShowtimeStatus('Active');
+      setShowtimeInfo(null);
       setServerTime(null);
       setError(null);
       setPollWarning('');
@@ -356,6 +396,7 @@ export const useSeatPolling = (showtimeId, options = {}) => {
   return {
     seats,
     showtimeStatus,
+    showtimeInfo,
     serverTime,
     loading,
     isRefreshing,

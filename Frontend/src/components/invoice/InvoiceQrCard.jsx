@@ -1,9 +1,11 @@
+import { useMemo } from 'react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
 import { QrCode, Sun, Ban, Clock, CheckCheck, ShieldAlert } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { serializeInvoiceQrPayload } from '../../utils/qrPayload';
 
 /**
- * Card "Mã QR vé" — không bao giờ tự tạo token; chỉ render qrToken nhận từ API.
+ * Card "Mã QR vé" — không bao giờ tự tạo token; chỉ render JSON nhúng từ qrPayload/qrToken nhận từ API.
  * Hỗ trợ 4 trạng thái: Active (QR thật), Used/Revoked (QR mờ phủ nhãn ĐÃ SỬ DỤNG),
  * Cancelled (ẩn QR, "Vé đã hủy"), Expired (ẩn QR, "Vé đã hết hạn").
  */
@@ -13,7 +15,12 @@ export const InvoiceQrCard = ({
   canvasWrapperRef,
   className = '',
 }) => {
-  const isActive = visualState.key === 'active' && Boolean(invoice?.qrToken);
+  const qrValue = useMemo(
+    () => (visualState.key === 'active' ? serializeInvoiceQrPayload(invoice) : ''),
+    [visualState.key, invoice]
+  );
+  const isActive = visualState.key === 'active' && Boolean(qrValue);
+  const qrErrorLevel = qrValue.length > 260 ? 'L' : 'M';
   const isUsedOrRevoked = visualState.key === 'used' || visualState.key === 'revoked';
   const isCancelled = visualState.key === 'cancelled';
   const isExpired = visualState.key === 'expired';
@@ -56,9 +63,9 @@ export const InvoiceQrCard = ({
               className="p-3 bg-white rounded-2xl border-2 border-[#E5E7EB] shadow-xs inline-flex items-center justify-center"
             >
               <QRCodeCanvas
-                value={invoice.qrToken}
+                value={qrValue}
                 size={240}
-                level="M"
+                level={qrErrorLevel}
                 marginSize={4}
                 bgColor="#FFFFFF"
                 fgColor="#000000"

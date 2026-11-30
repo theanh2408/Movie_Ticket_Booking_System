@@ -94,8 +94,9 @@ export function resolveInvoiceVisualState(invoice) {
     };
   }
 
-  // 5. Hợp lệ & đang Active (Invoice Issued + qrStatus Active + có qrToken)
-  if (invoiceStatus === 'issued' && qrStatus === 'active' && invoice.qrToken) {
+  // 5. Hợp lệ & đang Active (Invoice Issued + qrStatus Active + có qrToken/qrPayload)
+  const hasQrToken = Boolean(invoice.qrToken || invoice.qrPayload?.token);
+  if (invoiceStatus === 'issued' && qrStatus === 'active' && hasQrToken) {
     return {
       key: 'active',
       label: 'Đã thanh toán',

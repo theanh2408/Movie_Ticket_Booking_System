@@ -228,7 +228,7 @@ public class CustomerInvoicesController : ControllerBase
         var hasUsedTicket = seatItems.Any(s =>
             string.Equals(s.TicketStatus, TicketStatus.Used, StringComparison.OrdinalIgnoreCase));
 
-        // Chỉ trả qrToken khi qrStatus = 'Active' VÀ Invoice = 'Issued' VÀ không có Ticket Cancelled/Expired
+        // Chỉ trả qrToken/qrPayload khi qrStatus = 'Active' VÀ Invoice = 'Issued' VÀ không có Ticket Cancelled/Expired/Used
         var shouldExposeQrToken =
             primaryQr != null &&
             !string.IsNullOrWhiteSpace(primaryQr.Token) &&
@@ -236,7 +236,8 @@ public class CustomerInvoicesController : ControllerBase
             string.Equals(invoiceStatus, InvoiceStatus.Issued, StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(bookingStatus, BookingStatus.Cancelled, StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(bookingStatus, BookingStatus.Expired, StringComparison.OrdinalIgnoreCase) &&
-            !hasCancelledOrExpiredTicket;
+            !hasCancelledOrExpiredTicket &&
+            !hasUsedTicket;
 
         // Tính cờ canCancel và cancelDeadline (đúng quy tắc hủy hiện có: <= 30 phút sau thanh toán, vé chưa dùng, suất chưa kết thúc theo giờ VN)
         var utcNow = DateTime.UtcNow;
@@ -263,10 +264,31 @@ public class CustomerInvoicesController : ControllerBase
             }
         }
 
+        var invoiceCode = $"HD{invoice.InvoiceId:D6}";
+        InvoiceQrPayloadDto? qrPayload = shouldExposeQrToken
+            ? new InvoiceQrPayloadDto
+            {
+                V = 1,
+                Token = primaryQr!.Token.Trim(),
+                InvoiceCode = invoiceCode,
+                BookingId = booking.BookingId,
+                Movie = movieDto?.Title?.Trim() ?? string.Empty,
+                Cinema = showtimeDto?.CinemaName?.Trim() ?? string.Empty,
+                Room = showtimeDto?.RoomName?.Trim() ?? string.Empty,
+                Date = showtimeDto?.Date ?? string.Empty,
+                Time = showtimeDto?.StartHour ?? string.Empty,
+                Seats = seatItems
+                    .Select(s => s.SeatLabel)
+                    .Where(label => !string.IsNullOrWhiteSpace(label))
+                    .ToList(),
+                Total = totalPrice
+            }
+            : null;
+
         var response = new InvoiceDetailResponse
         {
             InvoiceId = invoice.InvoiceId,
-            InvoiceCode = $"HD{invoice.InvoiceId:D6}",
+            InvoiceCode = invoiceCode,
             Status = invoiceStatus,
             CreateDate = createDateUtc,
             TotalPrice = totalPrice,
@@ -290,6 +312,7 @@ public class CustomerInvoicesController : ControllerBase
 
             QrStatus = qrStatus,
             QrToken = shouldExposeQrToken ? primaryQr!.Token : null,
+            QrPayload = qrPayload,
 
             CanCancel = canCancel,
             CancelDeadline = cancelDeadlineUtc

@@ -27,9 +27,25 @@ public sealed class InvoiceDetailResponse
 
     public string? QrStatus { get; set; }
     public string? QrToken { get; set; }
+    public InvoiceQrPayloadDto? QrPayload { get; set; }
 
     public bool CanCancel { get; set; }
     public DateTime? CancelDeadline { get; set; }
+}
+
+public sealed class InvoiceQrPayloadDto
+{
+    public int V { get; set; } = 1;
+    public string Token { get; set; } = string.Empty;
+    public string InvoiceCode { get; set; } = string.Empty;
+    public int BookingId { get; set; }
+    public string Movie { get; set; } = string.Empty;
+    public string Cinema { get; set; } = string.Empty;
+    public string Room { get; set; } = string.Empty;
+    public string Date { get; set; } = string.Empty;
+    public string Time { get; set; } = string.Empty;
+    public List<string> Seats { get; set; } = new();
+    public decimal Total { get; set; }
 }
 
 public sealed class InvoicePromotionDto

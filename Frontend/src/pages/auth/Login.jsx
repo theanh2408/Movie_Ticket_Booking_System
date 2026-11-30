@@ -88,11 +88,6 @@ export const Login = () => {
     }
   };
 
-  const handleDemoLogin = () => {
-    setEmail('a@example.com');
-    setPassword('Example123!');
-  };
-
   return (
     <MainLayout
       className="bg-[#F8F8F8]"
@@ -164,16 +159,7 @@ export const Login = () => {
                     </span>
                   </button>
                 </div>
-                <Link
-                  to="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    alert('Tính năng quên mật khẩu đang được phát triển.');
-                  }}
-                  className="inline-block text-xs text-orange-600 hover:text-orange-700 font-medium hover:underline"
-                >
-                  Quên mật khẩu?
-                </Link>
+                
               </div>
 
               {/* Submit Button */}
@@ -188,20 +174,11 @@ export const Login = () => {
               </Button>
             </form>
 
-            {/* Demo account autofill */}
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              className="w-full py-2 rounded-xl border border-dashed border-gray-300 text-xs text-gray-700 hover:bg-orange-50 hover:border-orange-300 transition-colors cursor-pointer text-center"
-            >
-              Điền tài khoản mẫu (Khách hàng)
-            </button>
-
             {/* Register Link */}
             <div className="pt-3 border-t border-gray-200 text-center text-xs text-gray-600">
               Chưa có tài khoản Vibe Cinema?{' '}
               <Link to="/register" className="text-orange-600 font-semibold hover:underline">
-                Đăng ký thành viên mới
+                Đăng ký tài khoản ngay
               </Link>
             </div>
           </div>

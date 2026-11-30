@@ -4,9 +4,16 @@ namespace MovieTicketBooking.Api.DTOs;
 
 public class UpdateProfileRequest
 {
-    [Required]
-    [StringLength(100)]
-    public string FullName { get; set; } = string.Empty;
+    private string _fullName = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng nhập họ và tên.")]
+    [StringLength(100, ErrorMessage = "Họ và tên không được vượt quá 100 ký tự.")]
+    [RegularExpression(RegisterRequest.FullNamePattern, ErrorMessage = "Họ tên không được chứa số hoặc ký tự đặc biệt.")]
+    public string FullName
+    {
+        get => _fullName;
+        set => _fullName = RegisterRequest.NormalizeFullName(value);
+    }
 
     [Required]
     [Phone]

@@ -19,13 +19,13 @@ export const SeatIcon = ({
 
   const statusVariants = {
     available:
-      'bg-seat-available border-white/20 text-on-surface hover:border-white hover:bg-surface-high',
+      'bg-white border-gray-300 text-gray-700 hover:border-[#005198] hover:bg-blue-50 cursor-pointer',
     selected:
-      'bg-seat-selected text-white font-bold border-seat-selected shadow-glow-seat scale-105',
+      'bg-[#005198] border-[#005198] text-white font-semibold shadow-sm hover:bg-[#337ABF] cursor-pointer',
     held:
-      'bg-amber-500/25 text-amber-200 border-amber-400/60 cursor-not-allowed',
+      'bg-amber-50 border-amber-400 text-amber-700 cursor-not-allowed',
     booked:
-      'bg-seat-booked text-white/70 border-transparent cursor-not-allowed',
+      'bg-[#FC2802] border-[#FC2802] text-white cursor-not-allowed',
   };
 
   // Tooltip: với ghế Held của người khác KHÔNG hiển thị thời gian hết hạn giữ hay thông tin định danh
@@ -49,9 +49,9 @@ export const SeatIcon = ({
       aria-label={tooltipText}
       aria-pressed={isSelected}
       className={cn(
-        'size-7 sm:size-8 border rounded-t-md rounded-b-xs text-[10px] font-headline flex items-center justify-center transition-all duration-300 select-none',
-        isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        'w-10 h-10 sm:w-11 sm:h-11 border rounded-lg text-xs sm:text-sm font-headline flex items-center justify-center transition-all duration-200 select-none',
         statusVariants[normalized] || statusVariants.available,
+        isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
         isRecentlyChanged && 'seat-status-changed',
         className
       )}

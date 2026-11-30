@@ -130,6 +130,7 @@ public class CustomerShowtimesController : ControllerBase
         var s = await _context.Showtimes
             .AsNoTracking()
             .Include(x => x.Movie)
+                .ThenInclude(m => m!.Genres)
             .Include(x => x.Room)
                 .ThenInclude(r => r!.Cinema)
             .FirstOrDefaultAsync(x => x.ShowtimeId == showtimeId);
@@ -144,16 +145,29 @@ public class CustomerShowtimesController : ControllerBase
             });
         }
 
+        var genres = s.Movie?.Genres?
+            .Select(g => g.GenreName?.Trim())
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? new List<string>();
+
         var showtime = new
         {
             showtimeId = s.ShowtimeId,
             movieId = s.MovieId,
             movieTitle = s.Movie?.Title,
             movieDuration = s.Movie?.Duration,
+            duration = s.Movie?.Duration,
+            ageRating = s.Movie?.AgeRating,
+            posterUrl = s.Movie?.PosterUrl,
+            genres,
             cinemaId = s.Room?.CinemaId,
             cinemaName = s.Room?.Cinema?.CinemaName,
             roomId = s.RoomId,
             roomName = s.Room?.RoomName,
+            date = s.Date?.ToString("yyyy-MM-dd"),
+            startHour = s.StartHour?.ToString("HH:mm"),
             startTime = s.Date.HasValue && s.StartHour.HasValue
                 ? s.Date.Value.ToDateTime(s.StartHour.Value)
                 : (DateTime?)null,
@@ -189,6 +203,7 @@ public class CustomerShowtimesController : ControllerBase
         var showtime = await _context.Showtimes
             .AsNoTracking()
             .Include(s => s.Movie)
+                .ThenInclude(m => m!.Genres)
             .Include(s => s.Room)
                 .ThenInclude(r => r!.Cinema)
             .FirstOrDefaultAsync(s => s.ShowtimeId == showtimeId, cancellationToken);
@@ -249,6 +264,8 @@ public class CustomerShowtimesController : ControllerBase
             .Select(ss => new
             {
                 seatId = ss.SeatId,
+                row = ss.Seat!.Row!.Trim(),
+                column = ss.Seat!.Column!.Trim(),
                 seatNumber = $"{ss.Seat!.Row!.Trim()}{ss.Seat.Column!.Trim()}",
                 // Priority:
                 // 1. Booked: Showtime_Seat.Status == Booked hoặc có Ticket (chưa hủy) thuộc Booking Confirmed
@@ -290,6 +307,8 @@ public class CustomerShowtimesController : ControllerBase
             return new
             {
                 seatId = s.seatId,
+                row = s.row,
+                column = s.column,
                 seatNumber = s.seatNumber,
                 status,
                 heldByMe = status == ShowtimeSeatStatus.Held && s.isHeldByMe,
@@ -322,6 +341,13 @@ public class CustomerShowtimesController : ControllerBase
             return StatusCode(StatusCodes.Status304NotModified);
         }
 
+        var genres = showtime.Movie?.Genres?
+            .Select(g => g.GenreName?.Trim())
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? new List<string>();
+
         return Ok(new
         {
             success = true,
@@ -330,6 +356,22 @@ public class CustomerShowtimesController : ControllerBase
                 showtimeId,
                 showtimeStatus = effectiveShowtimeStatus,
                 serverTime = DateTime.SpecifyKind(now, DateTimeKind.Utc),
+                movieId = showtime.MovieId,
+                movieTitle = showtime.Movie?.Title,
+                genres,
+                duration = showtime.Movie?.Duration,
+                ageRating = showtime.Movie?.AgeRating,
+                posterUrl = showtime.Movie?.PosterUrl,
+                cinemaId = showtime.Room?.CinemaId,
+                cinemaName = showtime.Room?.Cinema?.CinemaName,
+                roomId = showtime.RoomId,
+                roomName = showtime.Room?.RoomName,
+                date = showtime.Date?.ToString("yyyy-MM-dd"),
+                startHour = showtime.StartHour?.ToString("HH:mm"),
+                startTime = showtime.Date.HasValue && showtime.StartHour.HasValue
+                    ? showtime.Date.Value.ToDateTime(showtime.StartHour.Value)
+                    : (DateTime?)null,
+                basePrice = showtime.BasePrice,
                 seats
             },
             message = "Lấy sơ đồ ghế thành công."

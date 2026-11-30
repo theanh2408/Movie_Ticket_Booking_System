@@ -300,8 +300,10 @@ public class AuthService
 
         await using var command = new SqlCommand(sql, connection);
 
+        var normalizedFullName = RegisterRequest.NormalizeFullName(request.FullName);
+
         command.Parameters.Add("@FullName", SqlDbType.NVarChar, 100)
-            .Value = request.FullName.Trim();
+            .Value = normalizedFullName;
 
         command.Parameters.Add("@Phone", SqlDbType.NVarChar, 20)
             .Value = request.Phone.Trim();
@@ -372,7 +374,8 @@ public class AuthService
         const string updateSql = """
             UPDATE dbo.Account
             SET PasswordHash = @PasswordHash
-            WHERE UserID = @UserID;
+            WHERE UserID = @UserID
+              AND Status = @ActiveStatus;
             """;
 
         await using var updateCommand =
@@ -384,6 +387,8 @@ public class AuthService
 
         updateCommand.Parameters.Add("@UserID", SqlDbType.Int)
             .Value = userId;
+        updateCommand.Parameters.Add("@ActiveStatus", SqlDbType.NVarChar, 50)
+            .Value = AccountStatus.Active;
 
         return await updateCommand.ExecuteNonQueryAsync() > 0;
     }

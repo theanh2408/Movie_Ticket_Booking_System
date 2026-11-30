@@ -1,13 +1,28 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
+import {
+  User,
+  QrCode,
+  Clock,
+  Tag,
+  Building2,
+  Calendar,
+  Armchair,
+  AlertTriangle,
+  CheckCircle2,
+  Ticket,
+  Home,
+} from 'lucide-react';
 import { MainLayout } from '../../layouts/MainLayout';
-import { Button } from '../../components/Button';
 import bookingApi from '../../api/bookingApi';
+import authApi from '../../api/authApi';
+import showtimeApi from '../../api/showtimeApi';
 import {
   formatDateDDMMYYYY,
   formatDateTimeDDMMYYYY,
   formatShowtimeTime,
 } from '../../utils/dateFormatter';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 import {
   USER_KEY,
   LEGACY_USER_KEY,
@@ -20,6 +35,10 @@ import {
   isBookingMarkedReleased,
   releaseCheckoutHold,
 } from '../../utils/checkoutHold';
+
+const FALLBACK_POSTER =
+  'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600';
+const PAYMENT_METHOD_LABEL = 'Chuyển khoản qua mã QR';
 
 const readStoredUser = () => {
   try {
@@ -47,6 +66,39 @@ const computeRemainingSeconds = (expiresAt, fallbackSeconds = 600) => {
 
 const normalizePath = (pathname) => (pathname || '/').replace(/\/+$/, '') || '/';
 
+// Badge độ tuổi cho light-mode (không dùng màu đỏ)
+const getAgeRatingBadgeClass = (rating) => {
+  const code = String(rating || '').trim().toUpperCase();
+  if (code === 'P') {
+    return 'bg-emerald-600 text-white';
+  }
+  if (code === 'T13' || code === 'C13' || code === 'K') {
+    return 'bg-[#005198] text-white';
+  }
+  if (code === 'T16' || code === 'C16') {
+    return 'bg-amber-500 text-white';
+  }
+  if (code === 'T18' || code === 'C18') {
+    return 'bg-slate-800 text-white';
+  }
+  return 'bg-slate-600 text-white';
+};
+
+const normalizeGenres = (rawGenres) => {
+  if (Array.isArray(rawGenres)) {
+    return rawGenres
+      .map((g) => (typeof g === 'string' ? g.trim() : String(g?.genreName || g?.name || '').trim()))
+      .filter(Boolean);
+  }
+  if (typeof rawGenres === 'string' && rawGenres.trim()) {
+    return rawGenres
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
 export const Checkout = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -69,35 +121,117 @@ export const Checkout = () => {
       rawState.seatIds.length > 0
   );
 
+  // Fallback chi tiết suất chiếu nếu state khôi phục thiếu genres / duration / ageRating
+  const [showtimeFallback, setShowtimeFallback] = useState(null);
+  const [failedPosterUrl, setFailedPosterUrl] = useState('');
+
   const bookingData = useMemo(() => {
     const seatsList = Array.isArray(rawState?.selectedSeats) ? rawState.selectedSeats : [];
     const seatIdsList = Array.isArray(rawState?.seatIds) ? rawState.seatIds : [];
+    const fallback = showtimeFallback || null;
+
+    const genresList = normalizeGenres(
+      rawState?.genres?.length ? rawState.genres : fallback?.genres
+    );
+    const rawPoster =
+      rawState?.moviePoster || rawState?.posterUrl || fallback?.posterUrl || '';
+    const resolvedPoster = resolveMediaUrl(rawPoster) || FALLBACK_POSTER;
+    const rawDuration =
+      rawState?.duration ?? fallback?.duration ?? fallback?.movieDuration ?? null;
+    const rawDate = rawState?.date || fallback?.date || fallback?.startTime || '';
+    const rawTime = rawState?.time || fallback?.startHour || fallback?.startTime || '';
+
     return {
       showtimeId: rawState?.showtimeId ? Number(rawState.showtimeId) : null,
-      movieId: rawState?.movieId || null,
-      movieTitle: rawState?.movieTitle || 'Phim đã chọn',
-      moviePoster:
-        rawState?.moviePoster ||
-        'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80',
+      movieId: rawState?.movieId ?? fallback?.movieId ?? null,
+      movieTitle: rawState?.movieTitle || fallback?.movieTitle || 'Phim đã chọn',
+      moviePoster: resolvedPoster,
+      genres: genresList,
+      duration: rawDuration,
+      ageRating: rawState?.ageRating || fallback?.ageRating || '',
       theaterName:
-        rawState?.theaterShortName || rawState?.theaterName || 'Hệ thống rạp Vibe Cinema',
+        rawState?.theaterShortName ||
+        rawState?.theaterName ||
+        fallback?.cinemaName ||
+        'Hệ thống rạp Vibe Cinema',
       theaterAddress: rawState?.theaterAddress || '',
-      room: rawState?.room ? rawState.room.replace(/\s*\(.*?\)\s*/g, '') : 'Phòng chiếu',
-      format: rawState?.format || '2D Kỹ thuật số',
-      date: rawState?.date ? formatDateDDMMYYYY(rawState.date) : '',
-      time: rawState?.time ? formatShowtimeTime(rawState.time) : '',
+      room: rawState?.room
+        ? rawState.room.replace(/\s*\(.*?\)\s*/g, '')
+        : fallback?.roomName || 'Phòng chiếu',
+      date: rawDate ? formatDateDDMMYYYY(rawDate) : '',
+      time: rawTime ? formatShowtimeTime(rawTime) : '',
       selectedSeats: seatsList,
       seatIds: seatIdsList,
-      pricePerSeat: Number(rawState?.price) || 0,
+      pricePerSeat: Number(rawState?.price ?? fallback?.basePrice) || 0,
     };
-  }, [rawState]);
+  }, [rawState, showtimeFallback]);
 
-  const currentUser = useMemo(() => readStoredUser(), []);
-  const customerId = currentUser?.customerId ?? null;
+  const storedUser = useMemo(() => readStoredUser(), []);
+  const [accountProfile, setAccountProfile] = useState(() => ({
+    fullName: storedUser?.fullName || storedUser?.name || '',
+    phone: storedUser?.phone || storedUser?.phoneNumber || '',
+    email: storedUser?.email || '',
+    customerId: storedUser?.customerId ?? null,
+  }));
+
+  const customerId = accountProfile.customerId ?? storedUser?.customerId ?? null;
   const initialAlreadyReleased = Boolean(bookingId && isBookingMarkedReleased(bookingId));
 
-  // Bước 3: chọn phương thức thanh toán (chỉ lưu state Frontend, chưa ghi DB)
-  const [paymentMethod, setPaymentMethod] = useState('vnpay');
+  // Đồng bộ thông tin tài khoản (FullName, Phone, Email) từ API /auth/me để tránh để trống
+  useEffect(() => {
+    if (!isTokenValid()) return;
+    let cancelled = false;
+
+    const loadAccountProfile = async () => {
+      try {
+        const res = await authApi.getMe();
+        const profile = res?.data;
+        if (!cancelled && profile) {
+          setAccountProfile((prev) => ({
+            fullName: profile.fullName || prev.fullName || '',
+            phone: profile.phone || prev.phone || '',
+            email: profile.email || prev.email || '',
+            customerId: profile.customerId ?? prev.customerId ?? null,
+          }));
+        }
+      } catch (err) {
+        console.error('Lỗi khi tải thông tin tài khoản thanh toán:', err);
+      }
+    };
+
+    loadAccountProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Nếu thiếu genres / duration / ageRating thì gọi bổ sung từ API chi tiết suất chiếu
+  useEffect(() => {
+    const showtimeId = rawState?.showtimeId ? Number(rawState.showtimeId) : null;
+    if (!showtimeId || showtimeFallback) return;
+
+    const hasGenres = normalizeGenres(rawState?.genres).length > 0;
+    const hasDuration = Boolean(rawState?.duration);
+    const hasAgeRating = Boolean(rawState?.ageRating);
+    if (hasGenres && hasDuration && hasAgeRating) return;
+
+    let cancelled = false;
+    const loadShowtimeDetail = async () => {
+      try {
+        const res = await showtimeApi.getShowtimeDetail(showtimeId);
+        if (!cancelled && res?.data) {
+          setShowtimeFallback(res.data);
+        }
+      } catch (err) {
+        console.error('Lỗi khi bổ sung thông tin phim cho trang thanh toán:', err);
+      }
+    };
+
+    loadShowtimeDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [rawState?.showtimeId, rawState?.genres, rawState?.duration, rawState?.ageRating, showtimeFallback]);
 
   // Bước 3: xem thử mã giảm giá (gọi /promotion/preview, chưa ghi DB)
   const [promoCode, setPromoCode] = useState('');
@@ -122,12 +256,13 @@ export const Checkout = () => {
   );
   const [bookingError, setBookingError] = useState(() =>
     initialAlreadyReleased
-      ? 'Đơn giữ ghế này đã kết thúc và ghế đã được nhả. Vui lòng quay lại bước 2 để chọn lại ghế.'
+      ? 'Đơn giữ ghế này đã kết thúc và ghế đã được nhả. Vui lòng quay lại chọn ghế.'
       : ''
   );
 
   const finalizedRef = useRef(initialAlreadyReleased);
   const isProcessingRef = useRef(false);
+  const hasRedirectedOnExpireRef = useRef(false);
   const bookingStatusRef = useRef(initialAlreadyReleased ? 'Cancelled' : 'Pending');
   const holdInfoRef = useRef({
     customerId,
@@ -165,7 +300,7 @@ export const Checkout = () => {
 
   const effectiveBookingError =
     bookingError ||
-    (!currentUser || !customerId
+    (!customerId
       ? 'Vui lòng đăng nhập bằng tài khoản khách hàng để tiếp tục thanh toán.'
       : '');
 
@@ -188,7 +323,7 @@ export const Checkout = () => {
       setRemainingSeconds(0);
       setShouldReturnToSeats(true);
       setBookingError(
-        'Đơn giữ ghế này đã kết thúc và ghế đã được nhả. Vui lòng quay lại bước 2 để chọn lại ghế.'
+        'Đơn giữ ghế này đã kết thúc và ghế đã được nhả. Vui lòng quay lại chọn ghế.'
       );
       return;
     }
@@ -220,7 +355,7 @@ export const Checkout = () => {
         setRemainingSeconds(0);
         setShouldReturnToSeats(true);
         setBookingError(
-          'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại bước 2 chọn lại ghế.'
+          'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại chọn lại ghế.'
         );
         return;
       }
@@ -232,7 +367,7 @@ export const Checkout = () => {
         setRemainingSeconds(0);
         setShouldReturnToSeats(true);
         setBookingError(
-          'Đơn giữ ghế này đã bị hủy và ghế đã được nhả. Vui lòng quay lại bước 2 để chọn lại ghế.'
+          'Đơn giữ ghế này đã bị hủy và ghế đã được nhả. Vui lòng quay lại chọn lại ghế.'
         );
         return;
       }
@@ -250,7 +385,7 @@ export const Checkout = () => {
           setRemainingSeconds(0);
           setShouldReturnToSeats(true);
           setBookingError(
-            'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại bước 2 chọn lại ghế.'
+            'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại chọn lại ghế.'
           );
           return;
         }
@@ -267,7 +402,7 @@ export const Checkout = () => {
         setRemainingSeconds(0);
         setShouldReturnToSeats(true);
         setBookingError(
-          'Không tìm thấy đơn giữ ghế hợp lệ cho tài khoản hiện tại. Vui lòng quay lại bước 2 để chọn lại ghế.'
+          'Không tìm thấy đơn giữ ghế hợp lệ cho tài khoản hiện tại. Vui lòng quay lại chọn lại ghế.'
         );
       }
     }
@@ -322,13 +457,6 @@ export const Checkout = () => {
           : Math.max(0, prev - 1);
         if (next <= 0) {
           clearInterval(timer);
-          finalizedRef.current = true;
-          clearActiveCheckout(bookingId);
-          setBookingStatus('Expired');
-          setShouldReturnToSeats(true);
-          setBookingError(
-            'Thời gian giữ ghế (10 phút) đã kết thúc. Ghế đã được nhả, vui lòng quay lại bước 2 chọn lại ghế.'
-          );
           return 0;
         }
         return next;
@@ -336,14 +464,47 @@ export const Checkout = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [hasValidBooking, bookingStatus, successTicket, deadlineAt, bookingId]);
+  }, [hasValidBooking, bookingStatus, successTicket, deadlineAt]);
 
-  // Tự động nhả ghế khi rời bước 3 bằng:
-  // 1) Nút Back/Forward trên trình duyệt (popstate)
-  // 2) Bất kỳ liên kết SPA nào rời khỏi /checkout (Header, Footer, Breadcrumb...)
-  // 3) Đóng tab / tải lại trang / nhập URL ngoài (pagehide với fetch keepalive)
-  // Lưu ý: Không nhả khi React StrictMode remount ở dev (pathname vẫn là /checkout),
-  // không nhả khi đang gửi thanh toán (/pay), đã thanh toán xong, hoặc chuyển sang /login do 401.
+  // Chuyển về trang chọn ghế ngay lập tức khi đồng hồ giữ ghế chạm 00 : 00
+  useEffect(() => {
+    if (
+      !hasValidBooking ||
+      (bookingStatus !== 'Pending' && bookingStatus !== 'Expired') ||
+      successTicket ||
+      remainingSeconds > 0 ||
+      isProcessingRef.current ||
+      hasRedirectedOnExpireRef.current
+    ) {
+      return;
+    }
+
+    hasRedirectedOnExpireRef.current = true;
+    finalizedRef.current = true;
+
+    const info = holdInfoRef.current;
+    if (info.bookingId && info.customerId) {
+      releaseCheckoutHold({
+        customerId: info.customerId,
+        bookingId: info.bookingId,
+        showtimeId: info.showtimeId,
+        seatIds: info.seatIds,
+        keepalive: true,
+        preserveSeats: false,
+      });
+    }
+
+    clearActiveCheckout(info.bookingId);
+    clearSavedSeatSelection(info.showtimeId);
+
+    if (info.showtimeId) {
+      navigate(`/showtime/${info.showtimeId}/seats`, { replace: true });
+    } else {
+      navigate('/showtimes', { replace: true });
+    }
+  }, [hasValidBooking, bookingStatus, successTicket, remainingSeconds, navigate]);
+
+  // Tự động nhả ghế khi rời trang thanh toán (popstate, rời SPA, đóng tab/pagehide với keepalive)
   useEffect(() => {
     if (!hasValidBooking || !customerId || !bookingId) return;
 
@@ -389,7 +550,7 @@ export const Checkout = () => {
     };
   }, [hasValidBooking, customerId, bookingId]);
 
-  // Luồng D: Quay lại bước 2 -> Gọi POST /release để NHẢ GHẾ NGAY, giữ highlight ghế đã chọn ở bước 2
+  // Luồng D: Quay lại trang chọn ghế -> Gọi POST /release để NHẢ GHẾ NGAY, giữ highlight ghế đã chọn
   const handleBackToSeats = useCallback(
     async (customNotice = '') => {
       if (isReleasing || isProcessingRef.current) return;
@@ -399,10 +560,12 @@ export const Checkout = () => {
         movieId: bookingData.movieId,
         movieTitle: bookingData.movieTitle,
         moviePoster: bookingData.moviePoster,
+        genres: bookingData.genres,
+        duration: bookingData.duration,
+        ageRating: bookingData.ageRating,
         theaterName: bookingData.theaterName,
         theaterAddress: bookingData.theaterAddress,
         room: bookingData.room,
-        format: bookingData.format,
         date: bookingData.date,
         time: bookingData.time,
         price: bookingData.pricePerSeat,
@@ -478,7 +641,7 @@ export const Checkout = () => {
         setFinalTotal(nextTotal);
         setPromoStatus('success');
         setPromoMessage(
-          `Mã ${previewedCode} hợp lệ: Giảm ${disc.toLocaleString('vi-VN')}đ (sẽ được áp dụng khi thanh toán).`
+          `Mã ${previewedCode} (sẽ được áp dụng khi thanh toán).`
         );
       } else {
         setPromoStatus('error');
@@ -493,7 +656,9 @@ export const Checkout = () => {
         setBookingStatus(errData.status || 'Cancelled');
         setRemainingSeconds(0);
         setShouldReturnToSeats(true);
-        setBookingError(err?.message || 'Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại bước 2 chọn lại ghế.');
+        setBookingError(
+          err?.message || 'Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn lại ghế.'
+        );
       }
       setPromoStatus('error');
       setPromoMessage(err?.message || `Mã "${trimmedCode}" không hợp lệ hoặc đã hết hạn.`);
@@ -511,9 +676,9 @@ export const Checkout = () => {
     setPromoStatus('');
   };
 
-  // Luồng E: Bấm "Xác Nhận & Thanh Toán" (POST /pay — lúc này mới tạo Payment, Booking_Promotion, QR, Invoice)
+  // Luồng E: Bấm "TIẾP TỤC" -> Gọi POST /pay để tạo Payment, Booking_Promotion, QR, Invoice
   const handleConfirmPayment = async () => {
-    if (!currentUser || !customerId) {
+    if (!customerId) {
       navigate('/login', {
         state: {
           returnUrl: '/checkout',
@@ -525,7 +690,7 @@ export const Checkout = () => {
     }
 
     if (!bookingId || bookingStatus !== 'Pending') {
-      setBookingError('Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại bước 2 chọn lại ghế.');
+      setBookingError('Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn lại ghế.');
       setShouldReturnToSeats(true);
       return;
     }
@@ -535,7 +700,7 @@ export const Checkout = () => {
       clearActiveCheckout(bookingId);
       setBookingStatus('Expired');
       setShouldReturnToSeats(true);
-      setBookingError('Thời gian giữ ghế đã hết hạn. Vui lòng quay lại bước 2 chọn lại ghế.');
+      setBookingError('Thời gian giữ ghế đã hết hạn. Vui lòng quay lại chọn lại ghế.');
       return;
     }
 
@@ -543,12 +708,9 @@ export const Checkout = () => {
     setIsProcessing(true);
     setBookingError('');
 
-    const paymentMethodName =
-      paymentMethod === 'vnpay' ? 'VNPAY-QR' : 'Ví Điện Tử MoMo / ShopeePay';
-
     try {
       const res = await bookingApi.payBooking(customerId, bookingId, {
-        paymentMethod: paymentMethodName,
+        paymentMethod: PAYMENT_METHOD_LABEL,
         promoCode: appliedPromo || null,
         result: 'Success',
       });
@@ -576,12 +738,11 @@ export const Checkout = () => {
         theaterName: bookingData.theaterName,
         theaterAddress: bookingData.theaterAddress,
         roomName: bookingData.room,
-        format: bookingData.format,
         showDate: bookingData.date,
         showTime: bookingData.time,
         seats: bookingData.selectedSeats,
         totalPrice: paidAmount,
-        paymentMethod: payload?.paymentMethod || paymentMethodName,
+        paymentMethod: payload?.paymentMethod || PAYMENT_METHOD_LABEL,
         bookingDate: 'Vừa xong',
         status: 'Unused',
         bookingStatus: 'Confirmed',
@@ -649,358 +810,277 @@ export const Checkout = () => {
     }
   };
 
-  const minutesRemaining = Math.floor(remainingSeconds / 60);
+  const minutesRemaining = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
   const secondsRemaining = String(remainingSeconds % 60).padStart(2, '0');
-  const displayUnitPrice =
-    selectedCount > 0 ? Math.round(subTotal / selectedCount) : bookingData.pricePerSeat;
+  const isTimeWarning = remainingSeconds > 0 && remainingSeconds <= 120;
+  const isTimeExpired = remainingSeconds === 0 || bookingStatus === 'Expired';
+
+  const currentPosterUrl = bookingData.moviePoster || FALLBACK_POSTER;
+  const posterSrc =
+    failedPosterUrl && failedPosterUrl === currentPosterUrl
+      ? FALLBACK_POSTER
+      : currentPosterUrl;
+  const genresText = bookingData.genres?.length
+    ? bookingData.genres.join(', ')
+    : 'Đang cập nhật';
+  const durationText = bookingData.duration
+    ? `${bookingData.duration} phút`
+    : 'Đang cập nhật';
 
   // Chặn truy cập trực tiếp /checkout khi chưa giữ ghế ở bước 2
   if (!hasValidBooking && !successTicket) {
     return (
-      <MainLayout>
-        <div className="w-full max-w-xl mx-auto px-4 py-20 text-center space-y-5">
-          <div className="size-16 rounded-full bg-surface-low border border-white/10 text-amber-400 flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-[36px]">confirmation_number</span>
-          </div>
-          <h1 className="font-headline text-2xl font-bold text-white">
-            Chưa có đơn giữ ghế hợp lệ
-          </h1>
-          <p className="text-sm text-zinc-400">
-            Vui lòng chọn phim, suất chiếu và vị trí ghế ngồi ở bước 2 rồi bấm &ldquo;Tiếp tục&rdquo; để giữ ghế.
-          </p>
-          <div className="flex items-center justify-center gap-3 pt-2">
-            <Link to="/showtimes">
-              <Button variant="primary" size="md" icon="schedule">
-                Xem Lịch Chiếu
-              </Button>
-            </Link>
-            <Link to="/">
-              <Button variant="secondary" size="md" icon="home">
-                Về Trang Chủ
-              </Button>
-            </Link>
+      <MainLayout className="bg-[#F8F8F8] text-gray-900" footerClassName="mt-0">
+        <div className="bg-[#F8F8F8] min-h-[calc(100vh-5rem)] flex items-center justify-center px-4 py-16">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-sm border border-gray-100 p-8 text-center space-y-5">
+            <div className="w-16 h-16 rounded-full bg-blue-50 border border-[#005198]/20 text-[#005198] flex items-center justify-center mx-auto">
+              <Ticket className="w-8 h-8" />
+            </div>
+            <h1 className="font-headline text-2xl font-bold text-gray-900">
+              Chưa có đơn giữ ghế hợp lệ
+            </h1>
+            <p className="text-sm text-gray-500">
+              Vui lòng chọn phim, suất chiếu và vị trí ghế ngồi rồi bấm &ldquo;Tiếp tục&rdquo; để giữ ghế trước khi thanh toán.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/showtimes"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005198] hover:bg-[#337ABF] text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <Calendar className="w-4 h-4" />
+                <span>Xem Lịch Chiếu</span>
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white border border-[#005198] text-[#005198] hover:bg-blue-50 text-sm font-semibold transition-colors"
+              >
+                <Home className="w-4 h-4" />
+                <span>Về Trang Chủ</span>
+              </Link>
+            </div>
           </div>
         </div>
       </MainLayout>
     );
   }
 
-  const canPreviewPromo = isPendingActive && !isPreviewingPromo && !isProcessing && !isReleasing;
+  const canPreviewPromo =
+    Boolean(bookingId) && isPendingActive && !isPreviewingPromo && !isProcessing && !isReleasing;
   const canConfirmPayment =
-    isPendingActive && !shouldReturnToSeats && !isProcessing && !isReleasing && Boolean(customerId);
+    Boolean(bookingId) &&
+    isPendingActive &&
+    !shouldReturnToSeats &&
+    !isProcessing &&
+    !isReleasing &&
+    Boolean(customerId);
 
   return (
-    <MainLayout>
-      <div className="w-full px-4 sm:px-6 lg:px-8 py-6 max-w-6xl mx-auto">
-        {/* Countdown Timer Banner */}
-        {!successTicket && (
-          <div className="mb-6 p-4 rounded-2xl bg-surface-low border border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-amber-400 text-2xl">timer</span>
-              <div>
-                <span className="text-sm font-semibold text-white">Thời gian giữ ghế:</span>
-                
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`font-mono text-xl sm:text-2xl font-black px-4 py-1.5 rounded-xl border ${
-                  remainingSeconds < 120
-                    ? 'bg-red-500/20 text-red-400 border-red-500/40 animate-pulse'
-                    : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                }`}
-              >
-                {minutesRemaining}:{secondsRemaining}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Error Alert */}
-        {effectiveBookingError && (
-          <div className="mb-6 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-red-400 shrink-0">error</span>
-              <span>{effectiveBookingError}</span>
-            </div>
-            {shouldReturnToSeats && bookingData.showtimeId && (
-              <button
-                type="button"
-                onClick={() => handleBackToSeats(effectiveBookingError)}
-                className="px-4 py-2 rounded-xl bg-red-500/25 hover:bg-red-500/35 text-red-100 text-xs font-semibold transition-colors shrink-0 cursor-pointer"
-              >
-                Quay lại bước 2 chọn ghế
-              </button>
-            )}
-          </div>
-        )}
-
+    <MainLayout className="bg-[#F8F8F8] text-gray-900" footerClassName="mt-0">
+      <div className="bg-[#F8F8F8] min-h-[calc(100vh-5rem)]">
         {successTicket ? (
-          /* STEP 4: SUCCESS VIEW */
-          <div className="py-8 space-y-6 max-w-2xl mx-auto">
+          /* FALLBACK MÀN HÌNH THANH TOÁN THÀNH CÔNG (Light-mode, không dùng màu đỏ) */
+          <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
             <div className="text-center space-y-2">
-              <div className="size-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto text-3xl">
-                <span className="material-symbols-outlined text-[36px]">check_circle</span>
+              <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-9 h-9" />
               </div>
-              <h1 className="font-headline text-2xl sm:text-3xl font-bold text-white">
+              <h1 className="font-headline text-2xl sm:text-3xl font-bold text-gray-900">
                 Đặt Vé &amp; Thanh Toán Thành Công!
               </h1>
-              <p className="text-xs text-zinc-400">
+              <p className="text-sm text-gray-600">
                 Phương thức:{' '}
-                <span className="text-white font-medium">{successTicket.paymentMethod}</span>. Mã
-                đặt vé là{' '}
-                <span className="text-amber-400 font-bold">#{successTicket.bookingCode}</span>. Vui
+                <span className="font-semibold text-gray-900">{successTicket.paymentMethod}</span>.
+                Mã đặt vé{' '}
+                <span className="font-bold text-[#005198]">#{successTicket.bookingCode}</span>. Vui
                 lòng xuất trình mã QR tại rạp để vào xem phim.
               </p>
             </div>
 
-            {/* Ticket Card */}
-            <div className="rounded-3xl bg-[#11141e] border border-white/10 overflow-hidden shadow-2xl">
-              <div className="p-6 bg-gradient-to-r from-[#171b26] to-[#1e2330] border-b border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="p-6 border-b border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <img
-                    src={successTicket.moviePoster}
+                    src={successTicket.moviePoster || FALLBACK_POSTER}
                     alt={successTicket.movieTitle}
-                    className="w-16 aspect-[2/3] object-cover rounded-xl shadow-md shrink-0"
+                    className="w-16 aspect-[2/3] object-cover rounded-lg shadow-sm shrink-0"
                   />
                   <div>
-                    <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider">
-                      {successTicket.format}
-                    </span>
-                    <h3 className="font-headline text-lg font-bold text-white">
+                    <h3 className="font-headline text-lg font-bold text-[#005198]">
                       {successTicket.movieTitle}
                     </h3>
-                    <p className="text-xs text-zinc-400">{successTicket.theaterName}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{successTicket.theaterName}</p>
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-900/40">
+                <div className="text-left sm:text-right">
+                  <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     ĐÃ THANH TOÁN
                   </span>
-                  <div className="font-headline text-xs text-white font-bold mt-1">
+                  <div className="font-headline text-xs text-gray-700 font-bold mt-1.5">
                     #{successTicket.bookingCode}
                   </div>
                 </div>
               </div>
 
-              <div className="p-6 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs border-b border-white/5">
+              <div className="p-6 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs border-b border-gray-100">
                 <div>
-                  <span className="text-[10px] text-zinc-400 uppercase block">Ngày chiếu</span>
-                  <span className="font-semibold text-white">
+                  <span className="text-[11px] text-gray-400 uppercase block mb-1">Ngày chiếu</span>
+                  <span className="font-semibold text-gray-900">
                     {formatDateDDMMYYYY(successTicket.showDate)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-zinc-400 uppercase block">Suất chiếu</span>
-                  <span className="font-semibold text-white">{successTicket.showTime}</span>
+                  <span className="text-[11px] text-gray-400 uppercase block mb-1">Suất chiếu</span>
+                  <span className="font-semibold text-gray-900">{successTicket.showTime}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-zinc-400 uppercase block">Phòng rạp</span>
-                  <span className="font-semibold text-amber-400">{successTicket.roomName}</span>
+                  <span className="text-[11px] text-gray-400 uppercase block mb-1">Phòng rạp</span>
+                  <span className="font-semibold text-gray-900">{successTicket.roomName}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-zinc-400 uppercase block">Ghế ngồi</span>
-                  <span className="font-headline font-bold text-[#e50914] text-base">
+                  <span className="text-[11px] text-gray-400 uppercase block mb-1">Ghế ngồi</span>
+                  <span className="font-headline font-bold text-[#005198] text-sm">
                     {successTicket.seats.join(', ')}
                   </span>
                 </div>
               </div>
 
-              {/* QR Code Ticket */}
-              <div className="p-6 flex flex-col sm:flex-row items-center justify-between gap-6 bg-[#0a0d14]">
+              <div className="p-6 bg-gray-50/70 flex flex-col sm:flex-row items-center justify-between gap-6">
                 <div className="space-y-1 text-center sm:text-left">
-                  <div className="text-xs font-semibold text-white">
+                  <div className="text-sm font-semibold text-gray-900">
                     Vé Điện Tử Mã QR Một Chiều
                   </div>
-                  <p className="text-[11px] text-zinc-400 max-w-sm">
+                  <p className="text-xs text-gray-500 max-w-sm">
                     Mã Token:{' '}
-                    <span className="font-mono text-amber-400">{successTicket.qrToken}</span>. Quét
-                    trực tiếp tại cổng rạp. Hỗ trợ hoàn hủy vé trong vòng 30 phút sau khi thanh
-                    toán.
+                    <span className="font-mono font-semibold text-[#005198]">
+                      {successTicket.qrToken}
+                    </span>
+                    . Quét trực tiếp tại cổng rạp. Hỗ trợ hoàn hủy vé trong vòng 30 phút sau khi
+                    thanh toán.
                   </p>
                 </div>
 
-                <div className="p-3 bg-white rounded-2xl shadow-xl shrink-0 flex flex-col items-center">
-                  <div className="size-28 bg-black flex items-center justify-center p-2 rounded-lg">
-                    <span className="material-symbols-outlined text-white text-[72px]">
-                      qr_code_2
-                    </span>
+                <div className="p-3 bg-white border border-gray-200 rounded-xl shadow-sm shrink-0 flex flex-col items-center">
+                  <div className="w-24 h-24 bg-[#005198]/5 rounded-lg flex items-center justify-center text-[#005198]">
+                    <QrCode className="w-16 h-16" />
                   </div>
-                  <span className="text-[9px] font-mono text-black font-bold mt-1">
+                  <span className="text-[10px] font-mono text-gray-700 font-bold mt-1.5">
                     {successTicket.bookingCode}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
-              <Link to="/">
-                <Button variant="secondary" size="lg" icon="home">
-                  Về Trang Chủ
-                </Button>
+            <div className="flex justify-center pt-2">
+              <Link
+                to="/"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#005198] hover:bg-[#337ABF] text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <Home className="w-4 h-4" />
+                <span>Về Trang Chủ</span>
               </Link>
             </div>
           </div>
         ) : (
-          /* STEP 3: CHECKOUT VIEW */
-          <div className="space-y-8">
-            {/* Top Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4">
-              {/* Left: Movie Header Info */}
-              <div className="flex items-center gap-3 sm:gap-4">
-                <div className="w-10 h-10 rounded-xl bg-red-600/10 border border-red-600/20 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[#e50914] text-2xl">
-                    confirmation_number
-                  </span>
+          /* TRANG THANH TOÁN — BỐ CỤC 2 CỘT LIGHT-MODE */
+          <div className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* CỘT TRÁI — 3 KHỐI XẾP DỌC */}
+            <div className="lg:col-span-8 space-y-6">
+              {/* Cảnh báo lỗi / hết hạn (không dùng màu đỏ) */}
+              {effectiveBookingError && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{effectiveBookingError}</span>
+                  </div>
+                  {shouldReturnToSeats && bookingData.showtimeId && (
+                    <button
+                      type="button"
+                      onClick={() => handleBackToSeats(effectiveBookingError)}
+                      className="px-4 py-2 rounded-lg bg-[#005198] hover:bg-[#337ABF] text-white text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+                    >
+                      Quay lại chọn ghế
+                    </button>
+                  )}
                 </div>
-                <div>
-                  <h1 className="font-headline text-lg sm:text-xl font-bold text-white tracking-wide">
-                    {bookingData.movieTitle}
-                  </h1>
-                </div>
-              </div>
+              )}
 
-              {/* Right: Step Indicator & Close Button */}
-              <div className="flex items-center gap-3 sm:gap-5 self-end md:self-center">
-                <div className="flex items-center text-xs sm:text-sm font-medium text-zinc-400">
-                  <Link
-                    to={bookingData.movieId ? `/movies/${bookingData.movieId}` : '/showtimes'}
-                    onClick={() => {
-                      if (
-                        bookingId &&
-                        customerId &&
-                        !finalizedRef.current &&
-                        !isProcessingRef.current &&
-                        bookingStatus === 'Pending'
-                      ) {
-                        finalizedRef.current = true;
-                        releaseCheckoutHold({
-                          customerId,
-                          bookingId,
-                          showtimeId: bookingData.showtimeId,
-                          seatIds: bookingData.seatIds,
-                          keepalive: true,
-                          preserveSeats: true,
-                        });
-                      }
-                    }}
-                    className="hover:text-white transition-colors"
-                  >
-                    1. Suất chiếu
-                  </Link>
-                  <span className="mx-2 text-zinc-600">/</span>
-                  <button
-                    type="button"
-                    disabled={isReleasing || isProcessing}
-                    onClick={() => handleBackToSeats()}
-                    className="hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isReleasing ? 'Đang nhả ghế...' : '2. Chọn ghế'}
-                  </button>
-                  <span className="mx-2 text-zinc-600">/</span>
-                  <span className="bg-[#e50914] text-white font-bold px-3.5 py-1 rounded-full text-xs sm:text-sm inline-flex items-center shadow-md">
-                    3. Thanh toán
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isReleasing || isProcessing}
-                  onClick={() => handleBackToSeats()}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#1c202c] hover:bg-[#262c3e] text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-                  title="Quay lại bước 2 và nhả ghế"
-                >
-                  <span className="material-symbols-outlined text-xl">close</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Main 2-column Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left Column: Payment Methods & Promo Preview */}
-              <div className="lg:col-span-7 space-y-6">
-                <div>
-                  <h2 className="text-lg sm:text-xl font-bold text-white mb-4">
-                    Phương Thức Thanh Toán
+              {/* KHỐI 1 — THÔNG TIN THANH TOÁN */}
+              <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-7">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="w-10 h-10 rounded-full border border-slate-500 flex items-center justify-center text-slate-600 shrink-0">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-700 tracking-wide uppercase">
+                    THÔNG TIN THANH TOÁN
                   </h2>
+                </div>
 
-                  <div className="space-y-3.5">
-                    {/* Method 1: VNPAY-QR */}
-                    <div
-                      onClick={() => setPaymentMethod('vnpay')}
-                      className={`p-4 sm:p-5 rounded-2xl flex items-center justify-between cursor-pointer transition-all border ${
-                        paymentMethod === 'vnpay'
-                          ? 'border-red-600 bg-[#161217]'
-                          : 'border-zinc-800/90 hover:border-zinc-700 bg-[#121620]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-[#0c1824] border border-cyan-500/40 flex items-center justify-center shrink-0 text-cyan-400 shadow-inner">
-                          <span className="material-symbols-outlined text-[24px]">
-                            account_balance_wallet
-                          </span>
-                        </div>
-                        <div>
-                          <div className="font-bold text-white text-base">VNPAY-QR</div>
-                          <div className="text-xs text-zinc-400 mt-0.5">
-                            Quét mã QR từ ứng dụng ngân hàng
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 pl-3">
-                        {paymentMethod === 'vnpay' ? (
-                          <div className="w-5 h-5 rounded-full border-2 border-red-600 flex items-center justify-center">
-                            <div className="w-2.5 h-2.5 rounded-full bg-red-600" />
-                          </div>
-                        ) : (
-                          <div className="w-5 h-5 rounded-full border-2 border-red-950/70" />
-                        )}
-                      </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                  <div>
+                    <div className="font-semibold text-slate-700 text-sm mb-1">Họ Tên:</div>
+                    <div className="text-slate-600 text-sm break-words">
+                      {accountProfile.fullName || 'Đang cập nhật'}
                     </div>
-
-                    {/* Method 2: Ví Điện Tử MoMo / ShopeePay */}
-                    <div
-                      onClick={() => setPaymentMethod('momo')}
-                      className={`p-4 sm:p-5 rounded-2xl flex items-center justify-between cursor-pointer transition-all border ${
-                        paymentMethod === 'momo'
-                          ? 'border-red-600 bg-[#161217]'
-                          : 'border-zinc-800/90 hover:border-zinc-700 bg-[#121620]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-[#1e1912] border border-amber-500/40 flex items-center justify-center shrink-0 text-amber-400 shadow-inner">
-                          <span className="material-symbols-outlined text-[24px]">payments</span>
-                        </div>
-                        <div>
-                          <div className="font-bold text-white text-base">
-                            Ví Điện Tử MoMo / ShopeePay
-                          </div>
-                          <div className="text-xs text-zinc-400 mt-0.5">
-                            Xác nhận tức thì qua ứng dụng ví
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 pl-3">
-                        {paymentMethod === 'momo' ? (
-                          <div className="w-5 h-5 rounded-full border-2 border-red-600 flex items-center justify-center">
-                            <div className="w-2.5 h-2.5 rounded-full bg-red-600" />
-                          </div>
-                        ) : (
-                          <div className="w-5 h-5 rounded-full border-2 border-red-950/70" />
-                        )}
-                      </div>
+                  </div>
+                  <div>
+                    <div className="font-semibold text-slate-700 text-sm mb-1">Số điện thoại:</div>
+                    <div className="text-slate-600 text-sm break-words">
+                      {accountProfile.phone || 'Đang cập nhật'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-semibold text-slate-700 text-sm mb-1">Email:</div>
+                    <div className="text-slate-600 text-sm break-all">
+                      {accountProfile.email || 'Đang cập nhật'}
                     </div>
                   </div>
                 </div>
+              </section>
 
-                {/* Promo / Voucher Preview Row */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex gap-3">
+              {/* KHỐI 2 — PHƯƠNG THỨC THANH TOÁN & MÃ KHUYẾN MÃI */}
+              <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-7">
+                <div className="flex items-center gap-3 mb-5">
+                  <div className="w-9 h-9 rounded-lg bg-[#005198]/10 text-[#005198] flex items-center justify-center shrink-0">
+                    <QrCode className="w-5 h-5" />
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-700 uppercase">
+                    PHƯƠNG THỨC THANH TOÁN
+                  </h2>
+                </div>
+
+                {/* Duy nhất 1 phương thức mặc định được chọn sẵn */}
+                <div
+                  role="radio"
+                  aria-checked="true"
+                  className="rounded-xl p-4 border-2 border-[#005198] bg-blue-50/40 flex items-center justify-between gap-4"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="bg-[#005198]/10 text-[#005198] p-2.5 rounded-lg shrink-0">
+                      <QrCode className="w-5 h-5" />
+                    </div>
+                    <span className="font-semibold text-slate-800 text-sm sm:text-base">
+                      {PAYMENT_METHOD_LABEL}
+                    </span>
+                  </div>
+
+                  <div className="w-5 h-5 rounded-full border-2 border-[#005198] flex items-center justify-center shrink-0">
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#005198]" />
+                  </div>
+                </div>
+
+                {/* Khu vực Mã khuyến mãi */}
+                <div className="border-t border-gray-100 pt-5 mt-5">
+                  <label
+                    htmlFor="checkout-promo-input"
+                    className="block text-sm font-semibold text-slate-700 mb-2"
+                  >
+                    Mã khuyến mãi
+                  </label>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
+                      id="checkout-promo-input"
                       type="text"
                       value={promoCode}
                       onChange={(e) => {
@@ -1016,150 +1096,252 @@ export const Checkout = () => {
                           handlePreviewPromo();
                         }
                       }}
-                      disabled={!isPendingActive}
+                      disabled={!isPendingActive || !bookingId}
                       placeholder="Nhập mã khuyến mãi..."
-                      className="flex-1 bg-[#121620] border border-zinc-800 focus:border-zinc-600 disabled:opacity-50 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none transition-colors"
+                      className="flex-1 bg-white border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#005198] focus:ring-1 focus:ring-[#005198] disabled:bg-gray-100 disabled:text-gray-400 transition-colors"
                     />
                     <button
                       type="button"
                       disabled={!canPreviewPromo}
                       onClick={handlePreviewPromo}
-                      className="bg-[#202534] hover:bg-[#2b3246] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium px-6 py-3 rounded-xl text-sm transition-colors cursor-pointer shrink-0"
+                      className={`font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors shrink-0 ${
+                        canPreviewPromo
+                          ? 'bg-[#005198] hover:bg-[#337ABF] text-white cursor-pointer'
+                          : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                      }`}
                     >
                       {isPreviewingPromo ? 'Đang kiểm tra...' : 'Áp dụng'}
                     </button>
                     {appliedPromo && (
                       <button
                         type="button"
+                        disabled={!isPendingActive || isProcessing}
                         onClick={handleRemovePreviewPromo}
-                        className="bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 font-medium px-4 py-3 rounded-xl text-xs transition-colors cursor-pointer shrink-0"
+                        className="px-4 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                       >
                         Bỏ mã
                       </button>
                     )}
                   </div>
+
                   {promoMessage && (
-                    <div
-                      className={`text-xs ${
+                    <p
+                      className={`mt-2 text-xs font-medium ${
                         promoStatus === 'success'
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-700'
                           : promoStatus === 'error'
-                          ? 'text-red-400'
-                          : 'text-zinc-400'
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
                       }`}
                     >
                       {promoMessage}
-                    </div>
+                    </p>
                   )}
                 </div>
-              </div>
+              </section>
 
-              {/* Right Column: Order Bill Summary */}
-              <div className="lg:col-span-5">
-                <div className="rounded-2xl bg-[#11141e] border border-zinc-800/80 p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
-                  <div>
-                    <h2 className="font-headline text-lg sm:text-xl font-bold text-white mb-6">
-                      Tóm Tắt Đơn Vé
-                    </h2>
-
-                    <div className="space-y-4 text-sm">
-                      <div className="flex justify-between items-start gap-4">
-                        <span className="text-zinc-400 shrink-0">Phim:</span>
-                        <span className="font-bold text-white text-right">
-                          {bookingData.movieTitle}
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center gap-4">
-                        <span className="text-zinc-400">Rạp:</span>
-                        <span className="font-medium text-white text-right">
-                          {bookingData.theaterName}
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center gap-4">
-                        <span className="text-zinc-400">Suất chiếu:</span>
-                        <span className="font-bold text-amber-400 text-right">
-                          {bookingData.time}
-                          {bookingData.date ? ` • ${bookingData.date}` : ''}
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center gap-4">
-                        <span className="text-zinc-400">Phòng chiếu:</span>
-                        <span className="font-medium text-white text-right">
-                          {bookingData.room}
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center gap-4">
-                        <span className="text-zinc-400">Ghế đã chọn:</span>
-                        <span className="font-bold text-white text-right">
-                          {bookingData.selectedSeats.join(', ')} ({selectedCount} ghế)
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center gap-4">
-                        <span className="text-zinc-400">Đơn giá:</span>
-                        <span className="font-medium text-white text-right">
-                          {displayUnitPrice.toLocaleString('vi-VN')}đ / ghế
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center gap-4">
-                        <span className="text-zinc-400">Tổng tiền vé:</span>
-                        <span className="font-bold text-white text-right">
-                          {subTotal.toLocaleString('vi-VN')}đ
-                        </span>
-                      </div>
-
-                      {appliedPromo && (
-                        <div className="flex justify-between items-center gap-4">
-                          <span className="text-emerald-400">Ưu đãi ({appliedPromo}):</span>
-                          <span className="font-bold text-emerald-400 text-right">
-                            -{discountAmount.toLocaleString('vi-VN')}đ
-                          </span>
-                        </div>
-                      )}
-                    </div>
+              {/* KHỐI 3 — THỜI GIAN CÒN LẠI GIỮ GHẾ */}
+              <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`p-2 rounded-lg shrink-0 ${
+                      isTimeExpired || isTimeWarning
+                        ? 'bg-amber-50 text-amber-600'
+                        : 'bg-blue-50 text-[#005198]'
+                    }`}
+                  >
+                    <Clock className="w-5 h-5" />
                   </div>
-
-                  {/* Summary Total & Confirm Action */}
-                  <div className="pt-6 mt-6 border-t border-zinc-800/80 space-y-4">
-                    <div className="flex justify-between items-baseline">
-                      <span className="text-base font-bold text-white">Tổng thanh toán:</span>
-                      <span className="font-headline text-2xl sm:text-3xl font-extrabold text-amber-400">
-                        {finalTotal.toLocaleString('vi-VN')}đ
-                      </span>
+                  <div>
+                    <div className="font-semibold text-slate-700 text-sm sm:text-base">
+                      Thời gian còn lại giữ ghế
                     </div>
-
-                    <button
-                      type="button"
-                      disabled={!canConfirmPayment}
-                      onClick={handleConfirmPayment}
-                      className="w-full bg-[#e50914] hover:bg-[#f40612] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-2xl flex items-center justify-center gap-2 text-base transition-all duration-200 shadow-lg shadow-red-900/30 active:scale-[0.99] cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[20px]">
-                        {isProcessing ? 'hourglass_top' : 'lock'}
-                      </span>
-                      <span>
-                        {isProcessing
-                          ? 'Đang Xử Lý Thanh Toán...'
-                          : isReleasing
-                          ? 'Đang Nhả Ghế...'
-                          : bookingStatus === 'Expired' || remainingSeconds === 0
-                          ? 'Đã Hết Thời Gian Giữ Ghế'
-                          : bookingStatus === 'Cancelled'
-                          ? 'Đơn Đã Hủy - Chọn Lại Ghế'
-                          : 'Xác Nhận & Thanh Toán'}
-                      </span>
-                    </button>
-
-                    
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {isTimeExpired
+                        ? 'Đã hết thời gian giữ ghế. Vui lòng quay lại chọn ghế mới.'
+                        : 'Vui lòng hoàn tất thanh toán trước khi hết giờ'}
+                    </p>
                   </div>
                 </div>
-              </div>
+
+                <div
+                  className={`font-bold text-xl px-4 py-2 rounded-xl tabular-nums shrink-0 self-start sm:self-center border ${
+                    isTimeExpired || isTimeWarning
+                      ? 'bg-amber-50 border-amber-300 text-amber-700'
+                      : 'bg-blue-50 border-[#337ABF]/30 text-[#005198]'
+                  }`}
+                >
+                  {minutesRemaining} : {secondsRemaining}
+                </div>
+              </section>
             </div>
+
+            {/* CỘT PHẢI — CARD THÔNG TIN VÉ & CỤM NÚT HÀNH ĐỘNG */}
+            <aside className="lg:col-span-4 lg:sticky lg:top-24">
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                {/* 1. Poster + Tên phim */}
+                <div className="flex gap-4 items-start mb-6">
+                  <div className="relative w-28 sm:w-32 aspect-[2/3] rounded-lg overflow-hidden shrink-0 shadow-sm bg-gray-100">
+                    <img
+                      src={posterSrc}
+                      alt={bookingData.movieTitle || 'Poster phim'}
+                      onError={() => setFailedPosterUrl(currentPosterUrl)}
+                      className="w-full h-full object-cover"
+                    />
+                    {bookingData.ageRating && (
+                      <span
+                        className={`absolute top-2 left-2 px-2 py-0.5 rounded text-[11px] font-bold tracking-wide shadow-sm ${getAgeRatingBadgeClass(
+                          bookingData.ageRating
+                        )}`}
+                      >
+                        {bookingData.ageRating}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <h2 className="text-lg font-bold leading-snug text-[#005198] break-words">
+                      {bookingData.movieTitle}
+                    </h2>
+                  </div>
+                </div>
+
+                {/* 2. Thông tin phim */}
+                <div className="space-y-3 text-sm">
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="flex items-center gap-2 text-gray-500 shrink-0">
+                      <Tag className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>Thể loại</span>
+                    </span>
+                    <span className="font-medium text-gray-800 text-right">
+                      {genresText}
+                    </span>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="flex items-center gap-2 text-gray-500 shrink-0">
+                      <Clock className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>Thời lượng</span>
+                    </span>
+                    <span className="font-medium text-gray-800 text-right">
+                      {durationText}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3. Đường ngăn cách nét đứt */}
+                <hr className="border-t border-dashed border-gray-300 my-5" />
+
+                {/* 4. Thông tin suất chiếu & ghế */}
+                <div className="space-y-3 text-sm">
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="flex items-center gap-2 text-gray-500 shrink-0">
+                      <Building2 className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>Rạp chiếu</span>
+                    </span>
+                    <span className="font-medium text-gray-800 text-right">
+                      {bookingData.theaterName}
+                    </span>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="flex items-center gap-2 text-gray-500 shrink-0">
+                      <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>Ngày chiếu</span>
+                    </span>
+                    <span className="font-medium text-gray-800 text-right">
+                      {bookingData.date || 'Đang cập nhật'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="flex items-center gap-2 text-gray-500 shrink-0">
+                      <Clock className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>Giờ chiếu</span>
+                    </span>
+                    <span className="font-medium text-gray-800 text-right">
+                      {bookingData.time || '--:--'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="flex items-center gap-2 text-gray-500 shrink-0">
+                      <Armchair className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>Ghế ngồi</span>
+                    </span>
+                    <span className="font-bold text-gray-900 text-right">
+                      {bookingData.selectedSeats.length > 0
+                        ? bookingData.selectedSeats.join(', ')
+                        : 'Chưa chọn'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 5. Phần tính tiền */}
+                <div className="border-t border-gray-100 pt-4 mt-4 space-y-2">
+                  {discountAmount > 0 && (
+                    <>
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="text-gray-500">Tạm tính</span>
+                        <span className="font-medium text-gray-700 whitespace-nowrap">
+                          {subTotal.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="text-emerald-700">
+                          Giảm giá{appliedPromo ? ` (${appliedPromo})` : ''}
+                        </span>
+                        <span className="font-semibold text-emerald-700 whitespace-nowrap">
+                          -{discountAmount.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-sm font-semibold text-gray-700">Tổng tiền</span>
+                    <span className="text-xl font-bold text-[#005198] whitespace-nowrap">
+                      {finalTotal.toLocaleString('vi-VN')} đ
+                    </span>
+                  </div>
+                </div>
+
+                {/* 6. Cụm 2 nút hành động nằm ngang */}
+                <div className="mt-6 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    disabled={isProcessing || isReleasing}
+                    onClick={() => handleBackToSeats()}
+                    className="bg-white border border-[#005198] text-[#005198] hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed font-bold uppercase text-sm py-2.5 px-4 rounded-lg transition cursor-pointer"
+                  >
+                    {isReleasing ? 'ĐANG NHẢ...' : 'QUAY LẠI'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canConfirmPayment}
+                    onClick={handleConfirmPayment}
+                    className={`font-bold uppercase text-sm py-2.5 px-4 rounded-lg transition inline-flex items-center justify-center gap-2 ${
+                      canConfirmPayment
+                        ? 'bg-[#005198] hover:bg-[#337ABF] text-white shadow-sm cursor-pointer'
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
+                  >
+                    {isProcessing ? (
+                      <>
+                        <span
+                          className="w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>ĐANG XỬ LÝ...</span>
+                      </>
+                    ) : (
+                      'TIẾP TỤC'
+                    )}
+                  </button>
+                </div>
+              </div>
+            </aside>
           </div>
         )}
       </div>

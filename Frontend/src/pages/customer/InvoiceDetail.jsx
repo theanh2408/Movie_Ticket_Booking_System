@@ -731,17 +731,7 @@ export const InvoiceDetail = () => {
                         </div>
                       </div>
 
-                      {/* Ghi chú */}
-                      {invoice.note && (
-                        <div className="p-3.5 rounded-xl bg-[#F8F8F8] border border-[#E5E7EB] space-y-1">
-                          <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wide block">
-                            Ghi chú
-                          </span>
-                          <p className="text-xs sm:text-sm text-[#374151] leading-relaxed break-words">
-                            {invoice.note}
-                          </p>
-                        </div>
-                      )}
+                      
                     </div>
                   </section>
 

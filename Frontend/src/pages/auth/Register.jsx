@@ -4,19 +4,13 @@ import { MainLayout } from '../../layouts/MainLayout';
 import { Button } from '../../components/Button';
 import { DateInput } from '../../components/DateInput';
 import authApi from '../../api/authApi';
+import { normalizeFullName, validateFullName } from '../../utils/nameValidation';
 
-const FULL_NAME_REGEX = /^\p{L}+(?: \p{L}+)*$/u;
 const PHONE_REGEX = /^\d{10}$/;
 const EMAIL_REGEX =
   /^[a-zA-Z0-9_%+-]+(?:\.[a-zA-Z0-9_%+-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
 const PASSWORD_MIN_LENGTH = 6;
 const PASSWORD_MAX_BYTES = 72;
-
-const normalizeFullName = (value) =>
-  String(value || '')
-    .trim()
-    .normalize('NFC')
-    .replace(/ {2,}/g, ' ');
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 
@@ -62,13 +56,7 @@ export const Register = () => {
   const validateField = (field, values) => {
     switch (field) {
       case 'fullName': {
-        const normalized = normalizeFullName(values.fullName);
-        if (!normalized) return 'Vui lòng nhập họ và tên.';
-        if (normalized.length > 100) return 'Họ và tên không được vượt quá 100 ký tự.';
-        if (!FULL_NAME_REGEX.test(normalized)) {
-          return 'Họ tên không được chứa số hoặc ký tự đặc biệt.';
-        }
-        return '';
+        return validateFullName(values.fullName);
       }
       case 'phone': {
         const raw = String(values.phone || '');
@@ -458,7 +446,7 @@ export const Register = () => {
               className="w-full justify-center font-bold"
               disabled={isLoading || Boolean(successMsg)}
             >
-              {isLoading ? 'Đang khởi tạo tài khoản...' : 'Tạo Tài Khoản Thành Viên'}
+              {isLoading ? 'Đang khởi tạo tài khoản...' : 'Đăng ký tài khoản'}
             </Button>
           </form>
 

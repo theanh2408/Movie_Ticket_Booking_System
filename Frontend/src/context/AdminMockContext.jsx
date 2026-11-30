@@ -5,6 +5,7 @@ import {
   generateRandomCode,
   getTodayISO,
 } from '../utils/adminFormatters';
+import { extractQrToken } from '../utils/qrPayload';
 
 const MOCK_STORAGE_KEY = 'vibe_cinema_admin_mock_db_v2';
 const ROW_LETTERS = 'ABCDEFGHIJKLMNO'.split('');
@@ -974,7 +975,7 @@ export const AdminMockProvider = ({ children }) => {
 
   const scanBookingQr = useCallback(
     (tokenInput) => {
-      const clean = String(tokenInput || '').trim();
+      const clean = extractQrToken(tokenInput);
       if (!clean) return { ok: false, message: 'Vui lòng nhập hoặc quét mã QR Token.' };
       const qr = db.bookingQRs.find((q) => q.Token.toLowerCase() === clean.toLowerCase());
       if (!qr) return { ok: false, message: 'Không tìm thấy mã QR trong hệ thống.' };
@@ -1000,7 +1001,7 @@ export const AdminMockProvider = ({ children }) => {
   );
 
   const confirmPrintQrTickets = useCallback((token) => {
-    const clean = String(token || '').trim();
+    const clean = extractQrToken(token);
     let foundBookingId = null;
     setDb((prev) => {
       const qr = prev.bookingQRs.find((q) => q.Token.toLowerCase() === clean.toLowerCase());

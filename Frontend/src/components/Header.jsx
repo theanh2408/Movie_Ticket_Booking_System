@@ -137,21 +137,25 @@ export const Header = () => {
     cn(
       'px-4 py-2 text-sm font-medium rounded-xl transition-all',
       active
-        ? 'bg-primary text-white shadow-glow-nav'
-        : 'text-on-surface-variant hover:text-white hover:bg-white/5'
+        ? 'bg-white text-[#005198] font-semibold shadow-sm'
+        : 'text-white/85 hover:text-white hover:bg-white/15'
     );
 
   const getMobileNavLinkClass = (active) =>
     cn(
       'px-3 py-1.5 rounded-lg transition-colors',
-      active ? 'bg-primary text-white font-bold' : 'text-outline hover:text-on-surface'
+      active
+        ? 'bg-white text-[#005198] font-bold shadow-sm'
+        : 'text-white/85 hover:text-white hover:bg-white/10'
     );
 
   return (
-    <header className="fixed top-0 left-0 w-full z-50 bg-surface/90 backdrop-blur-xl border-b border-white/5 shadow-[0_1px_8px_rgba(0,0,0,0.4)]">
-      <div className="h-20 w-full px-4 sm:px-8 flex items-center justify-between gap-4 lg:gap-6">
-        {/* Brand & Cinema Selector */}
-        <div className="flex items-center gap-4 lg:gap-6 shrink-0">
+    <header className="fixed top-0 left-0 w-full z-50 bg-[#005198] text-white border-b border-white/15 shadow-md">
+      <div className="h-20 w-full px-4 sm:px-8 flex items-center justify-between gap-4">
+        {/* Centered Group: Brand, Cinema Selector & Navigation */}
+        <div className="flex-1 flex items-center justify-start md:justify-center lg:pr-28 xl:pr-48 gap-4 lg:gap-8 min-w-0">
+          {/* Brand & Cinema Selector */}
+          <div className="flex items-center gap-4 lg:gap-6 shrink-0">
           <Link to="/" className="flex items-center hover:opacity-90 transition-opacity">
             <CineLogo size="md" />
           </Link>
@@ -160,20 +164,20 @@ export const Header = () => {
           <div ref={theaterMenuRef} className="relative">
             <button
               onClick={() => setShowTheaters((prev) => !prev)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-high hover:bg-surface-highest text-on-surface-variant hover:text-on-surface transition-all text-xs font-semibold cursor-pointer whitespace-nowrap w-auto max-w-[260px] sm:max-w-none"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-gray-800 border border-white/20 shadow-sm transition-all text-xs font-semibold cursor-pointer whitespace-nowrap w-auto max-w-[260px] sm:max-w-none"
               type="button"
               title={selectedCinema?.cinemaName || 'Chọn rạp chiếu'}
             >
-              <span className="material-symbols-outlined text-secondary text-[18px] shrink-0">
+              <span className="material-symbols-outlined text-[#005198] text-[18px] shrink-0">
                 location_on
               </span>
-              <span className="text-on-surface font-medium whitespace-nowrap truncate sm:overflow-visible">
+              <span className="text-gray-800 font-semibold whitespace-nowrap truncate sm:overflow-visible">
                 {selectedCinema?.cinemaName || (loadingCinemas ? 'Đang tải rạp...' : 'Chọn rạp')}
               </span>
               <span
                 className={cn(
-                  'material-symbols-outlined text-[18px] text-outline shrink-0 transition-transform duration-150',
-                  showTheaters && 'rotate-180 text-secondary'
+                  'material-symbols-outlined text-[18px] text-gray-500 shrink-0 transition-transform duration-150',
+                  showTheaters && 'rotate-180 text-[#005198]'
                 )}
               >
                 expand_more
@@ -181,8 +185,8 @@ export const Header = () => {
             </button>
 
             {showTheaters && (
-              <div className="absolute left-0 mt-2 w-max min-w-[280px] max-w-[90vw] bg-surface-container border border-white/10 rounded-2xl p-2 shadow-2xl z-50">
-                <div className="px-3 py-2 text-xs font-semibold text-outline uppercase tracking-wider whitespace-nowrap">
+              <div className="absolute left-0 mt-2 w-max min-w-[280px] max-w-[90vw] bg-white border border-gray-200 rounded-2xl p-2 shadow-xl z-50">
+                <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
                   Danh sách rạp hiện có
                 </div>
                 <div className="space-y-1">
@@ -202,10 +206,10 @@ export const Header = () => {
                         className={cn(
                           'w-full text-left px-3 py-2.5 rounded-xl text-xs transition-colors flex flex-col gap-0.5',
                           isClosed
-                            ? 'text-outline opacity-55 cursor-not-allowed'
+                            ? 'text-gray-400 opacity-65 cursor-not-allowed'
                             : isSelected
-                            ? 'bg-primary/15 text-primary-light font-semibold border border-primary/30 cursor-pointer'
-                            : 'text-on-surface hover:bg-surface-high cursor-pointer'
+                            ? 'bg-[#005198]/10 text-[#005198] font-semibold border border-[#005198]/25 cursor-pointer'
+                            : 'text-gray-800 hover:bg-gray-100 cursor-pointer'
                         )}
                       >
                         <div className="flex items-center justify-between gap-3">
@@ -213,12 +217,12 @@ export const Header = () => {
                             {t.cinemaName}
                           </span>
                           {isClosed && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-semibold whitespace-nowrap shrink-0">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-200 font-semibold whitespace-nowrap shrink-0">
                               Tạm đóng
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-outline line-clamp-1 max-w-[340px]">
+                        <span className="text-[11px] text-gray-500 line-clamp-1 max-w-[340px]">
                           {t.address}
                         </span>
                       </button>
@@ -230,18 +234,19 @@ export const Header = () => {
           </div>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1.5">
-          <Link to="/" className={getNavLinkClass(isActive('/'))}>
-            Trang chủ
-          </Link>
-          <Link to="/showtimes" className={getNavLinkClass(isShowtimesActive)}>
-            Lịch chiếu theo rạp
-          </Link>
-        </nav>
+          {/* Navigation Links */}
+          <nav className="hidden md:flex items-center gap-1.5 shrink-0">
+            <Link to="/" className={getNavLinkClass(isActive('/'))}>
+              Trang chủ
+            </Link>
+            <Link to="/showtimes" className={getNavLinkClass(isShowtimesActive)}>
+              Lịch chiếu theo rạp
+            </Link>
+          </nav>
+        </div>
 
         {/* User Account Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           {currentUser ? (
             <div
               ref={accountMenuRef}
@@ -253,15 +258,15 @@ export const Header = () => {
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-low hover:bg-surface-high border border-white/10 text-left transition-all cursor-pointer select-none group"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white border border-white/20 shadow-sm text-left transition-all cursor-pointer select-none group"
               >
-                <span className="text-xs sm:text-sm font-semibold text-on-surface leading-tight line-clamp-1 max-w-[160px]">
+                <span className="text-xs sm:text-sm font-semibold text-gray-800 leading-tight line-clamp-1 max-w-[160px]">
                   {customerFullName}
                 </span>
                 <span
                   className={cn(
-                    'material-symbols-outlined text-[18px] text-outline transition-transform duration-200',
-                    accountMenuOpen ? 'rotate-180 text-secondary' : 'group-hover:text-on-surface'
+                    'material-symbols-outlined text-[18px] text-gray-500 transition-transform duration-200',
+                    accountMenuOpen ? 'rotate-180 text-[#005198]' : 'group-hover:text-gray-800'
                   )}
                 >
                   expand_more
@@ -275,7 +280,7 @@ export const Header = () => {
                   accountMenuOpen ? 'block' : 'hidden group-hover:block'
                 )}
               >
-                <div className="bg-surface-container border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-xl">
+                <div className="bg-white border border-gray-200 rounded-2xl p-2 shadow-xl">
                   
 
                   {/* Menu Options */}
@@ -283,9 +288,9 @@ export const Header = () => {
                     <Link
                       to="/profile"
                       onClick={() => setAccountMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-on-surface hover:text-white hover:bg-surface-high transition-colors"
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100 transition-colors"
                     >
-                      <span className="material-symbols-outlined text-[18px] text-secondary">
+                      <span className="material-symbols-outlined text-[18px] text-[#005198]">
                         person
                       </span>
                       <span>Hồ sơ của tôi</span>
@@ -294,15 +299,15 @@ export const Header = () => {
                     <Link
                       to="/transactions"
                       onClick={() => setAccountMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-on-surface hover:text-white hover:bg-surface-high transition-colors"
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100 transition-colors"
                     >
-                      <span className="material-symbols-outlined text-[18px] text-emerald-400">
+                      <span className="material-symbols-outlined text-[18px] text-emerald-600">
                         receipt_long
                       </span>
                       <span>Lịch sử giao dịch</span>
                     </Link>
 
-                    <div className="my-1 border-t border-white/5" />
+                    <div className="my-1 border-t border-gray-100" />
 
                     <button
                       type="button"
@@ -310,7 +315,7 @@ export const Header = () => {
                         setAccountMenuOpen(false);
                         handleLogout();
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-primary hover:text-white hover:bg-primary/20 transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer text-left"
                     >
                       <span className="material-symbols-outlined text-[18px]">logout</span>
                       <span>Đăng xuất</span>
@@ -323,13 +328,13 @@ export const Header = () => {
             <div className="flex items-center gap-2">
               <Link
                 to="/login"
-                className="px-3.5 py-2 rounded-xl bg-surface-low hover:bg-surface-high text-xs font-semibold text-on-surface border border-white/10 transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-white border border-white/25 transition-colors"
               >
                 Đăng Nhập
               </Link>
               <Link
                 to="/register"
-                className="px-3.5 py-2 rounded-xl bg-primary hover:brightness-110 text-xs font-bold text-white shadow-glow-primary transition-all hidden sm:block"
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 text-xs font-bold text-[#005198] shadow-sm transition-all hidden sm:block"
               >
                 Đăng Ký
               </Link>
@@ -339,7 +344,7 @@ export const Header = () => {
       </div>
 
       {/* Mobile Nav Sub-Bar */}
-      <div className="flex md:hidden items-center justify-around px-2 py-2 bg-surface-lowest border-t border-white/5 text-xs">
+      <div className="flex md:hidden items-center justify-around px-2 py-2 bg-[#004480] border-t border-white/15 text-xs">
         <Link to="/" className={getMobileNavLinkClass(isActive('/'))}>
           Trang chủ
         </Link>

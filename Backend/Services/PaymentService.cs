@@ -86,16 +86,26 @@ public class PaymentService
     private readonly ApplicationDbContext _context;
     private readonly IMemoryCache _cache;
     private readonly int _bookingCutoffMinutes;
+    private readonly bool _orphanRuleEnabled;
+    private readonly int _orphanRuleWaiveWhenAvailableSeatsAtMost;
+    private readonly ILogger<PaymentService>? _logger;
 
     public PaymentService(
         ApplicationDbContext context,
         IMemoryCache cache,
-        IOptions<BookingOptions>? bookingOptions = null)
+        IOptions<BookingOptions>? bookingOptions = null,
+        ILogger<PaymentService>? logger = null)
     {
         _context = context;
         _cache = cache;
-        _bookingCutoffMinutes = bookingOptions?.Value.BookingCutoffMinutes
+        var opts = bookingOptions?.Value;
+        _bookingCutoffMinutes = opts?.BookingCutoffMinutes
             ?? BookingOptions.DefaultBookingCutoffMinutes;
+        _orphanRuleEnabled = opts?.OrphanRuleEnabled
+            ?? BookingOptions.DefaultOrphanRuleEnabled;
+        _orphanRuleWaiveWhenAvailableSeatsAtMost = opts?.OrphanRuleWaiveWhenAvailableSeatsAtMost
+            ?? BookingOptions.DefaultOrphanRuleWaiveWhenAvailableSeatsAtMost;
+        _logger = logger;
     }
 
     public static async Task<bool> IsAccountActiveAsync(
@@ -452,13 +462,19 @@ public class PaymentService
                 throw new InvalidOperationException(
                     $"Suất chiếu đã đóng đặt vé, chỉ nhận đặt vé trước giờ chiếu ít nhất {_bookingCutoffMinutes} phút.");
 
-            // Tải thông tin ghế kèm UPDLOCK để tránh deadlock S->X khi 2 khách bấm "Tiếp tục" đồng thời
-            var seats = await _context.ShowtimeSeats
+            // Tải toàn bộ ghế suất chiếu kèm UPDLOCK để:
+            // (1) tránh deadlock S->X khi 2 khách bấm "Tiếp tục" đồng thời,
+            // (2) kiểm tra tồn tại/Available (409) và kiểm tra luật chống ghế lẻ (422) trên trạng thái DB nhất quán
+            var allShowtimeSeats = await _context.ShowtimeSeats
                 .FromSqlInterpolated($"SELECT * FROM dbo.Showtime_Seat WITH (UPDLOCK, ROWLOCK) WHERE ShowtimeID = {request.ShowtimeId}")
                 .AsNoTracking()
                 .Include(s => s.Seat)
-                .Where(s => s.SeatId.HasValue && request.SeatIds.Contains(s.SeatId.Value))
                 .ToListAsync(cancellationToken);
+
+            var requestedSeatIdSet = new HashSet<int>(request.SeatIds);
+            var seats = allShowtimeSeats
+                .Where(s => s.SeatId.HasValue && requestedSeatIdSet.Contains(s.SeatId.Value))
+                .ToList();
 
             if (seats.Count != request.SeatIds.Count)
                 throw new ArgumentException("Một hoặc nhiều ghế không thuộc suất chiếu này.");
@@ -466,12 +482,11 @@ public class PaymentService
             if (seats.Any(s => s.Price is null or <= 0))
                 throw new InvalidOperationException("Giá ghế không hợp lệ.");
 
-            // Lớp kiểm tra 2: phòng dữ liệu lệch giữa Showtime_Seat và Ticket + Booking
-            var showtimeSeatIds = seats.Select(s => s.ShowtimeSeatId).ToList();
-            var occupiedShowtimeSeatIds = await _context.Tickets
+            // Lớp kiểm tra 2: đối chiếu Ticket + Booking để lấy trạng thái thực tế (Booked / Held / Available) cho toàn suất
+            var allShowtimeSeatIds = allShowtimeSeats.Select(s => s.ShowtimeSeatId).ToList();
+            var activeTickets = await _context.Tickets
                 .AsNoTracking()
-                .Include(t => t.Booking)
-                .Where(t => t.ShowtimeSeatId.HasValue && showtimeSeatIds.Contains(t.ShowtimeSeatId.Value))
+                .Where(t => t.ShowtimeSeatId.HasValue && allShowtimeSeatIds.Contains(t.ShowtimeSeatId.Value))
                 .Where(t =>
                     (t.Status != TicketStatus.Cancelled &&
                      t.Status != "CANCELLED" &&
@@ -481,20 +496,103 @@ public class PaymentService
                      t.Booking != null &&
                      (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
                      t.Booking.ExpiredAt > now))
-                .Select(t => t.ShowtimeSeatId!.Value)
-                .Distinct()
+                .Select(t => new
+                {
+                    ShowtimeSeatId = t.ShowtimeSeatId!.Value,
+                    IsBooked = t.Status != TicketStatus.Cancelled &&
+                               t.Status != "CANCELLED" &&
+                               t.Booking != null &&
+                               (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID")
+                })
                 .ToListAsync(cancellationToken);
 
+            var bookedShowtimeSeatIds = new HashSet<int>();
+            var heldShowtimeSeatIds = new HashSet<int>();
+            foreach (var ticket in activeTickets)
+            {
+                if (ticket.IsBooked)
+                    bookedShowtimeSeatIds.Add(ticket.ShowtimeSeatId);
+                else
+                    heldShowtimeSeatIds.Add(ticket.ShowtimeSeatId);
+            }
+
+            string ResolveEffectiveSeatStatus(ShowtimeSeat s)
+            {
+                var raw = s.Status?.Trim();
+                if (string.Equals(raw, ShowtimeSeatStatus.Booked, StringComparison.OrdinalIgnoreCase) ||
+                    bookedShowtimeSeatIds.Contains(s.ShowtimeSeatId))
+                {
+                    return ShowtimeSeatStatus.Booked;
+                }
+
+                if (string.Equals(raw, ShowtimeSeatStatus.Held, StringComparison.OrdinalIgnoreCase) ||
+                    heldShowtimeSeatIds.Contains(s.ShowtimeSeatId))
+                {
+                    return ShowtimeSeatStatus.Held;
+                }
+
+                return ShowtimeSeatStatus.Available;
+            }
+
+            // Ưu tiên kiểm tra 409 Conflict trước 422 ORPHAN_SEAT
             var unavailableSeats = seats
-                .Where(s =>
-                    !string.Equals(s.Status?.Trim(), ShowtimeSeatStatus.Available, StringComparison.OrdinalIgnoreCase) ||
-                    occupiedShowtimeSeatIds.Contains(s.ShowtimeSeatId))
+                .Where(s => ResolveEffectiveSeatStatus(s) != ShowtimeSeatStatus.Available)
                 .ToList();
 
             if (unavailableSeats.Count > 0)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 throw BuildSeatConflictException(unavailableSeats);
+            }
+
+            // Kiểm tra luật chống ghế lẻ (422 ORPHAN_SEAT) trước khi tạo Booking / UPDATE Showtime_Seat
+            if (_orphanRuleEnabled)
+            {
+                var totalAvailableBeforeSelection = allShowtimeSeats.Count(s =>
+                    s.Seat != null &&
+                    s.Price is > 0 &&
+                    ResolveEffectiveSeatStatus(s) == ShowtimeSeatStatus.Available);
+
+                if (totalAvailableBeforeSelection > _orphanRuleWaiveWhenAvailableSeatsAtMost)
+                {
+                    var relevantRows = new HashSet<string>(
+                        seats
+                            .Where(s => s.Seat != null)
+                            .Select(s => (s.Seat!.Row ?? string.Empty).Trim()),
+                        StringComparer.Ordinal);
+
+                    var relevantSeatCells = allShowtimeSeats
+                        .Where(s =>
+                            s.SeatId.HasValue &&
+                            s.Seat != null &&
+                            relevantRows.Contains((s.Seat.Row ?? string.Empty).Trim()))
+                        .Select(s => new SeatCell(
+                            s.SeatId!.Value,
+                            s.Seat!.Row ?? string.Empty,
+                            s.Seat!.Column ?? string.Empty,
+                            ResolveEffectiveSeatStatus(s),
+                            s.Price ?? 0m))
+                        .ToList();
+
+                    var orphanResult = OrphanSeatValidator.FindOrphanSeats(relevantSeatCells, request.SeatIds);
+
+                    foreach (var skipped in orphanResult.SkippedRows)
+                    {
+                        _logger?.LogWarning(
+                            "OrphanSeatValidator bỏ qua hàng '{Row}' của suất chiếu {ShowtimeId} do {Reason}.",
+                            skipped.Row,
+                            request.ShowtimeId,
+                            skipped.Reason);
+                    }
+
+                    if (orphanResult.Orphans.Count > 0)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        throw new OrphanSeatException(
+                            OrphanSeatValidator.FormatOrphanMessage(orphanResult.Orphans),
+                            orphanResult.Orphans);
+                    }
+                }
             }
 
             // Tạo Booking (Pending, ExpiredAt = now + 10 phút)

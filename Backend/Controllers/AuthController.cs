@@ -204,7 +204,7 @@ public class AuthController : ControllerBase
             data = new
             {
                 userId,
-                fullName = request.FullName.Trim(),
+                fullName = RegisterRequest.NormalizeFullName(request.FullName),
                 phone = request.Phone.Trim(),
                 dob = request.Dob,
                 gender = request.Gender
@@ -232,36 +232,50 @@ public class AuthController : ControllerBase
             });
         }
 
-        var result = await _authService.ChangePasswordAsync(
-            userId,
-            request.CurrentPassword,
-            request.NewPassword);
-
-        if (result == null)
+        try
         {
-            return NotFound(new
+            var result = await _authService.ChangePasswordAsync(
+                userId,
+                request.CurrentPassword,
+                request.NewPassword);
+
+            if (result == null)
+            {
+                return NotFound(new
+                {
+                    success = false,
+                    data = (object?)null,
+                    message = "User not found"
+                });
+            }
+
+            if (!result.Value)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    data = (object?)null,
+                    message = "Current password is incorrect"
+                });
+            }
+
+            return Ok(new
+            {
+                success = true,
+                data = (object?)null,
+                message = "Password changed successfully"
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Password change failed for user {UserId}.", userId);
+
+            return StatusCode(500, new
             {
                 success = false,
                 data = (object?)null,
-                message = "User not found"
+                message = "An unexpected error occurred"
             });
         }
-
-        if (!result.Value)
-        {
-            return BadRequest(new
-            {
-                success = false,
-                data = (object?)null,
-                message = "Current password is incorrect"
-            });
-        }
-
-        return Ok(new
-        {
-            success = true,
-            data = (object?)null,
-            message = "Password changed successfully"
-        });
     }
 }

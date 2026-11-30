@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Backend.Constants;
 using Backend.Data;
 using Backend.Models;
@@ -77,12 +78,53 @@ public class TicketCheckingController : ControllerBase
 
     private async Task<BookingQR?> LoadQrAsync(string token, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(token)) return null;
+        var normalizedToken = ExtractQrToken(token);
+        if (string.IsNullOrWhiteSpace(normalizedToken)) return null;
         return await _context.BookingQRs
             .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Showtime!).ThenInclude(s => s.Movie)
             .Include(q => q.Booking!).ThenInclude(b => b.Payments)
             .Include(q => q.Booking!).ThenInclude(b => b.Customer!).ThenInclude(c => c.User)
-            .FirstOrDefaultAsync(q => q.Token == token.Trim(), cancellationToken);
+            .FirstOrDefaultAsync(q => q.Token == normalizedToken, cancellationToken);
+    }
+
+    /// <summary>
+    /// Hỗ trợ cả 2 định dạng đầu vào: chuỗi token thuần ("BOOKING-...")
+    /// hoặc chuỗi JSON nhúng trong mã QR ({"v":1,"token":"BOOKING-...",...}).
+    /// </summary>
+    private static string? ExtractQrToken(string? rawInput)
+    {
+        if (string.IsNullOrWhiteSpace(rawInput)) return null;
+        var trimmed = rawInput.Trim();
+
+        if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(trimmed);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if ((string.Equals(prop.Name, "token", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(prop.Name, "qrToken", StringComparison.OrdinalIgnoreCase)) &&
+                            prop.Value.ValueKind == JsonValueKind.String)
+                        {
+                            var extracted = prop.Value.GetString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(extracted))
+                            {
+                                return extracted;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Không phải JSON hợp lệ -> fallback giữ nguyên chuỗi ban đầu
+            }
+        }
+
+        return trimmed;
     }
 
     private static string? ValidateBooking(Booking? booking)

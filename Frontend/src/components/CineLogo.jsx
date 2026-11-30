@@ -1,4 +1,4 @@
-import logoImg from '../assets/logo.jpg';
+import logoImg from '../assets/logo-light.png';
 import { cn } from '../lib/cn';
 
 export const CineLogo = ({ className = '', size = 'md', theme = 'dark' }) => {
@@ -13,7 +13,7 @@ export const CineLogo = ({ className = '', size = 'md', theme = 'dark' }) => {
 
   return (
     <div className={cn('flex items-center gap-2.5 select-none', className)}>
-      <div className={cn(currentSize.icon, 'shrink-0 overflow-hidden rounded-full')}>
+      <div className={cn(currentSize.icon, 'shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-white/20')}>
         <img
           src={logoImg}
           alt="Vibe Cinema Logo"
@@ -24,16 +24,19 @@ export const CineLogo = ({ className = '', size = 'md', theme = 'dark' }) => {
         <span
           className={cn(
             'font-headline font-black tracking-tight',
-            isLight ? 'text-gray-900' : 'text-white',
+            isLight ? 'text-slate-900' : 'text-white',
             currentSize.textCine
           )}
         >
-          VIBE<span className={isLight ? 'text-orange-600' : 'text-primary'}>CINEMA</span>
+          VIBE
+          <span className={isLight ? 'text-[#005198]' : 'text-sky-300'}>
+            CINEMA
+          </span>
         </span>
         <span
           className={cn(
-            'font-headline font-medium tracking-[0.25em] uppercase',
-            isLight ? 'text-zinc-600' : 'text-outline',
+            'mt-0.5 font-headline font-medium tracking-[0.25em] uppercase',
+            isLight ? 'text-slate-500' : 'text-blue-100/80',
             currentSize.textSub
           )}
         >
