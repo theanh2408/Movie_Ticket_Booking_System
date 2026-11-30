@@ -33,7 +33,7 @@ export const ToastContainer = () => {
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="admin-no-print fixed top-4 right-4 z-[90] flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0 pointer-events-none"
+      className="admin-no-print fixed top-[72px] left-4 right-4 sm:left-auto sm:right-4 z-[90] flex sm:w-full sm:max-w-sm flex-col gap-2.5 pointer-events-none"
     >
       {toasts.map((toast) => {
         const style = VARIANT_MAP[toast.type] || VARIANT_MAP.info;

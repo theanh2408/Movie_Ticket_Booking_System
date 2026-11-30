@@ -1,15 +1,15 @@
-import React from 'react';
 import { cn } from '../lib/cn';
 
 export const SeatIcon = ({
   seatId,
-  status = 'Available', // 'Available' | 'Selected' | 'Held' | 'Booked'
+  status = 'Available', // 'Available' | 'Selected' | 'Held' | 'Booked' | 'Disabled'
   price = 95000,
   onClick,
   className = '',
 }) => {
   const normalized = String(status || 'Available').toLowerCase();
-  const isUnavailable = normalized === 'booked' || normalized === 'held';
+  const isUnavailable =
+    normalized === 'booked' || normalized === 'held' || normalized === 'disabled';
 
   const statusVariants = {
     available:
@@ -20,6 +20,8 @@ export const SeatIcon = ({
       'bg-amber-500/25 text-amber-200 cursor-not-allowed border-amber-400/50',
     booked:
       'bg-seat-booked text-white/70 cursor-not-allowed border-transparent',
+    disabled:
+      'bg-white/5 text-outline/40 cursor-not-allowed border-white/10 line-through',
   };
 
   return (
@@ -37,6 +39,8 @@ export const SeatIcon = ({
           ? `Ghế ${seatId} (Ghế đã đặt)`
           : normalized === 'held'
           ? `Ghế ${seatId} (Đang giữ ghế)`
+          : normalized === 'disabled'
+          ? `Ghế ${seatId} (Ghế bảo trì / tạm khóa)`
           : `Ghế ${seatId} - ${price.toLocaleString('vi-VN')}đ`
       }
     >

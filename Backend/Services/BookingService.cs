@@ -1,0 +1,189 @@
+﻿using Backend.Constants;
+using Backend.Common;
+using Backend.Data;
+using Backend.DTOs;
+using Backend.Models;
+using Backend.Repositories;
+using Microsoft.EntityFrameworkCore;
+
+namespace Backend.Services;
+
+public interface IBookingService
+{
+    Task<PagedResult<BookingListItemDto>> SearchAsync(int? cinemaId, string? keyword, string? status, DateOnly? from, DateOnly? to, PageQuery paging, CancellationToken ct = default);
+    Task<BookingDetailDto> GetAsync(int id, CancellationToken ct = default);
+    Task<BookingDetailDto> RefundAsync(int id, CancellationToken ct = default);
+}
+
+public class BookingService : IBookingService
+{
+    private readonly IBookingRepository _repo;
+    private readonly ApplicationDbContext _db;
+    private readonly ICurrentUser _current;
+
+    public BookingService(IBookingRepository repo, ApplicationDbContext db, ICurrentUser current)
+    {
+        _repo = repo;
+        _db = db;
+        _current = current;
+    }
+
+    public async Task<PagedResult<BookingListItemDto>> SearchAsync(int? cinemaId, string? keyword, string? status, DateOnly? from, DateOnly? to, PageQuery paging, CancellationToken ct = default)
+    {
+        var scope = _current.ScopeCinemaId() ?? cinemaId;
+        var (items, total) = await _repo.SearchAsync(scope, keyword, status, DateRange.Start(from), DateRange.EndExclusive(to), paging, ct: ct);
+        var summaries = await _repo.GetSummariesAsync(items.Select(b => b.BookingId), ct);
+        var dtos = items.Select(b =>
+        {
+            summaries.TryGetValue(b.BookingId, out var summary);
+            return new BookingListItemDto
+            {
+                BookingId = b.BookingId,
+                CustomerId = b.CustomerId,
+                CustomerName = b.Customer?.User?.FullName,
+                CustomerPhone = b.Customer?.User?.Phone,
+                CreatedDate = b.CreatedDate,
+                TotalAmount = b.TotalAmount,
+                Status = b.Status,
+                MovieTitle = summary?.MovieTitle,
+                CinemaName = summary?.CinemaName,
+                RoomName = summary?.RoomName,
+                ShowDate = summary?.ShowDate,
+                StartTime = summary?.StartTime,
+                TicketCount = summary?.TicketCount ?? 0
+            };
+        }).ToList();
+        return PagedResult<BookingListItemDto>.Create(dtos, total, paging);
+    }
+
+    public async Task<BookingDetailDto> GetAsync(int id, CancellationToken ct = default)
+    {
+        var b = await _repo.GetDetailAsync(id, _current.ScopeCinemaId(), ct: ct)
+                ?? throw new NotFoundException("Không tìm thấy đơn đặt vé");
+        return ToDetail(b);
+    }
+
+    public async Task<BookingDetailDto> RefundAsync(int id, CancellationToken ct = default)
+    {
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+
+        var scopeCinemaId = _current.ScopeCinemaId();
+        var booking = await _db.Bookings
+            .AsSplitQuery()
+            .Where(b => b.BookingId == id)
+            .InCinema(scopeCinemaId)
+            .Include(b => b.Customer).ThenInclude(c => c!.User)
+            .Include(b => b.Payments)
+            .Include(b => b.Invoice)
+            .Include(b => b.BookingQRs)
+            .Include(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat).ThenInclude(ss => ss!.Seat)
+            .Include(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat).ThenInclude(ss => ss!.Showtime).ThenInclude(s => s!.Movie)
+            .Include(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat).ThenInclude(ss => ss!.Showtime).ThenInclude(s => s!.Room).ThenInclude(r => r!.Cinema)
+            .FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Không tìm thấy đơn đặt vé");
+
+        if (string.Equals(booking.Status, BookingStatus.Cancelled, StringComparison.OrdinalIgnoreCase)
+            || booking.Payments.Any(p => string.Equals(p.PaymentStatus, PaymentStatusValues.Refunded, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ConflictException("Đơn đặt vé đã bị hủy hoặc hoàn tiền trước đó.");
+        }
+
+        if (!string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException("Chỉ được hoàn tiền khi đơn đặt vé đang ở trạng thái Confirmed.");
+        }
+
+        var successPayments = booking.Payments
+            .Where(p => string.Equals(p.PaymentStatus, PaymentStatusValues.Success, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (successPayments.Count == 0)
+        {
+            throw new ConflictException("Chỉ được hoàn tiền khi giao dịch thanh toán đang ở trạng thái Success.");
+        }
+
+        if (booking.Invoice == null || !string.Equals(booking.Invoice.Status, InvoiceStatus.Issued, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException("Chỉ được hoàn tiền khi hóa đơn đang ở trạng thái Issued.");
+        }
+
+        if (booking.Tickets.Any(t => string.Equals(t.Status, TicketStatus.Used, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ConflictException("Vé đã được sử dụng nên không thể hoàn tiền.");
+        }
+
+        var now = AppClock.LocalNow;
+        foreach (var t in booking.Tickets)
+        {
+            var st = t.ShowtimeSeat?.Showtime;
+            if (st?.Date == null || st.StartHour == null)
+            {
+                throw new ConflictException("Suất chiếu thiếu thông tin thời gian nên không thể hoàn tiền.");
+            }
+            var start = st.Date.Value.ToDateTime(st.StartHour.Value);
+            if (start <= now)
+            {
+                throw new ConflictException("Suất chiếu đã bắt đầu hoặc đã kết thúc nên không thể hoàn tiền.");
+            }
+        }
+
+        booking.Status = BookingStatus.Cancelled;
+        booking.Invoice.Status = InvoiceStatus.Cancelled;
+
+        foreach (var p in successPayments)
+        {
+            p.PaymentStatus = PaymentStatusValues.Refunded;
+        }
+
+        foreach (var ticket in booking.Tickets)
+        {
+            ticket.Status = TicketStatus.Cancelled;
+            if (ticket.ShowtimeSeat != null && !string.Equals(ticket.ShowtimeSeat.Status, ShowtimeSeatStatus.Disabled, StringComparison.OrdinalIgnoreCase))
+            {
+                ticket.ShowtimeSeat.Status = ShowtimeSeatStatus.Available;
+            }
+        }
+
+        foreach (var qr in booking.BookingQRs.Where(q => string.Equals(q.Status, "Active", StringComparison.OrdinalIgnoreCase)))
+        {
+            qr.Status = "Revoked";
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return ToDetail(booking);
+    }
+
+    public static BookingDetailDto ToDetail(Booking b)
+    {
+        var st = b.Tickets.FirstOrDefault()?.ShowtimeSeat?.Showtime;
+        return new BookingDetailDto
+        {
+            BookingId = b.BookingId,
+            Status = b.Status,
+            CreatedDate = b.CreatedDate,
+            ExpiredAt = b.ExpiredAt,
+            SubTotal = b.SubTotal,
+            DiscountAmount = b.DiscountAmount,
+            TotalAmount = b.TotalAmount,
+            CustomerId = b.CustomerId,
+            CustomerName = b.Customer?.User?.FullName,
+            CustomerPhone = b.Customer?.User?.Phone,
+            CustomerEmail = b.Customer?.User?.Email,
+            MovieTitle = st?.Movie?.Title,
+            CinemaName = st?.Room?.Cinema?.CinemaName,
+            RoomName = st?.Room?.RoomName,
+            ShowDate = st?.Date,
+            StartTime = st?.StartHour,
+            Tickets = b.Tickets.Select(t => new TicketDto
+            {
+                TicketId = t.TicketId,
+                SeatCode = (t.ShowtimeSeat?.Seat?.Row ?? "") + (t.ShowtimeSeat?.Seat?.Column ?? ""),
+                Price = t.Price,
+                Status = t.Status
+            }).ToList(),
+            Payments = b.Payments.Select(AdminPaymentService.ToDto).ToList(),
+            InvoiceId = b.Invoice?.InvoiceId
+        };
+    }
+}

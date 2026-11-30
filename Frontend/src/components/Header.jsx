@@ -134,14 +134,14 @@ export const Header = () => {
     cn(
       'px-4 py-2 text-sm font-medium rounded-xl transition-all',
       active
-        ? 'bg-primary text-white shadow-glow-nav'
+        ? 'bg-active text-on-active shadow-glow-nav hover:bg-active-hover'
         : 'text-on-surface-variant hover:text-white hover:bg-white/5'
     );
 
   const getMobileNavLinkClass = (active) =>
     cn(
       'px-3 py-1.5 rounded-lg transition-colors',
-      active ? 'bg-primary text-white font-bold' : 'text-outline hover:text-on-surface'
+      active ? 'bg-active text-on-active font-bold hover:bg-active-hover' : 'text-outline hover:text-on-surface'
     );
 
   return (

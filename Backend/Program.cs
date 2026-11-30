@@ -1,4 +1,6 @@
 using System.Text;
+using Backend.Common;
+using Backend.Constants;
 using Backend.Data;
 using Backend.Options;
 using Backend.Repositories;
@@ -29,6 +31,9 @@ builder.WebHost.ConfigureKestrel(options =>
 
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddSwaggerWithJwt();
 
 // 2. Cấu hình CORS
 var allowedOrigins = builder.Configuration
@@ -52,11 +57,42 @@ builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 builder.Services.AddScoped<MovieRepository>();
+builder.Services.AddScoped<IMovieRepository, MovieRepository>();
 builder.Services.AddScoped<MovieService>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<MovieStatusService>();
 builder.Services.AddScoped<ShowtimeStatusService>();
 builder.Services.AddHostedService<StatusAutomationBackgroundService>();
+
+// Admin / Manager / Staff Repositories & Services
+builder.Services.AddScoped<IAccountRepository, AccountRepository>();
+builder.Services.AddScoped<ICinemaRepository, CinemaRepository>();
+builder.Services.AddScoped<IRoomRepository, RoomRepository>();
+builder.Services.AddScoped<ISeatRepository, SeatRepository>();
+builder.Services.AddScoped<IGenreRepository, GenreRepository>();
+builder.Services.AddScoped<IShowtimeRepository, ShowtimeRepository>();
+builder.Services.AddScoped<IPromotionRepository, PromotionRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+builder.Services.AddScoped<IStatisticsRepository, StatisticsRepository>();
+
+builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IStaffService, StaffService>();
+builder.Services.AddScoped<ICustomerService, CustomerService>();
+builder.Services.AddScoped<ICinemaService, CinemaService>();
+builder.Services.AddScoped<IRoomService, RoomService>();
+builder.Services.AddScoped<ISeatService, SeatService>();
+builder.Services.AddScoped<IGenreService, GenreService>();
+builder.Services.AddScoped<IShowtimeService, ShowtimeService>();
+builder.Services.AddScoped<IPromotionService, PromotionService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<ITicketCheckService, TicketCheckService>();
+builder.Services.AddScoped<ICounterBookingService, CounterBookingService>();
+builder.Services.AddScoped<IPaymentService, AdminPaymentService>();
+builder.Services.AddScoped<IInvoiceService, InvoiceService>();
+builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
@@ -97,6 +133,36 @@ builder.Services
 
                 ClockSkew = TimeSpan.FromSeconds(30)
             };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var userIdRaw = principal?.FindFirst("sub")?.Value
+                    ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!int.TryParse(userIdRaw, out var userId))
+                {
+                    context.Fail("Token không hợp lệ");
+                    return;
+                }
+
+                var accounts = context.HttpContext.RequestServices.GetRequiredService<IAccountRepository>();
+                var state = await accounts.GetAuthStateAsync(userId, ct: context.HttpContext.RequestAborted);
+
+                var tokenRole = principal?.FindFirst("role")?.Value
+                    ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+                var tokenCinema = principal?.FindFirst("cinemaId")?.Value;
+
+                if (state == null
+                    || !string.Equals(state.Status, AccountStatus.Active, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(state.Role, tokenRole, StringComparison.OrdinalIgnoreCase)
+                    || tokenCinema != state.CinemaId?.ToString())
+                {
+                    context.Fail("Phiên đăng nhập không còn hiệu lực, vui lòng đăng nhập lại");
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -116,6 +182,12 @@ if (!Directory.Exists(webRoot))
 var app = builder.Build();
 
 // 6. Middleware Pipeline
+app.UseMiddleware<ExceptionMiddleware>();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 app.UseCors("Frontend");
 
 // Cấu hình Static Files cho phép xem ảnh poster và stream video trailer (.mp4, .webm, .mov)
@@ -136,5 +208,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+if (app.Configuration.GetValue<bool>("Seed:Enabled"))
+{
+    await DbSeeder.SeedAsync(app.Services);
+}
 
 app.Run();

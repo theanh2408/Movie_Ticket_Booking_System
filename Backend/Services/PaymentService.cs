@@ -1,4 +1,5 @@
 using System.Data;
+using Backend.Common;
 using Backend.Constants;
 using Backend.Data;
 using Backend.DTOs;
@@ -238,7 +239,7 @@ public class PaymentService
             query = query.Where(t => t.BookingId == bookingId.Value);
 
         var candidateTickets = await query.ToListAsync(cancellationToken);
-        var localNow = DateTime.Now;
+        var localNow = AppClock.LocalNow;
         var updated = 0;
 
         foreach (var ticket in candidateTickets)
@@ -285,11 +286,11 @@ public class PaymentService
         if (!string.Equals(promotion.Status?.Trim(), "Active", StringComparison.OrdinalIgnoreCase))
             return new(false, 400, "Mã khuyến mãi hiện không khả dụng.", null, 0m, subtotal);
 
-        var localNow = DateTime.Now;
-        if (promotion.StartDate.HasValue && promotion.StartDate.Value > localNow)
+        var utcNow = AppClock.UtcNow;
+        if (promotion.StartDate.HasValue && promotion.StartDate.Value > utcNow)
             return new(false, 400, "Mã khuyến mãi chưa đến thời gian áp dụng.", null, 0m, subtotal);
 
-        if (promotion.EndDate.HasValue && promotion.EndDate.Value < localNow)
+        if (promotion.EndDate.HasValue && promotion.EndDate.Value < utcNow)
             return new(false, 400, "Mã khuyến mãi đã hết hạn sử dụng.", null, 0m, subtotal);
 
         if (!promotion.DiscountValue.HasValue || promotion.DiscountValue <= 0)

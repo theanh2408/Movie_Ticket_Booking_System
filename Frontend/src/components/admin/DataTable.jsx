@@ -5,6 +5,7 @@ export const DataTable = ({
   columns = [],
   data = [],
   rowKey,
+  loading = false,
   emptyTitle = 'Không có dữ liệu phù hợp',
   emptyDescription = 'Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc.',
   emptyAction = null,
@@ -56,6 +57,15 @@ export const DataTable = ({
   const resolveKey = (row, idx) =>
     typeof rowKey === 'function' ? rowKey(row) : row[rowKey] ?? idx;
 
+  if (loading && data.length === 0) {
+    return (
+      <div className="rounded-2xl border border-white/10 bg-surface-low p-10 text-center space-y-3">
+        <div className="mx-auto flex size-10 items-center justify-center rounded-full border-2 border-white/15 border-t-secondary animate-spin" />
+        <p className="text-xs text-slate-400">Đang tải dữ liệu...</p>
+      </div>
+    );
+  }
+
   if (data.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-white/15 bg-surface-low p-10 text-center space-y-3">
@@ -79,7 +89,7 @@ export const DataTable = ({
       <div className="hidden md:block overflow-x-auto rounded-2xl border border-white/10 bg-surface-low shadow-lg">
         <table className="w-full border-collapse text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-white/10 bg-surface-container/80 text-[11px] font-bold uppercase tracking-wider text-slate-300">
+            <tr className="border-b border-white/10 bg-surface-container/80 text-xs font-bold tracking-wide text-slate-300">
               {columns.map((col) => (
                 <th
                   key={col.key}

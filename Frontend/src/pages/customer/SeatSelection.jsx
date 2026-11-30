@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+﻿import { useState, useEffect, useMemo } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { MainLayout } from '../../layouts/MainLayout';
 import { SeatIcon } from '../../components/SeatIcon';
@@ -119,7 +119,7 @@ export const SeatSelection = () => {
                 prev?.moviePoster ||
                 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
               theaterId: st.cinemaId,
-              theaterName: st.cinemaName || 'Cụm rạp Vibe Cinema',
+              theaterName: st.cinemaName || 'Rạp Vibe Cinema',
               theaterAddress: prev?.theaterAddress || '',
               room: st.roomName || 'Phòng chiếu',
               format: prev?.format || '2D Kỹ thuật số',
@@ -347,6 +347,8 @@ export const SeatSelection = () => {
                               visualStatus = 'Selected';
                             } else if (statusLower === 'held') {
                               visualStatus = 'Held';
+                            } else if (statusLower === 'disabled') {
+                              visualStatus = 'Disabled';
                             } else if (statusLower !== 'available') {
                               visualStatus = 'Booked';
                             }
@@ -387,6 +389,10 @@ export const SeatSelection = () => {
               <div className="flex items-center gap-2">
                 <span className="size-5 rounded-t-md bg-amber-500/25 border border-amber-400/50" />
                 <span>Đang giữ ghế</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="size-5 rounded-t-md bg-white/5 border border-white/10" />
+                <span>Bảo trì / Khóa</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="size-5 rounded-t-md bg-seat-booked" />

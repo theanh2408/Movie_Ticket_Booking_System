@@ -46,11 +46,10 @@ public class CreateMovieRequest : IValidatableObject
 
     public DateOnly? ReleaseDate { get; set; }
 
-    [Required(ErrorMessage = "Trạng thái phim là bắt buộc.")]
     [RegularExpression(
-        @"^(UPCOMING|NOW_SHOWING|ENDED|COMING_SOON)$",
+        @"^(UPCOMING|NOW_SHOWING|ENDED|COMING_SOON|ComingSoon|NowShowing|Ended)$",
         ErrorMessage = "Status phải là UPCOMING, NOW_SHOWING hoặc ENDED.")]
-    public string Status { get; set; } = string.Empty;
+    public string? Status { get; set; }
 
     public List<int> GenreIds { get; set; } = new();
 

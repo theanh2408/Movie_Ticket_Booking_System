@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { PermissionGate } from '../../components/admin/PermissionGate';
 import { FilterBar } from '../../components/admin/FilterBar';
@@ -10,8 +10,9 @@ import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { DateInput } from '../../components/DateInput';
+import adminApi from '../../api/adminApi';
+import { getApiErrorMessage } from '../../services/adminAxiosClient';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
-import { useAdminMock } from '../../context/adminMockContextValue';
 import { useToast } from '../../context/toastContextValue';
 import {
   formatBookingCode,
@@ -23,24 +24,49 @@ import {
 import { validateAccountForm } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
 
+function normalizeAccount(a) {
+  const role = String(a.role || 'CUSTOMER').toUpperCase();
+  const statusUpper = String(a.status || 'Active').toUpperCase();
+  return {
+    UserID: a.userId,
+    FullName: a.fullName || '',
+    Phone: a.phone || '',
+    Email: a.email || '',
+    DOB: a.dob ? String(a.dob).slice(0, 10) : '',
+    Gender: a.gender || 'Other',
+    Role: role,
+    accountStatus:
+      statusUpper === 'ACTIVE'
+        ? 'ACTIVE'
+        : statusUpper === 'LOCKED'
+          ? 'LOCKED'
+          : 'INACTIVE',
+    cinemaId: a.cinemaId ?? null,
+    cinemaName: a.cinemaName || 'Toàn hệ thống',
+    customerId: a.customerId ?? null,
+    bookingsCount: a.bookingsCount ?? null,
+  };
+}
+
 const ACCOUNT_FIELD_LABELS = {
   FullName: 'Họ và tên',
   Email: 'Email',
   Phone: 'Số điện thoại',
   DOB: 'Ngày sinh',
-  cinemaId: 'Cụm rạp trực thuộc',
+  cinemaId: 'Rạp trực thuộc',
   password: 'Mật khẩu',
 };
 
 export const ManageAccounts = () => {
   const { currentUser, role, assignedCinemaId } = useAdminAuth();
-  const { db, createAccount, updateAccount, toggleAccountLock, resetAccountPassword } =
-    useAdminMock();
   const { success, error: toastError } = useToast();
 
   const isAdmin = role === 'ADMIN';
   const isManager = role === 'MANAGER';
   const isStaff = role === 'STAFF';
+
+  const [accounts, setAccounts] = useState([]);
+  const [cinemas, setCinemas] = useState([]);
 
   const availableTabs = useMemo(() => {
     const tabs = [{ id: 'CUSTOMER', label: 'Khách hàng' }];
@@ -76,12 +102,64 @@ export const ManageAccounts = () => {
 
   const [detailAccount, setDetailAccount] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const safeTab = availableTabs.some((t) => t.id === activeTab) ? activeTab : 'CUSTOMER';
 
+  const loadData = useCallback(async () => {
+    try {
+      const cinemasRes = await adminApi.getCinemas();
+      setCinemas(
+        (Array.isArray(cinemasRes) ? cinemasRes : []).map((c) => ({
+          CinemaID: c.cinemaId,
+          CinemaName: c.cinemaName || '',
+        }))
+      );
+
+      if (isAdmin) {
+        const accRes = await adminApi.getAccounts({ page: 1, pageSize: 100 });
+        const items = Array.isArray(accRes?.items) ? accRes.items : [];
+        setAccounts(items.map(normalizeAccount));
+      } else if (isManager) {
+        const [staffOutcome, custOutcome] = await Promise.allSettled([
+          adminApi.getStaff({ page: 1, pageSize: 100 }),
+          adminApi.getCustomers({ page: 1, pageSize: 100 }),
+        ]);
+        const staffItems =
+          staffOutcome.status === 'fulfilled' && Array.isArray(staffOutcome.value?.items)
+            ? staffOutcome.value.items
+            : [];
+        const custItems =
+          custOutcome.status === 'fulfilled' && Array.isArray(custOutcome.value?.items)
+            ? custOutcome.value.items
+            : [];
+        if (staffOutcome.status === 'rejected') {
+          toastError(getApiErrorMessage(staffOutcome.reason, 'Không thể tải danh sách nhân viên.'));
+        }
+        if (custOutcome.status === 'rejected') {
+          toastError(getApiErrorMessage(custOutcome.reason, 'Không thể tải danh sách khách hàng.'));
+        }
+        setAccounts([...staffItems, ...custItems].map(normalizeAccount));
+      } else {
+        setAccounts([]);
+      }
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể tải danh sách tài khoản.'));
+    }
+  }, [isAdmin, isManager, toastError]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      loadData();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadData]);
+
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return db.accounts
+    return accounts
       .filter((a) => a.Role === safeTab)
       .filter((a) => {
         if (isManager && safeTab === 'STAFF' && assignedCinemaId) {
@@ -97,44 +175,15 @@ export const ManageAccounts = () => {
           String(a.Phone).toLowerCase().includes(q) ||
           String(a.Email).toLowerCase().includes(q)
         );
-      })
-      .map((a) => {
-        const managerRec = db.managers.find((m) => m.UserID === a.UserID);
-        const effCinemaId = managerRec?.CinemaID ?? a.cinemaId ?? null;
-        const cinema = effCinemaId
-          ? db.cinemas.find((c) => c.CinemaID === effCinemaId)
-          : null;
-        const custRec = db.customers.find((c) => c.UserID === a.UserID);
-        const bookingsCount = custRec
-          ? db.bookings.filter((b) => b.CustomerID === custRec.CustomerID).length
-          : 0;
-        return {
-          ...a,
-          cinemaId: effCinemaId,
-          cinemaName: cinema?.CinemaName || 'Toàn hệ thống',
-          customerId: custRec?.CustomerID || null,
-          bookingsCount,
-        };
       });
-  }, [
-    assignedCinemaId,
-    db.accounts,
-    db.bookings,
-    db.cinemas,
-    db.customers,
-    db.managers,
-    isManager,
-    safeTab,
-    search,
-    statusFilter,
-  ]);
+  }, [accounts, assignedCinemaId, isManager, safeTab, search, statusFilter]);
 
   const openCreateModal = () => {
     const targetRole = isStaff ? 'CUSTOMER' : safeTab;
     const defaultCinema =
       isManager && assignedCinemaId
         ? String(assignedCinemaId)
-        : String(db.cinemas[0]?.CinemaID || '');
+        : String(cinemas[0]?.CinemaID || '');
 
     setEditingAccount(null);
     setFormValues({
@@ -174,26 +223,13 @@ export const ManageAccounts = () => {
   const handleFieldChange = (name, val) => {
     const next = { ...formValues, [name]: val };
     setFormValues(next);
-    if (touched[name] || submitCount > 0) {
-      setErrors(
-        validateAccountForm(next, db.accounts, editingAccount?.UserID || null, !editingAccount)
-      );
-    }
   };
 
   const handleFieldBlur = (name) => {
     setTouched((p) => ({ ...p, [name]: true }));
-    setErrors(
-      validateAccountForm(
-        formValues,
-        db.accounts,
-        editingAccount?.UserID || null,
-        !editingAccount
-      )
-    );
   };
 
-  const handleSubmitAccount = (e) => {
+  const handleSubmitAccount = async (e) => {
     e.preventDefault();
     setTouched({
       FullName: true,
@@ -205,7 +241,7 @@ export const ManageAccounts = () => {
     });
     const errs = validateAccountForm(
       formValues,
-      db.accounts,
+      accounts,
       editingAccount?.UserID || null,
       !editingAccount
     );
@@ -213,35 +249,174 @@ export const ManageAccounts = () => {
     setSubmitCount((c) => c + 1);
     if (Object.keys(errs).length > 0) return;
 
-    const res = editingAccount
-      ? updateAccount(editingAccount.UserID, formValues)
-      : createAccount(formValues);
-    if (res.ok) {
-      success(res.message);
+    const roleNormalized =
+      formValues.Role === 'MANAGER'
+        ? 'Manager'
+        : formValues.Role === 'STAFF'
+          ? 'Staff'
+          : 'Customer';
+
+    try {
+      if (editingAccount) {
+        const updatePayload = {
+          fullName: formValues.FullName.trim(),
+          phone: formValues.Phone?.trim() || null,
+          dob: formValues.DOB || null,
+          gender: formValues.Gender || null,
+          cinemaId:
+            (formValues.Role === 'MANAGER' || formValues.Role === 'STAFF') && formValues.cinemaId
+              ? Number(formValues.cinemaId)
+              : null,
+        };
+        if (isAdmin) {
+          if (formValues.Role !== editingAccount.Role && editingAccount.Role !== 'ADMIN') {
+            await adminApi.changeAccountRole(editingAccount.UserID, {
+              role: roleNormalized,
+              cinemaId: updatePayload.cinemaId,
+            });
+          }
+          await adminApi.updateAccount(editingAccount.UserID, updatePayload);
+        } else if (editingAccount.Role === 'STAFF') {
+          await adminApi.updateStaff(editingAccount.UserID, updatePayload);
+        } else {
+          await adminApi.updateCustomer(editingAccount.UserID, updatePayload);
+        }
+        success('Cập nhật tài khoản thành công.');
+      } else {
+        const createPayload = {
+          fullName: formValues.FullName.trim(),
+          email: formValues.Email.trim(),
+          phone: formValues.Phone?.trim() || null,
+          dob: formValues.DOB || null,
+          gender: formValues.Gender || null,
+          password: formValues.password || null,
+          role: roleNormalized,
+          cinemaId:
+            (formValues.Role === 'MANAGER' || formValues.Role === 'STAFF') && formValues.cinemaId
+              ? Number(formValues.cinemaId)
+              : null,
+        };
+        if (isAdmin) {
+          await adminApi.createAccount(createPayload);
+        } else if (formValues.Role === 'STAFF') {
+          await adminApi.createStaff(createPayload);
+        } else {
+          await adminApi.createCustomer(createPayload);
+        }
+        success('Tạo tài khoản mới thành công.');
+      }
       setFormOpen(false);
-    } else {
-      toastError(res.message);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu thông tin tài khoản.'));
     }
   };
 
-  const handleConfirmSecurityAction = () => {
+  const handleConfirmSecurityAction = async () => {
     if (!confirmAction) return;
+    const target = confirmAction.account;
     if (confirmAction.type === 'LOCK') {
-      const res = toggleAccountLock(confirmAction.account.UserID, currentUser?.UserID);
-      if (res.ok) success(res.message);
-      else toastError(res.message);
-    } else if (confirmAction.type === 'RESET_PWD') {
-      const res = resetAccountPassword(confirmAction.account.UserID);
-      if (res.ok) success(res.message);
-      else toastError(res.message);
+      if (target.UserID === currentUser?.UserID) {
+        toastError('Không thể tự khóa tài khoản đang đăng nhập.');
+        setConfirmAction(null);
+        return;
+      }
+      const nextStatus = target.accountStatus === 'ACTIVE' ? 'Locked' : 'Active';
+      try {
+        await adminApi.updateAccountStatus(target.UserID, nextStatus);
+        success(
+          nextStatus === 'Locked'
+            ? `Đã khóa tài khoản "${target.FullName}".`
+            : `Đã mở khóa tài khoản "${target.FullName}".`
+        );
+        await loadData();
+      } catch (err) {
+        toastError(getApiErrorMessage(err, 'Không thể thay đổi trạng thái tài khoản.'));
+      }
+    } else if (confirmAction.type === 'DELETE') {
+      if (target.UserID === currentUser?.UserID) {
+        toastError('Không thể tự xóa tài khoản đang đăng nhập.');
+        setConfirmAction(null);
+        return;
+      }
+      try {
+        if (isAdmin) {
+          await adminApi.deleteAccount(target.UserID);
+        } else if (target.Role === 'STAFF') {
+          await adminApi.deleteStaff(target.UserID);
+        } else {
+          await adminApi.deleteCustomer(target.UserID);
+        }
+        success(`Đã xóa tài khoản "${target.FullName}" (chuyển sang Inactive).`);
+        await loadData();
+      } catch (err) {
+        toastError(getApiErrorMessage(err, 'Không thể xóa tài khoản.'));
+      }
+    } else if (confirmAction.type === 'ACTIVATE') {
+      try {
+        await adminApi.updateAccountStatus(target.UserID, 'Active');
+        success(`Đã kích hoạt lại tài khoản "${target.FullName}".`);
+        await loadData();
+      } catch (err) {
+        toastError(getApiErrorMessage(err, 'Không thể kích hoạt tài khoản.'));
+      }
     }
     setConfirmAction(null);
   };
 
-  const customerBookings = useMemo(() => {
-    if (!detailAccount?.customerId) return [];
-    return db.bookings.filter((b) => b.CustomerID === detailAccount.customerId);
-  }, [db.bookings, detailAccount]);
+  const canBulkDelete = (isAdmin || isManager) && safeTab !== 'ADMIN';
+  const isDeletable = (acc) =>
+    canBulkDelete &&
+    acc.Role !== 'ADMIN' &&
+    acc.UserID !== currentUser?.UserID &&
+    acc.accountStatus !== 'INACTIVE';
+
+  const deletableVisible = useMemo(
+    () => filteredAccounts.filter(isDeletable),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredAccounts, canBulkDelete, currentUser?.UserID]
+  );
+
+  const selectedValidIds = useMemo(
+    () => selectedIds.filter((id) => deletableVisible.some((a) => a.UserID === id)),
+    [selectedIds, deletableVisible]
+  );
+
+  const allDeletableSelected =
+    deletableVisible.length > 0 && selectedValidIds.length === deletableVisible.length;
+
+  const handleConfirmBulkDelete = async () => {
+    const targets = deletableVisible.filter((a) => selectedValidIds.includes(a.UserID));
+    if (targets.length === 0) {
+      setBulkDeleteConfirm(false);
+      return;
+    }
+    setBulkDeleting(true);
+    try {
+      const results = await Promise.allSettled(
+        targets.map((acc) => {
+          if (isAdmin) return adminApi.deleteAccount(acc.UserID);
+          if (acc.Role === 'STAFF') return adminApi.deleteStaff(acc.UserID);
+          return adminApi.deleteCustomer(acc.UserID);
+        })
+      );
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failCount = results.length - okCount;
+      if (okCount > 0) {
+        success(`Đã xóa ${okCount} tài khoản (chuyển sang Inactive).`);
+      }
+      if (failCount > 0) {
+        toastError(`${failCount} tài khoản không thể xóa.`);
+      }
+      setSelectedIds([]);
+      setBulkDeleteConfirm(false);
+      await loadData();
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const customerBookings = [];
 
   return (
     <AdminLayout
@@ -261,10 +436,13 @@ export const ManageAccounts = () => {
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              onClick={() => {
+                setActiveTab(t.id);
+                setSelectedIds([]);
+              }}
+              className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
                 safeTab === t.id
-                  ? 'bg-primary text-white shadow-glow-primary'
+                  ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                   : 'text-slate-300 hover:bg-surface-container'
               }`}
             >
@@ -273,7 +451,7 @@ export const ManageAccounts = () => {
           ))}
         </div>
 
-        {(isAdmin || isManager || (isStaff && safeTab === 'CUSTOMER')) && (
+        {((isAdmin && safeTab !== 'ADMIN') || isManager) && (
           <button
             type="button"
             onClick={openCreateModal}
@@ -287,9 +465,7 @@ export const ManageAccounts = () => {
                 ? 'Thêm khách hàng'
                 : safeTab === 'STAFF'
                   ? 'Thêm nhân viên'
-                  : safeTab === 'MANAGER'
-                    ? 'Thêm Quản lý rạp'
-                    : 'Thêm Admin'}
+                  : 'Thêm Quản lý rạp'}
             </span>
           </button>
         )}
@@ -325,13 +501,86 @@ export const ManageAccounts = () => {
           <option value="ALL">Tất cả trạng thái</option>
           <option value="ACTIVE">Đang hoạt động</option>
           <option value="LOCKED">Đã khóa</option>
+          <option value="INACTIVE">Đã xóa (Ngừng hoạt động)</option>
         </select>
       </FilterBar>
+
+      {canBulkDelete && selectedValidIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/35 bg-red-950/25 px-4 py-3 text-xs">
+          <span className="text-red-100">
+            Đã chọn <strong className="text-white">{selectedValidIds.length}</strong> tài khoản
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="rounded-xl border border-white/15 bg-surface-container px-3 py-1.5 font-semibold text-slate-200 hover:bg-surface-high cursor-pointer"
+            >
+              Bỏ chọn
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkDeleteConfirm(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-1.5 font-bold text-white hover:bg-red-500 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                delete_sweep
+              </span>
+              <span>Xóa hàng loạt ({selectedValidIds.length})</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <DataTable
         rowKey="UserID"
         data={filteredAccounts}
         columns={[
+          ...(canBulkDelete
+            ? [
+                {
+                  key: 'select',
+                  label: (
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn tất cả tài khoản có thể xóa"
+                      checked={allDeletableSelected}
+                      disabled={deletableVisible.length === 0}
+                      onChange={() => {
+                        if (allDeletableSelected) {
+                          setSelectedIds([]);
+                        } else {
+                          setSelectedIds(deletableVisible.map((a) => a.UserID));
+                        }
+                      }}
+                      className="size-4 rounded border-white/20 bg-surface-container accent-primary cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    />
+                  ),
+                  headerClassName: 'w-10 px-3',
+                  cellClassName: 'w-10 px-3',
+                  render: (row) => {
+                    const canSelect = isDeletable(row);
+                    const checked = selectedValidIds.includes(row.UserID);
+                    return (
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${row.FullName}`}
+                        checked={checked}
+                        disabled={!canSelect}
+                        onChange={() => {
+                          setSelectedIds((prev) =>
+                            prev.includes(row.UserID)
+                              ? prev.filter((id) => id !== row.UserID)
+                              : [...prev, row.UserID]
+                          );
+                        }}
+                        className="size-4 rounded border-white/20 bg-surface-container accent-primary cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                      />
+                    );
+                  },
+                },
+              ]
+            : []),
           {
             key: 'FullName',
             label: 'Họ tên & Email',
@@ -351,7 +600,9 @@ export const ManageAccounts = () => {
             label: safeTab === 'CUSTOMER' ? 'Lịch sử vé' : 'Phạm vi Rạp',
             render: (row) =>
               safeTab === 'CUSTOMER' ? (
-                <span className="text-xs text-slate-300">{row.bookingsCount} đơn đặt vé</span>
+                <span className="text-xs text-slate-300">
+                  {row.bookingsCount != null ? `${row.bookingsCount} đơn đặt vé` : '—'}
+                </span>
               ) : (
                 <span className="text-xs text-slate-300">{row.cinemaName}</span>
               ),
@@ -377,44 +628,63 @@ export const ManageAccounts = () => {
                     visibility
                   </span>
                 </button>
-                <PermissionGate allowedRoles={['ADMIN', 'MANAGER']}>
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(row)}
-                    title="Chỉnh sửa thông tin"
-                    className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      edit
-                    </span>
-                  </button>
-                  {row.Role !== 'CUSTOMER' && (
+                {row.Role !== 'ADMIN' && (
+                  <PermissionGate allowedRoles={['ADMIN', 'MANAGER']}>
                     <button
                       type="button"
-                      onClick={() => setConfirmAction({ type: 'RESET_PWD', account: row })}
-                      title="Cấp lại mật khẩu mặc định"
-                      className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-secondary hover:bg-surface-high cursor-pointer"
+                      onClick={() => openEditModal(row)}
+                      title="Chỉnh sửa thông tin"
+                      className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        key
+                        edit
                       </span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setConfirmAction({ type: 'LOCK', account: row })}
-                    title={row.accountStatus === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa'}
-                    className={`rounded-lg border p-1.5 cursor-pointer ${
-                      row.accountStatus === 'ACTIVE'
-                        ? 'border-red-500/30 bg-red-950/30 text-red-300 hover:bg-red-900/40'
-                        : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      {row.accountStatus === 'ACTIVE' ? 'lock' : 'lock_open'}
-                    </span>
-                  </button>
-                </PermissionGate>
+                    {isAdmin && row.accountStatus !== 'INACTIVE' && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction({ type: 'LOCK', account: row })}
+                        title={row.accountStatus === 'ACTIVE' ? 'Khóa tài khoản (Locked)' : 'Mở khóa tài khoản (Active)'}
+                        aria-label={row.accountStatus === 'ACTIVE' ? `Khóa ${row.FullName}` : `Mở khóa ${row.FullName}`}
+                        className={`rounded-lg border p-1.5 cursor-pointer ${
+                          row.accountStatus === 'ACTIVE'
+                            ? 'border-amber-500/30 bg-amber-950/30 text-amber-300 hover:bg-amber-900/40'
+                            : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          {row.accountStatus === 'ACTIVE' ? 'lock' : 'lock_open'}
+                        </span>
+                      </button>
+                    )}
+                    {isAdmin && row.accountStatus === 'INACTIVE' && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction({ type: 'ACTIVATE', account: row })}
+                        title="Kích hoạt lại tài khoản (Active)"
+                        aria-label={`Kích hoạt ${row.FullName}`}
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 p-1.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          check_circle
+                        </span>
+                      </button>
+                    )}
+                    {row.accountStatus !== 'INACTIVE' && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction({ type: 'DELETE', account: row })}
+                        title="Xóa tài khoản (Inactive)"
+                        aria-label={`Xóa ${row.FullName}`}
+                        className="rounded-lg border border-red-500/30 bg-red-950/30 p-1.5 text-red-300 hover:bg-red-900/40 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          delete
+                        </span>
+                      </button>
+                    )}
+                  </PermissionGate>
+                )}
               </div>
             ),
           },
@@ -463,6 +733,7 @@ export const ManageAccounts = () => {
               <input
                 id="FullName"
                 type="text"
+                placeholder="VD: Nguyễn Văn A"
                 value={formValues.FullName}
                 onChange={(e) => handleFieldChange('FullName', e.target.value)}
                 onBlur={() => handleFieldBlur('FullName')}
@@ -479,6 +750,7 @@ export const ManageAccounts = () => {
               <input
                 id="Phone"
                 type="tel"
+                placeholder="VD: 0901234567"
                 value={formValues.Phone}
                 onChange={(e) => handleFieldChange('Phone', e.target.value)}
                 onBlur={() => handleFieldBlur('Phone')}
@@ -490,16 +762,19 @@ export const ManageAccounts = () => {
               id="Email"
               label="Email"
               required
+              hint={editingAccount ? 'Email không thể sửa sau khi tạo tài khoản' : undefined}
               error={touched.Email ? errors.Email : ''}
               className="sm:col-span-2"
             >
               <input
                 id="Email"
                 type="email"
+                placeholder="VD: nhanvien@vibecinema.vn"
+                disabled={Boolean(editingAccount)}
                 value={formValues.Email}
                 onChange={(e) => handleFieldChange('Email', e.target.value)}
                 onBlur={() => handleFieldBlur('Email')}
-                className={adminInputClasses(Boolean(touched.Email && errors.Email))}
+                className={adminInputClasses(Boolean(touched.Email && errors.Email), Boolean(editingAccount))}
               />
             </FormField>
 
@@ -526,10 +801,30 @@ export const ManageAccounts = () => {
               </select>
             </FormField>
 
+            {isAdmin && editingAccount && editingAccount.Role !== 'ADMIN' && (
+              <FormField
+                id="Role"
+                label="Vai trò (Phân quyền)"
+                hint="Admin không được gán vai trò Admin cho tài khoản khác"
+                className="sm:col-span-2"
+              >
+                <select
+                  id="Role"
+                  value={formValues.Role}
+                  onChange={(e) => handleFieldChange('Role', e.target.value)}
+                  className={adminInputClasses()}
+                >
+                  <option value="CUSTOMER">Khách hàng (CUSTOMER)</option>
+                  <option value="STAFF">Nhân viên quầy (STAFF)</option>
+                  <option value="MANAGER">Quản lý rạp (MANAGER)</option>
+                </select>
+              </FormField>
+            )}
+
             {(formValues.Role === 'MANAGER' || formValues.Role === 'STAFF') && (
               <FormField
                 id="cinemaId"
-                label="Cụm rạp trực thuộc"
+                label="Rạp trực thuộc"
                 required
                 error={touched.cinemaId ? errors.cinemaId : ''}
                 className="sm:col-span-2"
@@ -541,8 +836,8 @@ export const ManageAccounts = () => {
                   onChange={(e) => handleFieldChange('cinemaId', e.target.value)}
                   className={adminInputClasses(Boolean(touched.cinemaId && errors.cinemaId), !isAdmin)}
                 >
-                  <option value="">-- Chọn cụm rạp --</option>
-                  {db.cinemas.map((c) => (
+                  <option value="">-- Chọn rạp --</option>
+                  {cinemas.map((c) => (
                     <option key={c.CinemaID} value={String(c.CinemaID)}>
                       {c.CinemaName}
                     </option>
@@ -653,19 +948,43 @@ export const ManageAccounts = () => {
         isOpen={Boolean(confirmAction)}
         onClose={() => setConfirmAction(null)}
         onConfirm={handleConfirmSecurityAction}
-        variant={confirmAction?.type === 'LOCK' ? 'danger' : 'warning'}
+        variant={confirmAction?.type === 'DELETE' ? 'danger' : 'warning'}
         title={
-          confirmAction?.type === 'LOCK'
-            ? confirmAction.account.accountStatus === 'ACTIVE'
-              ? 'Xác nhận khóa tài khoản'
-              : 'Xác nhận mở khóa tài khoản'
-            : 'Cấp lại mật khẩu mặc định'
+          confirmAction?.type === 'DELETE'
+            ? 'Xác nhận xóa tài khoản'
+            : confirmAction?.type === 'ACTIVATE'
+              ? 'Xác nhận kích hoạt tài khoản'
+              : confirmAction?.account?.accountStatus === 'ACTIVE'
+                ? 'Xác nhận khóa tài khoản'
+                : 'Xác nhận mở khóa tài khoản'
         }
         message={
-          confirmAction?.type === 'LOCK'
-            ? `Thay đổi trạng thái hoạt động của tài khoản "${confirmAction.account.FullName}"?`
-            : `Cấp lại mật khẩu mặc định "Vibe1234!" cho tài khoản "${confirmAction?.account?.FullName}"?`
+          confirmAction?.type === 'DELETE'
+            ? `Bạn có chắc chắn muốn xóa tài khoản "${confirmAction.account.FullName}"? Tài khoản sẽ chuyển sang trạng thái Inactive và không thể đăng nhập lại.`
+            : confirmAction?.type === 'ACTIVATE'
+              ? `Kích hoạt lại tài khoản "${confirmAction.account.FullName}" (chuyển về Active)?`
+              : confirmAction?.account?.accountStatus === 'ACTIVE'
+                ? `Khóa tạm thời tài khoản "${confirmAction.account.FullName}" (chuyển sang Locked)?`
+                : `Mở khóa tài khoản "${confirmAction?.account?.FullName}" (chuyển về Active)?`
         }
+        confirmLabel={
+          confirmAction?.type === 'DELETE'
+            ? 'Xóa tài khoản'
+            : confirmAction?.type === 'ACTIVATE'
+              ? 'Kích hoạt'
+              : confirmAction?.account?.accountStatus === 'ACTIVE'
+                ? 'Khóa tài khoản'
+                : 'Mở khóa'
+        }
+      />
+      <ConfirmDialog
+        isOpen={bulkDeleteConfirm}
+        onClose={() => !bulkDeleting && setBulkDeleteConfirm(false)}
+        onConfirm={handleConfirmBulkDelete}
+        variant="danger"
+        title="Xác nhận xóa hàng loạt tài khoản"
+        message={`Bạn có chắc chắn muốn xóa ${selectedValidIds.length} tài khoản đã chọn? Các tài khoản này sẽ chuyển sang trạng thái Inactive và không thể đăng nhập lại.`}
+        confirmLabel={bulkDeleting ? 'Đang xóa...' : `Xóa ${selectedValidIds.length} tài khoản`}
       />
     </AdminLayout>
   );

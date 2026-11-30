@@ -52,12 +52,12 @@ public class CustomerShowtimesController : ControllerBase
                 .ThenInclude(r => r!.Cinema)
             .Where(s =>
                 s.Movie != null &&
-                s.Movie.Status == MovieStatus.NowShowing &&
+                (s.Movie.Status == MovieStatus.NowShowing || s.Movie.Status == "NOW_SHOWING") &&
                 s.Room != null &&
                 s.Room.Cinema != null &&
                 s.Status == ShowtimeStatus.Active &&
                 s.Room.Status == RoomStatus.Active &&
-                s.Room.Cinema.Status == CinemaStatus.Opened &&
+                (s.Room.Cinema.Status == CinemaStatus.Opened || s.Room.Cinema.Status == "ACTIVE") &&
                 s.Date != null &&
                 s.StartHour != null &&
                 (s.Date > cutoffDate ||
@@ -88,20 +88,71 @@ public class CustomerShowtimesController : ControllerBase
             .Take(pageSize)
             .ToListAsync();
 
-        var items = rawItems.Select(s => new
+        var showtimeIds = rawItems.Select(s => s.ShowtimeId).ToList();
+        var seatStatsByShowtime = new Dictionary<int, (int totalSeats, int availableSeats)>();
+
+        if (showtimeIds.Count > 0)
         {
-            showtimeId = s.ShowtimeId,
-            movieId = s.MovieId,
-            movieTitle = s.Movie!.Title,
-            cinemaId = s.Room!.CinemaId,
-            cinemaName = s.Room.Cinema!.CinemaName,
-            roomId = s.RoomId,
-            roomName = s.Room.RoomName,
-            startTime = s.Date.HasValue && s.StartHour.HasValue
-                ? s.Date.Value.ToDateTime(s.StartHour.Value)
-                : (DateTime?)null,
-            basePrice = s.BasePrice,
-            status = ShowtimeStatus.Normalize(s.Status) ?? ShowtimeStatus.Active
+            var now = DateTime.UtcNow;
+            var seatRows = await _context.ShowtimeSeats
+                .AsNoTracking()
+                .Where(ss =>
+                    ss.ShowtimeId.HasValue &&
+                    showtimeIds.Contains(ss.ShowtimeId.Value) &&
+                    ss.Seat != null)
+                .Select(ss => new
+                {
+                    ShowtimeId = ss.ShowtimeId!.Value,
+                    IsAvailable =
+                        ss.Status != ShowtimeSeatStatus.Booked &&
+                        ss.Status != ShowtimeSeatStatus.Disabled &&
+                        !_context.Tickets.Any(t =>
+                            t.ShowtimeSeatId == ss.ShowtimeSeatId &&
+                            t.Status != TicketStatus.Cancelled &&
+                            t.Status != "CANCELLED" &&
+                            t.Booking != null &&
+                            (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID")) &&
+                        !_context.Tickets.Any(t =>
+                            t.ShowtimeSeatId == ss.ShowtimeSeatId &&
+                            (t.Status == TicketStatus.Unused || t.Status == "HELD") &&
+                            t.Booking != null &&
+                            (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
+                            t.Booking.ExpiredAt > now)
+                })
+                .GroupBy(x => x.ShowtimeId)
+                .Select(g => new
+                {
+                    ShowtimeId = g.Key,
+                    TotalSeats = g.Count(),
+                    AvailableSeats = g.Count(x => x.IsAvailable)
+                })
+                .ToListAsync();
+
+            seatStatsByShowtime = seatRows.ToDictionary(
+                x => x.ShowtimeId,
+                x => (x.TotalSeats, x.AvailableSeats));
+        }
+
+        var items = rawItems.Select(s =>
+        {
+            var hasStats = seatStatsByShowtime.TryGetValue(s.ShowtimeId, out var stats);
+            return new
+            {
+                showtimeId = s.ShowtimeId,
+                movieId = s.MovieId,
+                movieTitle = s.Movie!.Title,
+                cinemaId = s.Room!.CinemaId,
+                cinemaName = s.Room.Cinema!.CinemaName,
+                roomId = s.RoomId,
+                roomName = s.Room.RoomName,
+                startTime = s.Date.HasValue && s.StartHour.HasValue
+                    ? s.Date.Value.ToDateTime(s.StartHour.Value)
+                    : (DateTime?)null,
+                basePrice = s.BasePrice,
+                status = ShowtimeStatus.Normalize(s.Status) ?? ShowtimeStatus.Active,
+                availableSeats = hasStats ? stats.availableSeats : 0,
+                totalSeats = hasStats ? stats.totalSeats : 0
+            };
         }).ToList();
 
         return Ok(new
@@ -220,6 +271,9 @@ public class CustomerShowtimesController : ControllerBase
                         (t.Booking.Status == BookingStatus.Pending || t.Booking.Status == "PENDING") &&
                         t.Booking.ExpiredAt > now)
                         ? ShowtimeSeatStatus.Held
+
+                    : ss.Status == ShowtimeSeatStatus.Disabled
+                        ? ShowtimeSeatStatus.Disabled
 
                         : ShowtimeSeatStatus.Available,
 

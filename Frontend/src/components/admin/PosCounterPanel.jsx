@@ -60,7 +60,7 @@ function StepSectionHeader({ stepNumber, title, subtitle, rightContent }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/90">
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-red-600 text-xs font-extrabold text-white shadow-sm">
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-xs font-extrabold text-blue-200 shadow-sm">
           {stepNumber}
         </span>
         <div className="min-w-0">
@@ -68,7 +68,7 @@ function StepSectionHeader({ stepNumber, title, subtitle, rightContent }) {
             {title}
           </h2>
           {subtitle && (
-            <p className="text-xs text-slate-400 truncate mt-0.5">{subtitle}</p>
+            <p className="text-xs text-slate-300 truncate mt-0.5">{subtitle}</p>
           )}
         </div>
       </div>
@@ -104,6 +104,7 @@ export const PosCounterPanel = ({
   onOpenQuickCustomer,
   promoCodeInput = '',
   onPromoCodeInputChange,
+  eligiblePromotions = [],
   onApplyPromo,
   appliedPromo = null,
   appliedPromoWarning = '',
@@ -220,7 +221,7 @@ export const PosCounterPanel = ({
                   onChange={(e) => setMovieSearch(e.target.value)}
                   placeholder="Tìm nhanh theo tên phim..."
                   aria-label="Tìm nhanh theo tên phim"
-                  className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-600 focus:outline-none focus:ring-1 focus:ring-red-600/40 transition-colors"
+                  className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40 transition-colors"
                 />
                 {movieSearch && (
                   <button
@@ -238,8 +239,8 @@ export const PosCounterPanel = ({
 
           {filteredMovies.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-800 bg-[#0B0E17] p-6 text-center space-y-2">
-              <Film className="size-7 text-slate-500 mx-auto" aria-hidden="true" />
-              <p className="text-xs text-slate-400">
+              <Film className="size-7 text-slate-400 mx-auto" aria-hidden="true" />
+              <p className="text-xs text-slate-300">
                 Không tìm thấy phim đang chiếu phù hợp với từ khóa &ldquo;{movieSearch}&rdquo;.
               </p>
               {movieSearch && (
@@ -270,7 +271,7 @@ export const PosCounterPanel = ({
                     className={cn(
                       'group relative flex items-stretch gap-3 rounded-xl border p-2.5 text-left transition-all cursor-pointer admin-focus-ring',
                       isSelected
-                        ? 'border-red-600 bg-red-600/10 ring-1 ring-red-600/40 shadow-[0_0_20px_rgba(220,38,38,0.14)]'
+                        ? 'border-[#3B82F6] bg-[#3B82F6]/12 ring-1 ring-[#3B82F6]/45 shadow-[0_0_20px_rgba(59,130,246,0.18)]'
                         : 'border-slate-800 bg-[#0B0E17] hover:border-slate-600 hover:bg-slate-900/80'
                     )}
                   >
@@ -287,10 +288,10 @@ export const PosCounterPanel = ({
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
-                        <Film className="size-6 text-slate-600" aria-hidden="true" />
+                        <Film className="size-6 text-slate-500" aria-hidden="true" />
                       )}
                       {isSelected && (
-                        <span className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-red-600 text-white shadow">
+                        <span className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-[#3B82F6] text-white shadow">
                           <Check className="size-3" strokeWidth={3} />
                         </span>
                       )}
@@ -313,13 +314,13 @@ export const PosCounterPanel = ({
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="size-3 text-amber-400" aria-hidden="true" />
                             {movie.Duration} phút
                           </span>
-                          <span className="inline-flex items-center gap-1 text-slate-300">
-                            <Ticket className="size-3 text-red-400" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 text-slate-200">
+                            <Ticket className="size-3 text-blue-400" aria-hidden="true" />
                             {movie.openShowtimeCount} suất mở
                           </span>
                         </div>
@@ -330,13 +331,13 @@ export const PosCounterPanel = ({
                           movie.genreNames.slice(0, 3).map((genre) => (
                             <span
                               key={genre}
-                              className="rounded-md border border-slate-800 bg-[#131826] px-1.5 py-0.5 text-[10px] font-medium text-slate-300"
+                              className="rounded-md border border-slate-700/80 bg-[#131826] px-1.5 py-0.5 text-[10px] font-medium text-slate-200"
                             >
                               {genre}
                             </span>
                           ))
                         ) : (
-                          <span className="text-[10px] text-slate-500">Chưa phân loại</span>
+                          <span className="text-[10px] text-slate-400">Chưa phân loại</span>
                         )}
                       </div>
                     </div>
@@ -390,7 +391,7 @@ export const PosCounterPanel = ({
                       className={cn(
                         'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer admin-focus-ring',
                         isActiveDate
-                          ? 'border-red-500 bg-red-600 text-white shadow-[0_0_16px_rgba(220,38,38,0.35)]'
+                          ? 'border-active-border bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                           : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-600 hover:text-white'
                       )}
                     >
@@ -425,7 +426,7 @@ export const PosCounterPanel = ({
                       className={cn(
                         'flex flex-col justify-between gap-2 rounded-xl border p-3.5 text-left transition-all cursor-pointer admin-focus-ring',
                         isSelected
-                          ? 'border-red-600 bg-red-600/12 ring-1 ring-red-600/40 shadow-[0_0_18px_rgba(220,38,38,0.16)]'
+                          ? 'border-[#3B82F6] bg-[#3B82F6]/12 ring-1 ring-[#3B82F6]/45 shadow-[0_0_18px_rgba(59,130,246,0.18)]'
                           : 'border-slate-800 bg-[#0B0E17] hover:border-slate-600 hover:bg-slate-900/75'
                       )}
                     >
@@ -438,14 +439,14 @@ export const PosCounterPanel = ({
                             {st.roomName}
                           </p>
                           {isAdmin && (
-                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-400 line-clamp-1">
-                              <MapPin className="size-3 shrink-0 text-slate-500" aria-hidden="true" />
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-300 line-clamp-1">
+                              <MapPin className="size-3 shrink-0 text-slate-400" aria-hidden="true" />
                               <span className="truncate">{st.cinemaName}</span>
                             </p>
                           )}
                         </div>
                         {isSelected && (
-                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-white">
+                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#3B82F6] text-white">
                             <Check className="size-3" strokeWidth={3} />
                           </span>
                         )}
@@ -459,7 +460,7 @@ export const PosCounterPanel = ({
                           className={cn(
                             'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold',
                             isSoldOut
-                              ? 'bg-red-950/80 text-red-300 border border-red-800/60'
+                              ? 'bg-[#DC2626]/20 text-red-200 border border-[#DC2626]/60'
                               : isLowSeats
                               ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                               : 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/30'
@@ -575,26 +576,26 @@ export const PosCounterPanel = ({
                 <p className="font-headline text-sm font-bold text-white leading-snug">
                   {activePosShowtime.movieTitle}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300">
                   <span>{formatDateVN(activePosShowtime.Date)}</span>
-                  <span className="text-slate-600">•</span>
+                  <span className="text-slate-500">•</span>
                   <strong className="text-amber-400">
                     {formatTimeShort(activePosShowtime.Start_hour)}
                   </strong>
-                  <span className="text-slate-600">•</span>
+                  <span className="text-slate-500">•</span>
                   <span className="text-slate-200">{activePosShowtime.roomName}</span>
                 </div>
                 {isAdmin && (
-                  <p className="text-[11px] text-slate-500">{activePosShowtime.cinemaName}</p>
+                  <p className="text-[11px] text-slate-400">{activePosShowtime.cinemaName}</p>
                 )}
               </div>
             ) : (
-              <p className="text-xs text-slate-500 italic">Chưa chọn suất chiếu.</p>
+              <p className="text-xs text-slate-400 italic">Chưa chọn suất chiếu.</p>
             )}
 
             <div className="border-t border-slate-800/90 pt-2.5">
               {selectedSeatObjects.length === 0 ? (
-                <p className="text-xs text-slate-500 italic">
+                <p className="text-xs text-slate-400 italic">
                   Chạm vào ghế trống trên sơ đồ để thêm vào đơn.
                 </p>
               ) : (
@@ -647,7 +648,7 @@ export const PosCounterPanel = ({
 
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-500"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400"
               aria-hidden="true"
             />
             <input
@@ -656,7 +657,7 @@ export const PosCounterPanel = ({
               value={customerPhoneQuery}
               onChange={(e) => onCustomerPhoneQueryChange(e.target.value)}
               placeholder="Tìm SĐT hoặc tên thành viên..."
-              className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-600 focus:outline-none focus:ring-1 focus:ring-red-600/40"
+              className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40"
             />
             {customerPhoneQuery && (
               <button
@@ -674,7 +675,7 @@ export const PosCounterPanel = ({
             aria-label="Chọn khách hàng"
             value={selectedCustomerId ? String(selectedCustomerId) : ''}
             onChange={(e) => onSelectCustomer(e.target.value ? Number(e.target.value) : null)}
-            className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] px-3 py-2 text-xs text-slate-100 focus:border-red-600 focus:outline-none focus:ring-1 focus:ring-red-600/40"
+            className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40"
           >
             <option value="">Khách vãng lai (Không gắn tài khoản)</option>
             {matchingCustomers.map((c) => (
@@ -688,7 +689,7 @@ export const PosCounterPanel = ({
         {/* STEP 4: NHẬP MÃ KHUYẾN MÃI */}
         <div className="space-y-2 pb-4 border-b border-slate-800">
           <div className="flex items-center gap-2">
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-red-600 text-[11px] font-extrabold text-white">
+            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[11px] font-extrabold text-blue-200">
               4
             </span>
             <label
@@ -702,7 +703,7 @@ export const PosCounterPanel = ({
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Tag
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-500"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400"
                 aria-hidden="true"
               />
               <input
@@ -715,21 +716,70 @@ export const PosCounterPanel = ({
                 aria-invalid={Boolean(promoError)}
                 aria-describedby={promoError ? 'pos-promo-error' : undefined}
                 className={cn(
-                  'w-full rounded-xl border bg-[#0B0E17] pl-8 pr-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-100 placeholder:normal-case placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:ring-1 transition-colors',
+                  'w-full rounded-xl border bg-[#0B0E17] pl-8 pr-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-100 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-1 transition-colors',
                   promoError
-                    ? 'border-red-500 focus:border-red-500 focus:ring-red-500/40'
-                    : 'border-slate-800 focus:border-red-600 focus:ring-red-600/40'
+                    ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/40'
+                    : 'border-slate-800 focus:border-[#3B82F6] focus:ring-[#3B82F6]/40'
                 )}
               />
             </div>
             <button
               type="button"
-              onClick={onApplyPromo}
+              onClick={() => onApplyPromo()}
               className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
             >
               Áp dụng
             </button>
           </div>
+
+          {eligiblePromotions.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium text-slate-300">
+                Mã phù hợp với đơn ({formatCurrencyVND(posSubTotal)}):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {eligiblePromotions.map((promo) => {
+                  const isApplied =
+                    appliedPromo?.promotion?.Code &&
+                    String(appliedPromo.promotion.Code).toUpperCase() ===
+                      String(promo.code || '').toUpperCase();
+                  const minOrder =
+                    promo.minOrderAmount != null ? Number(promo.minOrderAmount) : 0;
+                  return (
+                    <button
+                      key={promo.promotionId ?? promo.code}
+                      type="button"
+                      onClick={() => onApplyPromo(promo.code)}
+                      title={
+                        promo.promotionName ||
+                        promo.description ||
+                        `Áp dụng mã ${promo.code}`
+                      }
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer',
+                        isApplied
+                          ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200'
+                          : 'border-[#3B82F6]/40 bg-[#3B82F6]/10 text-blue-200 hover:border-[#3B82F6]/70 hover:bg-[#3B82F6]/20'
+                      )}
+                    >
+                      <Tag className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="font-bold tracking-wide">{promo.code}</span>
+                      {promo.estimatedDiscount > 0 && (
+                        <span className="text-emerald-300">
+                          (-{formatCurrencyVND(promo.estimatedDiscount)})
+                        </span>
+                      )}
+                      {minOrder > 0 && (
+                        <span className="text-[10px] text-slate-300">
+                          · từ {formatCurrencyVND(minOrder)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {promoError && (
             <p
@@ -788,7 +838,7 @@ export const PosCounterPanel = ({
         {/* STEP 5: PHƯƠNG THỨC THANH TOÁN & XUẤT HÓA ĐƠN */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-red-600 text-[11px] font-extrabold text-white">
+            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[11px] font-extrabold text-blue-200">
               5
             </span>
             <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
@@ -812,12 +862,12 @@ export const PosCounterPanel = ({
                   className={cn(
                     'flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 text-xs font-semibold transition-all cursor-pointer admin-focus-ring',
                     active
-                      ? 'border-red-600 bg-red-600/15 text-white ring-1 ring-red-600/40'
+                      ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-white ring-1 ring-[#3B82F6]/45 shadow-[0_0_16px_rgba(59,130,246,0.16)]'
                       : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-600 hover:text-white'
                   )}
                 >
                   <Icon
-                    className={cn('size-4', active ? 'text-amber-400' : 'text-slate-400')}
+                    className={cn('size-4', active ? 'text-[#3B82F6]' : 'text-slate-400')}
                     aria-hidden="true"
                   />
                   <span>{label}</span>
@@ -857,10 +907,10 @@ export const PosCounterPanel = ({
                 aria-invalid={isCashInsufficient}
                 aria-describedby={isCashInsufficient ? 'pos-cash-error' : undefined}
                 className={cn(
-                  'w-full rounded-lg border bg-[#131826] px-3 py-2 text-sm font-bold text-white placeholder:text-xs placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:ring-1',
+                  'w-full rounded-lg border bg-[#131826] px-3 py-2 text-sm font-bold text-white placeholder:text-xs placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-1',
                   isCashInsufficient
-                    ? 'border-red-500 focus:border-red-500 focus:ring-red-500/40'
-                    : 'border-slate-700 focus:border-amber-400 focus:ring-amber-400/30'
+                    ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/40'
+                    : 'border-slate-700 focus:border-[#3B82F6] focus:ring-[#3B82F6]/35'
                 )}
               />
 
@@ -941,7 +991,7 @@ export const PosCounterPanel = ({
             type="button"
             disabled={!canSubmitCheckout}
             onClick={onCheckout}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(220,38,38,0.35)] hover:bg-red-500 active:scale-[0.99] transition-all disabled:opacity-40 disabled:shadow-none cursor-pointer disabled:cursor-not-allowed admin-focus-ring"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-3.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(59,130,246,0.35)] hover:bg-blue-500 active:scale-[0.99] transition-all disabled:opacity-40 disabled:shadow-none cursor-pointer disabled:cursor-not-allowed admin-focus-ring"
           >
             <Receipt className="size-4" aria-hidden="true" />
             <span>Xác nhận Thanh toán &amp; Xuất hóa đơn</span>

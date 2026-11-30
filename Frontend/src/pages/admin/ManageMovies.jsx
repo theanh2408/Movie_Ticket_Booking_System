@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { PermissionGate } from '../../components/admin/PermissionGate';
 import { FilterBar } from '../../components/admin/FilterBar';
@@ -9,8 +9,9 @@ import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { DateInput } from '../../components/DateInput';
+import adminApi from '../../api/adminApi';
+import { getApiErrorMessage } from '../../services/adminAxiosClient';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
-import { useAdminMock } from '../../context/adminMockContextValue';
 import { useToast } from '../../context/toastContextValue';
 import { formatDateVN, getYoutubeEmbedUrl } from '../../utils/adminFormatters';
 import {
@@ -18,6 +19,14 @@ import {
   validateMovieForm,
 } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
+
+function normalizeMovieStatus(status) {
+  const s = String(status || '').replace(/[-_]/g, '').toUpperCase();
+  if (s === 'NOWSHOWING') return 'NOW_SHOWING';
+  if (s === 'COMINGSOON' || s === 'UPCOMING') return 'COMING_SOON';
+  if (s === 'ENDED' || s === 'INACTIVE') return 'ENDED';
+  return 'NOW_SHOWING';
+}
 
 const EMPTY_MOVIE_FORM = {
   Title: '',
@@ -27,7 +36,6 @@ const EMPTY_MOVIE_FORM = {
   TrailerURL: '',
   AgeRating: 'C13',
   ReleaseDate: '',
-  Status: 'NOW_SHOWING',
   GenreIDs: [],
 };
 
@@ -35,26 +43,47 @@ const MOVIE_FIELD_LABELS = {
   Title: 'Tên phim',
   Duration: 'Thời lượng',
   AgeRating: 'Phân loại độ tuổi',
-  Status: 'Trạng thái',
   ReleaseDate: 'Ngày khởi chiếu',
-  PosterURL: 'PosterURL',
-  TrailerURL: 'TrailerURL',
+  PosterURL: 'Đường dẫn ảnh Poster',
+  TrailerURL: 'Đường dẫn Trailer',
   GenreIDs: 'Thể loại',
+};
+
+const PosterThumb = ({ src, alt, className = 'h-14 w-10 rounded-lg object-cover border border-white/10 shrink-0' }) => {
+  const cleanSrc = String(src || '').trim();
+  if (!cleanSrc) {
+    return (
+      <div
+        className={`${className} flex items-center justify-center bg-surface-container text-slate-500`}
+        aria-label={alt || 'Chưa có poster'}
+      >
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+          movie
+        </span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={cleanSrc}
+      alt={alt}
+      onError={(e) => {
+        e.currentTarget.style.display = 'none';
+      }}
+      className={className}
+    />
+  );
 };
 
 export const ManageMovies = () => {
   const { role } = useAdminAuth();
-  const {
-    db,
-    createMovie,
-    updateMovie,
-    deleteOrEndMovie,
-    createGenre,
-    deleteGenre,
-  } = useAdminMock();
   const { success, error: toastError, warning } = useToast();
 
   const isAdmin = role === 'ADMIN';
+  const [movies, setMovies] = useState([]);
+  const [genresList, setGenresList] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const [activeTab, setActiveTab] = useState('movies');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -74,20 +103,83 @@ export const ManageMovies = () => {
   const [detailMovie, setDetailMovie] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
 
-  // Genre Quick Add State
+  // Genre Quick Add & Edit State
   const [newGenreName, setNewGenreName] = useState('');
   const [genreError, setGenreError] = useState('');
+  const [editingGenreId, setEditingGenreId] = useState(null);
+  const [editingGenreName, setEditingGenreName] = useState('');
 
-  const enrichedMovies = useMemo(() => {
-    return db.movies.map((m) => {
-      const linkIds = db.movieGenres
-        .filter((mg) => mg.MovieID === m.MovieID)
-        .map((mg) => mg.Genre_ID);
-      const genres = db.genres.filter((g) => linkIds.includes(g.Genre_ID));
-      const showtimesCount = db.showtimes.filter((s) => s.MovieID === m.MovieID).length;
-      return { ...m, GenreIDs: linkIds, genres, showtimesCount };
-    });
-  }, [db.genres, db.movieGenres, db.movies, db.showtimes]);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [genresRes, moviesRes] = await Promise.all([
+        adminApi.getGenres(),
+        isAdmin
+          ? adminApi.getAdminMovies({ page: 1, pageSize: 100 })
+          : adminApi.getPublicMovies({ page: 1, pageSize: 100 }),
+      ]);
+      const normalizedGenres = (Array.isArray(genresRes) ? genresRes : []).map((g) => ({
+        Genre_ID: g.genreId ?? g.GenreId,
+        GenreName: g.genreName ?? g.GenreName ?? '',
+      }));
+      setGenresList(normalizedGenres);
+
+      const rawMovies = Array.isArray(moviesRes?.items)
+        ? moviesRes.items
+        : Array.isArray(moviesRes?.data?.items)
+          ? moviesRes.data.items
+          : Array.isArray(moviesRes?.data)
+            ? moviesRes.data
+            : Array.isArray(moviesRes)
+              ? moviesRes
+              : [];
+
+      const genreByName = new Map(
+        normalizedGenres.map((g) => [g.GenreName.toLowerCase(), g])
+      );
+
+      setMovies(
+        rawMovies.map((m) => {
+          const rawGenreNames = Array.isArray(m.genres) ? m.genres : [];
+          const matchedGenres = rawGenreNames
+            .map((gItem) => {
+              if (typeof gItem === 'string') return genreByName.get(gItem.toLowerCase());
+              const id = gItem?.genreId ?? gItem?.GenreId;
+              const name = gItem?.genreName ?? gItem?.name ?? '';
+              return normalizedGenres.find((x) => x.Genre_ID === id) || { Genre_ID: id, GenreName: name };
+            })
+            .filter(Boolean);
+          return {
+            MovieID: m.movieId ?? m.MovieID,
+            Title: m.title ?? m.Title ?? '',
+            Description: m.description ?? m.Description ?? '',
+            Duration: m.duration ?? m.Duration ?? 0,
+            PosterURL: m.posterUrl ?? m.PosterURL ?? '',
+            TrailerURL: m.trailerUrl ?? m.TrailerURL ?? '',
+            AgeRating: m.ageRating ?? m.AgeRating ?? 'P',
+            ReleaseDate: m.releaseDate ? String(m.releaseDate).slice(0, 10) : '',
+            Status: normalizeMovieStatus(m.status ?? m.Status),
+            GenreIDs: matchedGenres.map((g) => g.Genre_ID),
+            genres: matchedGenres,
+            showtimesCount: m.showtimesCount ?? 0,
+          };
+        })
+      );
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể tải danh sách phim và thể loại.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [isAdmin, toastError]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      loadData();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadData]);
+
+  const enrichedMovies = movies;
 
   const filteredMovies = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -125,7 +217,6 @@ export const ManageMovies = () => {
       TrailerURL: movie.TrailerURL || '',
       AgeRating: movie.AgeRating || 'C13',
       ReleaseDate: movie.ReleaseDate || '',
-      Status: movie.Status || 'NOW_SHOWING',
       GenreIDs: movie.GenreIDs || [],
     });
     setTouched({});
@@ -137,14 +228,10 @@ export const ManageMovies = () => {
   const handleFieldChange = (name, val) => {
     const next = { ...formValues, [name]: val };
     setFormValues(next);
-    if (touched[name]) {
-      setErrors(validateMovieForm(next));
-    }
   };
 
   const handleFieldBlur = (name) => {
     setTouched((prev) => ({ ...prev, [name]: true }));
-    setErrors(validateMovieForm(formValues));
   };
 
   const toggleGenreSelection = (genreId) => {
@@ -156,7 +243,7 @@ export const ManageMovies = () => {
     setTouched((prev) => ({ ...prev, GenreIDs: true }));
   };
 
-  const handleSubmitMovie = (e) => {
+  const handleSubmitMovie = async (e) => {
     e.preventDefault();
     const allTouched = Object.keys(MOVIE_FIELD_LABELS).reduce(
       (acc, k) => ({ ...acc, [k]: true }),
@@ -169,70 +256,134 @@ export const ManageMovies = () => {
 
     if (Object.keys(valErrors).length > 0) return;
 
-    const res = editingMovie
-      ? updateMovie(editingMovie.MovieID, formValues)
-      : createMovie(formValues);
-    if (res.ok) {
-      success(res.message);
+    const fd = new FormData();
+    fd.append('Title', formValues.Title.trim());
+    fd.append('Description', formValues.Description || '');
+    fd.append('Duration', String(Number(formValues.Duration)));
+    fd.append('PosterUrl', formValues.PosterURL.trim());
+    fd.append('TrailerUrl', formValues.TrailerURL.trim());
+    fd.append('AgeRating', formValues.AgeRating);
+    if (formValues.ReleaseDate) fd.append('ReleaseDate', formValues.ReleaseDate);
+    for (const gid of formValues.GenreIDs || []) {
+      fd.append('GenreIds', String(gid));
+    }
+
+    try {
+      if (editingMovie) {
+        await adminApi.updateMovie(editingMovie.MovieID, fd);
+        success('Cập nhật thông tin phim thành công.');
+      } else {
+        await adminApi.createMovie(fd);
+        success('Thêm phim mới thành công.');
+      }
       setFormOpen(false);
-    } else {
-      toastError(res.message);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu thông tin phim.'));
     }
   };
 
-  const handleRequestDeleteMovie = (movie) => {
-    const res = deleteOrEndMovie(movie.MovieID, false);
-    if (!res.ok && res.code === 'HAS_SHOWTIMES') {
-      setConfirmState({
-        movie,
-        variant: 'warning',
-        title: 'Không thể xóa vĩnh viễn phim đang có lịch chiếu',
-        message: `${res.message} Bạn có muốn chuyển "${movie.Title}" sang trạng thái Ngừng chiếu (ENDED) không?`,
-        confirmLabel: 'Chuyển sang Ngừng chiếu',
-        forceEnd: true,
-      });
-      return;
-    }
+  const handleRequestEndMovie = (movie) => {
+    setConfirmState({
+      movie,
+      variant: 'warning',
+      title: 'Xác nhận ngừng chiếu phim',
+      message: `Bạn có chắc chắn muốn chuyển phim "${movie.Title}" sang trạng thái Ngừng chiếu (Ended)?`,
+      confirmLabel: 'Ngừng chiếu',
+      forceEnd: true,
+    });
+  };
 
+  const handleRequestDeleteMovie = (movie) => {
     setConfirmState({
       movie,
       variant: 'danger',
       title: 'Xác nhận xóa phim',
-      message: `Bạn có chắc chắn muốn xóa phim "${movie.Title}" khỏi danh sách? Hành động này không thể hoàn tác.`,
+      message: `Bạn có chắc chắn muốn xóa phim "${movie.Title}" khỏi danh sách? Nếu phim đã có lịch chiếu, hệ thống sẽ đề nghị chuyển sang Ngừng chiếu.`,
       confirmLabel: 'Xóa phim',
       forceEnd: false,
     });
   };
 
-  const handleConfirmDeleteOrEnd = () => {
+  const handleConfirmDeleteOrEnd = async () => {
     if (!confirmState) return;
-    const res = deleteOrEndMovie(confirmState.movie.MovieID, confirmState.forceEnd);
-    if (res.ok) {
-      success(res.message);
-    } else {
-      toastError(res.message);
+    const { movie, forceEnd } = confirmState;
+    try {
+      if (forceEnd) {
+        await adminApi.updateMovieStatus(movie.MovieID, 'Ended');
+        success(`Đã chuyển "${movie.Title}" sang trạng thái Ngừng chiếu.`);
+        setConfirmState(null);
+        await loadData();
+        return;
+      }
+      await adminApi.deleteMovie(movie.MovieID);
+      success(`Đã xóa phim "${movie.Title}".`);
+      setConfirmState(null);
+      await loadData();
+    } catch (err) {
+      if (err?.status === 409 && !forceEnd) {
+        setConfirmState({
+          movie,
+          variant: 'warning',
+          title: 'Không thể xóa vĩnh viễn phim đang có lịch chiếu',
+          message: `${getApiErrorMessage(err, 'Phim đã có suất chiếu.')} Bạn có muốn chuyển "${movie.Title}" sang trạng thái Ngừng chiếu (ENDED) không?`,
+          confirmLabel: 'Chuyển sang Ngừng chiếu',
+          forceEnd: true,
+        });
+        return;
+      }
+      toastError(
+        getApiErrorMessage(
+          err,
+          forceEnd ? 'Không thể chuyển trạng thái ngừng chiếu.' : 'Không thể xóa phim.'
+        )
+      );
+      setConfirmState(null);
     }
-    setConfirmState(null);
   };
 
-  const handleAddGenre = (e) => {
+  const handleAddGenre = async (e) => {
     e.preventDefault();
-    const res = createGenre(newGenreName);
-    if (!res.ok) {
-      setGenreError(res.message);
+    const clean = String(newGenreName || '').trim();
+    if (!clean) {
+      setGenreError('Vui lòng nhập tên thể loại.');
       return;
     }
-    setGenreError('');
-    setNewGenreName('');
-    success(res.message);
+    try {
+      await adminApi.createGenre({ genreName: clean });
+      setGenreError('');
+      setNewGenreName('');
+      success(`Đã thêm thể loại "${clean}".`);
+      await loadData();
+    } catch (err) {
+      setGenreError(getApiErrorMessage(err, 'Không thể thêm thể loại.'));
+    }
   };
 
-  const handleDeleteGenre = (genre) => {
-    const res = deleteGenre(genre.Genre_ID);
-    if (res.ok) {
-      success(res.message);
-    } else {
-      warning(res.message);
+  const handleUpdateGenre = async (genreId) => {
+    const clean = String(editingGenreName || '').trim();
+    if (!clean) {
+      warning('Tên thể loại không được để trống.');
+      return;
+    }
+    try {
+      await adminApi.updateGenre(genreId, { genreName: clean });
+      success(`Đã cập nhật thể loại thành "${clean}".`);
+      setEditingGenreId(null);
+      setEditingGenreName('');
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể cập nhật thể loại.'));
+    }
+  };
+
+  const handleDeleteGenre = async (genre) => {
+    try {
+      await adminApi.deleteGenre(genre.Genre_ID);
+      success(`Đã xóa thể loại "${genre.GenreName}".`);
+      await loadData();
+    } catch (err) {
+      warning(getApiErrorMessage(err, 'Không thể xóa thể loại đang được sử dụng.'));
     }
   };
 
@@ -253,24 +404,24 @@ export const ManageMovies = () => {
           <button
             type="button"
             onClick={() => setActiveTab('movies')}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
               activeTab === 'movies'
-                ? 'bg-primary text-white shadow-glow-primary'
+                ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                 : 'text-slate-300 hover:bg-surface-container'
             }`}
           >
-            Danh sách Phim ({db.movies.length})
+            Danh sách Phim ({loading ? '...' : movies.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('genres')}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
               activeTab === 'genres'
-                ? 'bg-primary text-white shadow-glow-primary'
+                ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                 : 'text-slate-300 hover:bg-surface-container'
             }`}
           >
-            Thể loại ({db.genres.length})
+            Thể loại ({genresList.length})
           </button>
         </div>
 
@@ -322,7 +473,7 @@ export const ManageMovies = () => {
               className={`${adminInputClasses()} w-auto py-2 text-xs`}
             >
               <option value="ALL">Tất cả thể loại</option>
-              {db.genres.map((g) => (
+              {genresList.map((g) => (
                 <option key={g.Genre_ID} value={String(g.Genre_ID)}>
                   {g.GenreName}
                 </option>
@@ -366,23 +517,16 @@ export const ManageMovies = () => {
                 sortable: true,
                 render: (row) => (
                   <div className="flex items-center gap-3 min-w-[220px]">
-                    <img
-                      src={row.PosterURL}
-                      alt={row.Title}
-                      onError={(e) => {
-                        e.currentTarget.src = 'https://placehold.co/80x120/1c1f2a/dfe2f1?text=No+Poster';
-                      }}
-                      className="h-14 w-10 rounded-lg object-cover border border-white/10 shrink-0 bg-surface-container"
-                    />
+                    <PosterThumb src={row.PosterURL} alt={row.Title} />
                     <div className="min-w-0">
                       <p className="font-headline font-bold text-white truncate max-w-[220px]">
                         {row.Title}
                       </p>
-                      <div className="mt-1 flex flex-wrap gap-1">
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {row.genres.map((g) => (
                           <span
                             key={g.Genre_ID}
-                            className="rounded-md bg-surface-container px-1.5 py-0.5 text-[10px] text-slate-300 whitespace-nowrap"
+                            className="inline-flex items-center rounded-md border border-white/15 bg-white/8 px-2 py-0.5 text-[11px] font-medium text-slate-200 whitespace-nowrap"
                           >
                             {g.GenreName}
                           </span>
@@ -453,6 +597,19 @@ export const ManageMovies = () => {
                           edit
                         </span>
                       </button>
+                      {row.Status !== 'ENDED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleRequestEndMovie(row)}
+                          title="Ngừng chiếu (Ended)"
+                          aria-label={`Ngừng chiếu ${row.Title}`}
+                          className="rounded-lg border border-amber-500/25 bg-amber-950/30 p-1.5 text-amber-300 hover:bg-amber-900/40 cursor-pointer admin-focus-ring"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            stop_circle
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleRequestDeleteMovie(row)}
@@ -504,9 +661,9 @@ export const ManageMovies = () => {
 
           <DataTable
             rowKey="Genre_ID"
-            data={db.genres.map((g) => ({
+            data={genresList.map((g) => ({
               ...g,
-              movieCount: db.movieGenres.filter((mg) => mg.Genre_ID === g.Genre_ID).length,
+              movieCount: movies.filter((m) => m.GenreIDs.includes(g.Genre_ID)).length,
             }))}
             columns={[
               { key: 'Genre_ID', label: 'ID', render: (r) => `#${r.Genre_ID}` },
@@ -514,7 +671,37 @@ export const ManageMovies = () => {
                 key: 'GenreName',
                 label: 'Tên thể loại',
                 sortable: true,
-                render: (r) => <span className="font-semibold text-white">{r.GenreName}</span>,
+                render: (r) =>
+                  editingGenreId === r.Genre_ID ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editingGenreName}
+                        onChange={(e) => setEditingGenreName(e.target.value)}
+                        className={`${adminInputClasses()} py-1 text-xs max-w-[220px]`}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateGenre(r.Genre_ID)}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+                      >
+                        Lưu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingGenreId(null);
+                          setEditingGenreName('');
+                        }}
+                        className="rounded-lg border border-white/15 px-2.5 py-1 text-xs text-slate-300 hover:bg-surface-container cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="font-semibold text-white">{r.GenreName}</span>
+                  ),
               },
               {
                 key: 'movieCount',
@@ -531,13 +718,25 @@ export const ManageMovies = () => {
                     allowedRoles={['ADMIN']}
                     fallback={<span className="text-[11px] text-slate-500">Chỉ đọc</span>}
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteGenre(r)}
-                      className="rounded-lg border border-red-500/25 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/40 cursor-pointer"
-                    >
-                      Xóa
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingGenreId(r.Genre_ID);
+                          setEditingGenreName(r.GenreName);
+                        }}
+                        className="rounded-lg border border-white/10 bg-surface-container px-2.5 py-1 text-xs text-sky-300 hover:bg-surface-high cursor-pointer"
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGenre(r)}
+                        className="rounded-lg border border-red-500/25 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/40 cursor-pointer"
+                      >
+                        Xóa
+                      </button>
+                    </div>
                   </PermissionGate>
                 ),
               },
@@ -551,7 +750,7 @@ export const ManageMovies = () => {
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
         title={editingMovie ? `Cập nhật Phim: ${editingMovie.Title}` : 'Thêm Phim Mới'}
-        subtitle="Mọi trường có dấu (*) là bắt buộc theo cấu trúc dữ liệu Movie"
+        subtitle="Mọi trường có dấu (*) là bắt buộc nhập"
         footer={
           <>
             <button
@@ -665,27 +864,8 @@ export const ManageMovies = () => {
             </FormField>
 
             <FormField
-              id="Status"
-              label="Trạng thái chiếu"
-              required
-              error={touched.Status ? errors.Status : ''}
-            >
-              <select
-                id="Status"
-                value={formValues.Status}
-                onChange={(e) => handleFieldChange('Status', e.target.value)}
-                onBlur={() => handleFieldBlur('Status')}
-                className={adminInputClasses(Boolean(touched.Status && errors.Status))}
-              >
-                <option value="NOW_SHOWING">Đang chiếu (NOW_SHOWING)</option>
-                <option value="COMING_SOON">Sắp chiếu (COMING_SOON)</option>
-                <option value="ENDED">Ngừng chiếu (ENDED)</option>
-              </select>
-            </FormField>
-
-            <FormField
               id="PosterURL"
-              label="Đường dẫn Poster (PosterURL)"
+              label="Đường dẫn ảnh Poster"
               required
               error={touched.PosterURL ? errors.PosterURL : ''}
             >
@@ -702,7 +882,7 @@ export const ManageMovies = () => {
 
             <FormField
               id="TrailerURL"
-              label="Đường dẫn Trailer (TrailerURL)"
+              label="Đường dẫn Trailer"
               required
               error={touched.TrailerURL ? errors.TrailerURL : ''}
             >
@@ -725,7 +905,7 @@ export const ManageMovies = () => {
               className="md:col-span-2"
             >
               <div id="GenreIDs" tabIndex={-1} className="flex flex-wrap gap-2 pt-1">
-                {db.genres.map((g) => {
+                {genresList.map((g) => {
                   const selected = formValues.GenreIDs.includes(g.Genre_ID);
                   return (
                     <button
@@ -769,7 +949,7 @@ export const ManageMovies = () => {
       >
         {detailMovie && (
           <div className="flex flex-col sm:flex-row gap-4 text-xs">
-            <img
+            <PosterThumb
               src={detailMovie.PosterURL}
               alt={detailMovie.Title}
               className="w-36 aspect-[2/3] rounded-2xl object-cover border border-white/10 self-center sm:self-start shrink-0"

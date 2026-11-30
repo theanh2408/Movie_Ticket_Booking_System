@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { CineLogo } from '../CineLogo';
 import { ADMIN_NAV_ITEMS, ROLE_LABELS } from '../../data/adminNavConfig';
@@ -11,6 +12,17 @@ export const AdminSidebar = ({
   onToggleCollapse,
 }) => {
   const { currentUser, role, logout } = useAdminAuth();
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onCloseMobile?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
 
   const visibleItems = ADMIN_NAV_ITEMS.filter(
     (item) => !item.allowedRoles || item.allowedRoles.includes(role)
@@ -64,11 +76,12 @@ export const AdminSidebar = ({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
                 <span className="size-1.5 rounded-full bg-emerald-400" />
-                MVP Mock
+                Trực tuyến
               </span>
             </div>
             <p className="text-xs font-medium text-white truncate">
-              {currentUser.assignedCinemaName || 'Toàn hệ thống (Tất cả rạp)'}
+              {currentUser.assignedCinemaName ||
+                (role === 'ADMIN' ? 'Toàn hệ thống (Tất cả rạp)' : 'Chưa được gán rạp')}
             </p>
           </div>
         )}
@@ -86,7 +99,7 @@ export const AdminSidebar = ({
                   'flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-medium transition-colors admin-focus-ring',
                   collapsed && !isMobileDrawer && 'justify-center px-2',
                   isActive
-                    ? 'bg-primary text-white shadow-glow-primary'
+                    ? 'bg-active text-on-active shadow-glow-nav hover:bg-active-hover'
                     : 'text-slate-300 hover:bg-surface-container hover:text-white'
                 )
               }
@@ -124,20 +137,20 @@ export const AdminSidebar = ({
 
   return (
     <>
-      {/* Desktop & Tablet Fixed Rail */}
+      {/* Desktop Fixed Rail */}
       <aside
         className={cn(
-          'admin-no-print hidden md:block shrink-0 transition-all duration-200',
+          'admin-no-print hidden lg:block shrink-0 transition-all duration-200',
           collapsed ? 'w-[76px]' : 'w-64'
         )}
       >
         <div className="sticky top-0 h-screen">{navContent(false)}</div>
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile & Tablet Drawer */}
       {mobileOpen && (
         <div
-          className="admin-no-print fixed inset-0 z-[75] flex md:hidden bg-black/75 backdrop-blur-xs animate-fade-in"
+          className="admin-no-print fixed inset-0 z-[75] flex lg:hidden bg-black/75 backdrop-blur-xs animate-fade-in"
           role="dialog"
           aria-modal="true"
           aria-label="Menu điều hướng"

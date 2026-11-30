@@ -20,63 +20,17 @@ import {
 import { MainLayout } from '../../layouts/MainLayout';
 import bookingApi from '../../api/bookingApi';
 import { cn } from '../../lib/cn';
+import {
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
+  formatShowtimeTime,
+} from '../../utils/dateFormatter';
 
 const TOKEN_KEY = import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token';
 
-/**
- * Định dạng ngày chiếu sang DD/MM/YYYY bằng cách parse chuỗi trực tiếp (tránh new Date() lệch múi giờ)
- */
-const formatShowDateDDMMYYYY = (raw) => {
-  if (!raw) return '--/--/----';
-  const str = String(raw).trim();
-
-  const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (ymd) {
-    return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
-  }
-
-  const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-  if (dmy) {
-    return `${dmy[1].padStart(2, '0')}/${dmy[2].padStart(2, '0')}/${dmy[3]}`;
-  }
-
-  return str;
-};
-
-/**
- * Định dạng giờ bắt đầu sang HH:mm trực tiếp từ chuỗi HH:mm:ss hoặc HH:mm
- */
-const formatStartTimeHHMM = (raw) => {
-  if (!raw) return '--:--';
-  const str = String(raw).trim();
-  const hm = str.match(/^(\d{1,2}):(\d{2})/);
-  if (hm) {
-    return `${hm[1].padStart(2, '0')}:${hm[2]}`;
-  }
-  return str;
-};
-
-/**
- * Định dạng ngày giờ giao dịch (DD/MM/YYYY HH:mm:ss)
- */
-const formatDateTimeFull = (raw) => {
-  if (!raw) return '--';
-  const str = String(raw).trim();
-  const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
-  if (iso) {
-    return `${iso[3]}/${iso[2]}/${iso[1]} ${iso[4]}:${iso[5]}:${iso[6] || '00'}`;
-  }
-
-  const d = new Date(str);
-  if (Number.isNaN(d.getTime())) return str;
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = d.getFullYear();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  const ss = String(d.getSeconds()).padStart(2, '0');
-  return `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`;
-};
+const formatShowDateDDMMYYYY = (raw) => formatDateDDMMYYYY(raw, '--/--/----');
+const formatStartTimeHHMM = (raw) => formatShowtimeTime(raw, '--:--');
+const formatDateTimeFull = (raw) => formatDateTimeDDMMYYYY(raw, '--');
 
 /**
  * Định dạng tiền Việt Nam kèm đơn vị "đ" (VD: 255.000 đ)

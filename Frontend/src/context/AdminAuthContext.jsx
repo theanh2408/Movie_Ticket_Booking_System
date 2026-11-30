@@ -1,60 +1,129 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import adminApi from '../api/adminApi';
+import {
+  ADMIN_AUTH_UNAUTHORIZED_EVENT,
+  clearAdminAuthStorage,
+  getAdminToken,
+  getApiErrorMessage,
+  loadStoredAdminUser,
+  saveAdminAuthStorage,
+} from '../services/adminAxiosClient';
 import { AdminAuthContext } from './adminAuthContextValue';
-import { useAdminMock } from './adminMockContextValue';
 
-const SESSION_KEY = 'vibe_cinema_admin_session_v1';
+function normalizeAdminUser(raw) {
+  if (!raw) return null;
+  const role = String(raw.role || raw.Role || '').toUpperCase();
+  const statusRaw = raw.status || raw.Status || raw.accountStatus || 'Active';
+  const statusUpper = String(statusRaw).toUpperCase();
+  const dobRaw = raw.dob ?? raw.DOB ?? '';
+  const dob = dobRaw ? String(dobRaw).slice(0, 10) : '';
 
-function loadSessionUserId() {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed?.userId ?? null;
-  } catch {
-    return null;
-  }
+  return {
+    UserID: raw.userId ?? raw.UserID,
+    userId: raw.userId ?? raw.UserID,
+    FullName: raw.fullName ?? raw.FullName ?? '',
+    fullName: raw.fullName ?? raw.FullName ?? '',
+    Email: raw.email ?? raw.Email ?? '',
+    email: raw.email ?? raw.Email ?? '',
+    Phone: raw.phone ?? raw.Phone ?? '',
+    phone: raw.phone ?? raw.Phone ?? '',
+    DOB: dob,
+    dob,
+    Gender: raw.gender ?? raw.Gender ?? '',
+    gender: raw.gender ?? raw.Gender ?? '',
+    Role: role,
+    role,
+    accountStatus: statusUpper === 'ACTIVE' ? 'ACTIVE' : 'LOCKED',
+    status: statusRaw,
+    assignedCinemaId: raw.cinemaId ?? raw.assignedCinemaId ?? null,
+    assignedCinemaName: raw.cinemaName ?? raw.assignedCinemaName ?? null,
+  };
 }
 
 export const AdminAuthProvider = ({ children }) => {
-  const { db, updateAccount } = useAdminMock();
-  const [sessionUserId, setSessionUserId] = useState(() => loadSessionUserId());
+  const [currentUser, setCurrentUser] = useState(() => {
+    const token = getAdminToken();
+    if (!token) return null;
+    return normalizeAdminUser(loadStoredAdminUser());
+  });
+  const [hydrating, setHydrating] = useState(() => Boolean(getAdminToken()));
 
-  const currentUser = useMemo(() => {
-    if (!sessionUserId) return null;
-    const found = db.accounts.find((a) => a.UserID === Number(sessionUserId));
-    if (!found || found.Role === 'CUSTOMER' || found.accountStatus === 'LOCKED') {
+  const refreshProfile = useCallback(async () => {
+    if (!getAdminToken()) {
+      setCurrentUser(null);
+      setHydrating(false);
       return null;
     }
-    const managerRec = db.managers.find((m) => m.UserID === found.UserID);
-    const assignedCinemaId =
-      found.Role === 'MANAGER'
-        ? managerRec?.CinemaID ?? found.cinemaId ?? null
-        : found.Role === 'STAFF'
-          ? found.cinemaId ?? null
-          : null;
-    const assignedCinema = assignedCinemaId
-      ? db.cinemas.find((c) => c.CinemaID === assignedCinemaId)
-      : null;
+    try {
+      const profile = await adminApi.getProfile();
+      const normalized = normalizeAdminUser(profile);
+      if (!normalized || normalized.Role === 'CUSTOMER' || normalized.accountStatus === 'LOCKED') {
+        clearAdminAuthStorage();
+        setCurrentUser(null);
+        return null;
+      }
+      setCurrentUser(normalized);
+      const rememberMe = Boolean(localStorage.getItem('vibe_cinema_admin_access_token'));
+      saveAdminAuthStorage({ token: getAdminToken(), user: normalized, rememberMe });
+      return normalized;
+    } catch {
+      return null;
+    } finally {
+      setHydrating(false);
+    }
+  }, []);
 
-    return {
-      ...found,
-      assignedCinemaId,
-      assignedCinemaName: assignedCinema?.CinemaName || null,
+  useEffect(() => {
+    if (!getAdminToken()) return;
+    let active = true;
+    adminApi
+      .getProfile()
+      .then((profile) => {
+        if (!active) return;
+        const normalized = normalizeAdminUser(profile);
+        if (!normalized || normalized.Role === 'CUSTOMER' || normalized.accountStatus === 'LOCKED') {
+          clearAdminAuthStorage();
+          setCurrentUser(null);
+          return;
+        }
+        setCurrentUser(normalized);
+        const rememberMe = Boolean(localStorage.getItem('vibe_cinema_admin_access_token'));
+        saveAdminAuthStorage({ token: getAdminToken(), user: normalized, rememberMe });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setHydrating(false);
+      });
+    return () => {
+      active = false;
     };
-  }, [db.accounts, db.cinemas, db.managers, sessionUserId]);
+  }, []);
 
-  const login = useCallback(
-    (emailInput, passwordInput) => {
-      const email = String(emailInput || '').trim().toLowerCase();
-      const account = db.accounts.find(
-        (a) => String(a.Email || '').trim().toLowerCase() === email
-      );
+  useEffect(() => {
+    const onUnauthorized = () => {
+      clearAdminAuthStorage();
+      setCurrentUser(null);
+    };
+    window.addEventListener(ADMIN_AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => {
+      window.removeEventListener(ADMIN_AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+    };
+  }, []);
 
-      if (!account || account.PasswordHash !== passwordInput) {
-        return { ok: false, message: 'Email hoặc mật khẩu không chính xác.' };
+  const login = useCallback(async (emailInput, passwordInput, rememberMe = true) => {
+    const email = String(emailInput || '').trim().toLowerCase();
+    try {
+      const res = await adminApi.login({ email, password: passwordInput });
+      const data = res?.data || res;
+      const token = data?.accessToken;
+      const rawUser = data?.user;
+
+      if (!token || !rawUser) {
+        return { ok: false, message: res?.message || 'Đăng nhập thất bại.' };
       }
 
-      if (account.Role === 'CUSTOMER') {
+      const normalized = normalizeAdminUser(rawUser);
+      if (normalized.Role === 'CUSTOMER') {
         return {
           ok: false,
           code: 'ROLE_FORBIDDEN',
@@ -63,7 +132,7 @@ export const AdminAuthProvider = ({ children }) => {
         };
       }
 
-      if (account.accountStatus === 'LOCKED') {
+      if (normalized.accountStatus === 'LOCKED') {
         return {
           ok: false,
           code: 'ACCOUNT_LOCKED',
@@ -71,56 +140,84 @@ export const AdminAuthProvider = ({ children }) => {
         };
       }
 
-      setSessionUserId(account.UserID);
+      saveAdminAuthStorage({ token, user: normalized, rememberMe });
+      setCurrentUser(normalized);
+
+      let hydrated = normalized;
       try {
-        localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: account.UserID }));
+        const profile = await adminApi.getProfile();
+        if (profile) {
+          hydrated = normalizeAdminUser(profile);
+          saveAdminAuthStorage({ token, user: hydrated, rememberMe });
+          setCurrentUser(hydrated);
+        }
       } catch {
-        // ignore
+        // Keep basic login user if profile fetch fails
       }
 
-      const defaultRoute = account.Role === 'STAFF' ? '/admin/bookings' : '/admin/dashboard';
-      return { ok: true, user: account, defaultRoute };
-    },
-    [db.accounts]
-  );
+      const defaultRoute = hydrated.Role === 'STAFF' ? '/admin/bookings' : '/admin/dashboard';
+      return { ok: true, user: hydrated, defaultRoute };
+    } catch (err) {
+      const status = err?.status;
+      if (status === 401) {
+        return {
+          ok: false,
+          message: 'Email, mật khẩu không chính xác hoặc tài khoản đã bị khóa.',
+        };
+      }
+      return {
+        ok: false,
+        message: getApiErrorMessage(err, 'Không thể đăng nhập lúc này.'),
+      };
+    }
+  }, []);
 
-  const logout = useCallback(() => {
-    setSessionUserId(null);
+  const logout = useCallback(async () => {
     try {
-      localStorage.removeItem(SESSION_KEY);
+      if (getAdminToken()) {
+        await adminApi.logout();
+      }
     } catch {
-      // ignore
+      // Ignore logout network error
+    } finally {
+      clearAdminAuthStorage();
+      setCurrentUser(null);
     }
   }, []);
 
   const updateOwnProfile = useCallback(
-    (payload) => {
+    async (payload) => {
       if (!currentUser) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
-      return updateAccount(currentUser.UserID, {
-        ...payload,
-        cinemaId: currentUser.assignedCinemaId,
-      });
+      try {
+        await adminApi.updateMe({
+          fullName: String(payload.FullName ?? payload.fullName ?? '').trim(),
+          phone: String(payload.Phone ?? payload.phone ?? '').trim(),
+          dob: payload.DOB || payload.dob || null,
+          gender: payload.Gender ?? payload.gender ?? null,
+        });
+        await refreshProfile();
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, message: getApiErrorMessage(err, 'Cập nhật hồ sơ thất bại.') };
+      }
     },
-    [currentUser, updateAccount]
+    [currentUser, refreshProfile]
   );
 
   const changeOwnPassword = useCallback(
-    (currentPassword, newPassword) => {
+    async (currentPassword, newPassword) => {
       if (!currentUser) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
-      if (currentUser.PasswordHash !== currentPassword) {
-        return { ok: false, message: 'Mật khẩu hiện tại không chính xác.' };
+      try {
+        await adminApi.changePassword({ currentPassword, newPassword });
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          message: getApiErrorMessage(err, 'Mật khẩu hiện tại không chính xác hoặc đổi mật khẩu thất bại.'),
+        };
       }
-      return updateAccount(currentUser.UserID, {
-        FullName: currentUser.FullName,
-        Phone: currentUser.Phone,
-        Email: currentUser.Email,
-        DOB: currentUser.DOB,
-        Gender: currentUser.Gender,
-        cinemaId: currentUser.assignedCinemaId,
-        password: newPassword,
-      });
     },
-    [currentUser, updateAccount]
+    [currentUser]
   );
 
   const value = useMemo(
@@ -129,12 +226,14 @@ export const AdminAuthProvider = ({ children }) => {
       role: currentUser?.Role || null,
       assignedCinemaId: currentUser?.assignedCinemaId || null,
       isAuthenticated: Boolean(currentUser),
+      hydrating,
       login,
       logout,
       updateOwnProfile,
       changeOwnPassword,
+      refreshProfile,
     }),
-    [changeOwnPassword, currentUser, login, logout, updateOwnProfile]
+    [changeOwnPassword, currentUser, hydrating, login, logout, refreshProfile, updateOwnProfile]
   );
 
   return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;

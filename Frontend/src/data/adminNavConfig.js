@@ -18,7 +18,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Quản lý Suất chiếu',
     shortLabel: 'Suất chiếu',
     icon: 'schedule',
-    allowedRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+    allowedRoles: ['ADMIN', 'MANAGER'],
   },
   {
     path: '/admin/movies',
@@ -32,21 +32,21 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Rạp, Phòng & Ghế',
     shortLabel: 'Phòng & Ghế',
     icon: 'meeting_room',
-    allowedRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+    allowedRoles: ['ADMIN', 'MANAGER'],
   },
   {
     path: '/admin/promotions',
     label: 'Khuyến mãi',
     shortLabel: 'Khuyến mãi',
     icon: 'local_offer',
-    allowedRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+    allowedRoles: ['ADMIN', 'MANAGER'],
   },
   {
     path: '/admin/accounts',
     label: 'Tài khoản & Nhân sự',
     shortLabel: 'Tài khoản',
     icon: 'group',
-    allowedRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+    allowedRoles: ['ADMIN', 'MANAGER'],
   },
   {
     path: '/admin/profile',

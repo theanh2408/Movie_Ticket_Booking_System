@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -20,7 +20,6 @@ import {
 // Auth Pages
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
-import AdminLogin from './pages/auth/AdminLogin';
 
 // Customer Pages & Context
 import { CinemaProvider } from './context/CinemaContext';
@@ -32,19 +31,27 @@ import Checkout from './pages/customer/Checkout';
 import AccountProfile from './pages/customer/AccountProfile';
 import TransactionHistory from './pages/customer/TransactionHistory';
 
-// Admin Providers, Guard & Pages
+// Admin Providers & Guard
 import { ToastProvider } from './context/ToastContext';
-import { AdminMockProvider } from './context/AdminMockContext';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { RoleGuard } from './components/admin/RoleGuard';
-import Dashboard from './pages/admin/Dashboard';
-import ManageMovies from './pages/admin/ManageMovies';
-import ManageRooms from './pages/admin/ManageRooms';
-import ManageShowtimes from './pages/admin/ManageShowtimes';
-import ManageBookings from './pages/admin/ManageBookings';
-import ManagePromotions from './pages/admin/ManagePromotions';
-import ManageAccounts from './pages/admin/ManageAccounts';
-import AdminProfile from './pages/admin/AdminProfile';
+
+// Lazy-loaded Admin Pages (code splitting)
+const AdminLogin = lazy(() => import('./pages/auth/AdminLogin'));
+const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
+const ManageMovies = lazy(() => import('./pages/admin/ManageMovies'));
+const ManageRooms = lazy(() => import('./pages/admin/ManageRooms'));
+const ManageShowtimes = lazy(() => import('./pages/admin/ManageShowtimes'));
+const ManageBookings = lazy(() => import('./pages/admin/ManageBookings'));
+const ManagePromotions = lazy(() => import('./pages/admin/ManagePromotions'));
+const ManageAccounts = lazy(() => import('./pages/admin/ManageAccounts'));
+const AdminProfile = lazy(() => import('./pages/admin/AdminProfile'));
+
+const AdminFallback = () => (
+  <div className="min-h-screen flex items-center justify-center bg-surface text-outline text-sm">
+    Đang tải phân hệ quản trị...
+  </div>
+);
 
 const CustomerProvidersLayout = () => (
   <CinemaProvider>
@@ -54,11 +61,11 @@ const CustomerProvidersLayout = () => (
 
 const AdminProvidersLayout = () => (
   <ToastProvider>
-    <AdminMockProvider>
-      <AdminAuthProvider>
+    <AdminAuthProvider>
+      <Suspense fallback={<AdminFallback />}>
         <Outlet />
-      </AdminAuthProvider>
-    </AdminMockProvider>
+      </Suspense>
+    </AdminAuthProvider>
   </ToastProvider>
 );
 
@@ -138,7 +145,7 @@ function App() {
           <Route path="/transaction-history" element={<TransactionHistory />} />
         </Route>
 
-        {/* Admin & Staff Subsystem (Isolated Mock State MVP) */}
+        {/* Admin & Staff Subsystem */}
         <Route path="/admin" element={<AdminProvidersLayout />}>
           <Route index element={<Navigate to="/admin/login" replace />} />
           <Route path="login" element={<AdminLogin />} />
@@ -161,7 +168,7 @@ function App() {
           <Route
             path="rooms"
             element={
-              <RoleGuard allowedRoles={['ADMIN', 'MANAGER', 'STAFF']}>
+              <RoleGuard allowedRoles={['ADMIN', 'MANAGER']}>
                 <ManageRooms />
               </RoleGuard>
             }
@@ -169,7 +176,7 @@ function App() {
           <Route
             path="showtimes"
             element={
-              <RoleGuard allowedRoles={['ADMIN', 'MANAGER', 'STAFF']}>
+              <RoleGuard allowedRoles={['ADMIN', 'MANAGER']}>
                 <ManageShowtimes />
               </RoleGuard>
             }
@@ -185,7 +192,7 @@ function App() {
           <Route
             path="promotions"
             element={
-              <RoleGuard allowedRoles={['ADMIN', 'MANAGER', 'STAFF']}>
+              <RoleGuard allowedRoles={['ADMIN', 'MANAGER']}>
                 <ManagePromotions />
               </RoleGuard>
             }
@@ -193,7 +200,7 @@ function App() {
           <Route
             path="accounts"
             element={
-              <RoleGuard allowedRoles={['ADMIN', 'MANAGER', 'STAFF']}>
+              <RoleGuard allowedRoles={['ADMIN', 'MANAGER']}>
                 <ManageAccounts />
               </RoleGuard>
             }

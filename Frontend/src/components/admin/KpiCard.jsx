@@ -25,7 +25,7 @@ export const KpiCard = ({
       <div className="min-w-0 space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{title}</p>
         <p className="font-headline text-xl sm:text-2xl font-bold text-white truncate">{value}</p>
-        {subtitle && <p className="text-xs text-slate-400 truncate">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-slate-400 leading-relaxed">{subtitle}</p>}
       </div>
       <div
         className={cn(

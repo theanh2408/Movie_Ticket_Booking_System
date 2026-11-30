@@ -34,6 +34,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<InvoiceDetail> InvoiceDetails { get; set; }
 
+    public virtual DbSet<Manager> Managers { get; set; }
+
     public virtual DbSet<Movie> Movies { get; set; }
 
     public virtual DbSet<Payment> Payments { get; set; }
@@ -47,6 +49,8 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<Showtime> Showtimes { get; set; }
 
     public virtual DbSet<ShowtimeSeat> ShowtimeSeats { get; set; }
+
+    public virtual DbSet<Staff> Staffs { get; set; }
 
     public virtual DbSet<Ticket> Tickets { get; set; }
 
@@ -66,6 +70,37 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.PasswordHash).HasMaxLength(255);
             entity.Property(e => e.Phone).HasMaxLength(20);
             entity.Property(e => e.Role).HasMaxLength(50);
+            entity.Property(e => e.Status).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<Manager>(entity =>
+        {
+            entity.ToTable("Manager");
+            entity.HasKey(e => e.ManagerId);
+            entity.Property(e => e.ManagerId).HasColumnName("ManagerID");
+            entity.Property(e => e.UserId).HasColumnName("UserID");
+            entity.Property(e => e.CinemaId).HasColumnName("CinemaID");
+            entity.HasOne(e => e.Account).WithOne(a => a.Manager)
+                .HasForeignKey<Manager>(e => e.UserId)
+                .HasConstraintName("FK_Manager_Account");
+            entity.HasOne(e => e.Cinema).WithMany()
+                .HasForeignKey(e => e.CinemaId)
+                .HasConstraintName("FK_Manager_Cinema");
+        });
+
+        modelBuilder.Entity<Staff>(entity =>
+        {
+            entity.ToTable("Staff");
+            entity.HasKey(e => e.StaffId);
+            entity.Property(e => e.StaffId).HasColumnName("StaffID");
+            entity.Property(e => e.UserId).HasColumnName("UserID");
+            entity.Property(e => e.CinemaId).HasColumnName("CinemaID");
+            entity.HasOne(e => e.Account).WithOne(a => a.Staff)
+                .HasForeignKey<Staff>(e => e.UserId)
+                .HasConstraintName("FK_Staff_Account");
+            entity.HasOne(e => e.Cinema).WithMany()
+                .HasForeignKey(e => e.CinemaId)
+                .HasConstraintName("FK_Staff_Cinema");
         });
 
         modelBuilder.Entity<Booking>(entity =>

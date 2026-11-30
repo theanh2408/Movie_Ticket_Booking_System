@@ -1,29 +1,20 @@
 import { Link } from 'react-router-dom';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
-import { useAdminMock } from '../../context/adminMockContextValue';
-import { useToast } from '../../context/toastContextValue';
 import { ROLE_LABELS } from '../../data/adminNavConfig';
 import { StatusBadge } from './StatusBadge';
 
 export const AdminHeader = ({ title, subtitle = '', onOpenMobileMenu }) => {
   const { currentUser, role } = useAdminAuth();
-  const { resetMockData } = useAdminMock();
-  const { info } = useToast();
-
-  const handleResetDemo = () => {
-    resetMockData();
-    info('Đã khôi phục toàn bộ dữ liệu mô phỏng (Mock State) về trạng thái gốc.', 'Dữ liệu Demo');
-  };
 
   return (
     <header className="admin-no-print sticky top-0 z-40 border-b border-white/10 admin-glass">
-      <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+      <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Mở menu quản trị"
-            className="inline-flex md:hidden items-center justify-center rounded-xl border border-white/10 bg-surface-container p-2 text-on-surface hover:bg-surface-high cursor-pointer admin-focus-ring"
+            className="inline-flex lg:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/10 bg-surface-container p-2 text-on-surface hover:bg-surface-high cursor-pointer admin-focus-ring shrink-0"
           >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
               menu
@@ -31,7 +22,7 @@ export const AdminHeader = ({ title, subtitle = '', onOpenMobileMenu }) => {
           </button>
 
           <div className="min-w-0">
-            <h1 className="font-headline text-base sm:text-lg font-bold text-white truncate">
+            <h1 className="font-headline text-sm sm:text-lg font-bold text-white leading-snug line-clamp-2 sm:truncate">
               {title}
             </h1>
             {subtitle && (
@@ -41,18 +32,6 @@ export const AdminHeader = ({ title, subtitle = '', onOpenMobileMenu }) => {
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            title="Khôi phục dữ liệu giả lập ban đầu"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-surface-container px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:border-white/25 transition-colors cursor-pointer admin-focus-ring"
-          >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-              restart_alt
-            </span>
-            <span className="hidden lg:inline">Reset Mock Data</span>
-          </button>
-
           <Link
             to="/admin/profile"
             className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-surface-low px-2.5 py-1.5 hover:border-white/25 transition-colors admin-focus-ring"
