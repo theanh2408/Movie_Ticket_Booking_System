@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+﻿import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Play,
@@ -618,8 +618,8 @@ export const Showtime = () => {
                 </h2>
                 <p className="text-sm text-gray-500 max-w-md mx-auto">
                   {selectedCinema
-                    ? `Hiện tại ${selectedCinema.cinemaName} chưa có lịch chiếu phù hợp vào ngày này. Vui lòng chọn ngày khác hoặc đổi cụm rạp trên thanh điều hướng.`
-                    : 'Hiện chưa có suất chiếu nào cho ngày đã chọn. Vui lòng chọn ngày khác hoặc chọn cụm rạp.'}
+                    ? `Hiện tại ${selectedCinema.cinemaName} chưa có lịch chiếu phù hợp vào ngày này. Vui lòng chọn ngày khác hoặc đổi rạp trên thanh điều hướng.`
+                    : 'Hiện chưa có suất chiếu nào cho ngày đã chọn. Vui lòng chọn ngày khác hoặc chọn rạp.'}
                 </p>
               </div>
             )}

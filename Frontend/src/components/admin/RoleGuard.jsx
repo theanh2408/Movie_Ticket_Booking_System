@@ -24,7 +24,6 @@ export const RoleGuard = ({ allowedRoles = [], children }) => {
         replace
         state={{
           returnUrl: location.pathname,
-          message: 'Vui lòng đăng nhập bằng tài khoản Quản trị hoặc Nhân viên.',
         }}
       />
     );

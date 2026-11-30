@@ -2,7 +2,7 @@ import { cn } from '../lib/cn';
 
 export const SeatIcon = ({
   seatId,
-  status = 'Available', // 'Available' | 'Selected' | 'Held' | 'Booked'
+  status = 'Available', // 'Available' | 'Selected' | 'Held' | 'Booked' | 'Disabled'
   heldByMe = false,
   price = 95000,
   disabled = false,
@@ -14,7 +14,8 @@ export const SeatIcon = ({
   const isSelected = normalized === 'selected';
   const isHeld = normalized === 'held';
   const isBooked = normalized === 'booked';
-  const isUnavailable = isBooked || isHeld;
+  const isDisabledStatus = normalized === 'disabled';
+  const isUnavailable = isBooked || isHeld || isDisabledStatus;
   const isDisabled = isUnavailable || disabled;
 
   const statusVariants = {
@@ -26,11 +27,15 @@ export const SeatIcon = ({
       'bg-amber-50 border-amber-400 text-amber-700 cursor-not-allowed',
     booked:
       'bg-[#FC2802] border-[#FC2802] text-white cursor-not-allowed',
+    disabled:
+      'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed line-through',
   };
 
   // Tooltip: với ghế Held của người khác KHÔNG hiển thị thời gian hết hạn giữ hay thông tin định danh
   const tooltipText = isBooked
     ? `Ghế ${seatId} - Đã được đặt`
+    : isDisabledStatus
+    ? `Ghế ${seatId} - Ghế bảo trì / tạm khóa`
     : isHeld
     ? heldByMe
       ? `Ghế ${seatId} - Đang được giữ trong phiên thanh toán của bạn`

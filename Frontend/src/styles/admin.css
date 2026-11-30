@@ -1,5 +1,17 @@
 /* Admin Subsystem Supplementary Styles (isolated from Customer CSS) */
 
+.admin-scope ::selection,
+.admin-scope::selection {
+  background-color: #3B82F6;
+  color: #FFFFFF;
+}
+
+.admin-scope ::-moz-selection,
+.admin-scope::-moz-selection {
+  background-color: #3B82F6;
+  color: #FFFFFF;
+}
+
 .admin-glass {
   background: rgba(23, 27, 38, 0.82);
   backdrop-filter: blur(14px);
@@ -22,13 +34,41 @@
 }
 
 @media print {
-  body {
+  html,
+  body,
+  #root,
+  .admin-scope {
     background: #ffffff !important;
     color: #111827 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  .admin-no-print {
+  .admin-no-print:not(:has(.admin-print-area)) {
     display: none !important;
+  }
+
+  body:has(.admin-print-area) .admin-scope *:not(:has(.admin-print-area)):not(.admin-print-area):not(.admin-print-area *) {
+    display: none !important;
+  }
+
+  body:has(.admin-print-area) .admin-scope *:has(.admin-print-area) {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   .admin-print-area {
@@ -39,6 +79,7 @@
     color: #111827 !important;
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     padding: 0 !important;
   }
 }

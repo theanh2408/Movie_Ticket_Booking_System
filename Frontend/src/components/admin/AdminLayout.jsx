@@ -9,7 +9,7 @@ export const AdminLayout = ({ title, subtitle = '', children }) => {
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="min-h-screen flex bg-surface text-on-surface selection:bg-primary selection:text-white">
+    <div className="admin-scope min-h-screen flex bg-surface text-on-surface">
       <AdminSidebar
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}

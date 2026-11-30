@@ -1,3 +1,5 @@
+using Backend.Common;
+using Backend.Constants;
 using Backend.DTOs;
 using Backend.Models;
 using Backend.Repositories;
@@ -23,7 +25,7 @@ public class MovieService
     {
         var title = request.Title?.Trim();
         var ageRating = request.AgeRating?.Trim();
-        var status = request.Status?.Trim();
+        var rawStatus = request.Status?.Trim();
 
         if (string.IsNullOrWhiteSpace(title) || title.Length > 255)
             throw new ArgumentException("Tên phim không hợp lệ.");
@@ -35,13 +37,15 @@ public class MovieService
         if (string.IsNullOrWhiteSpace(ageRating) || !allowedRatings.Contains(ageRating))
             throw new ArgumentException("AgeRating không hợp lệ.");
 
-        var allowedStatuses = new[] { "UPCOMING", "NOW_SHOWING", "ENDED", "COMING_SOON" };
-        if (string.IsNullOrWhiteSpace(status) || !allowedStatuses.Contains(status))
-            throw new ArgumentException("Status không hợp lệ.");
-
-        if (status == "COMING_SOON")
+        string status;
+        if (string.IsNullOrWhiteSpace(rawStatus))
         {
-            status = "UPCOMING";
+            status = ComputeMovieStatus(request.ReleaseDate);
+        }
+        else
+        {
+            status = MovieStatus.Normalize(rawStatus)
+                ?? throw new ArgumentException("Status không hợp lệ.");
         }
 
         string? savedPosterUrl = null;
@@ -161,8 +165,12 @@ public class MovieService
 
             if (!string.IsNullOrWhiteSpace(request.Status))
             {
-                var statusUpper = request.Status.Trim().ToUpperInvariant();
-                movie.Status = statusUpper == "COMING_SOON" ? "UPCOMING" : statusUpper;
+                movie.Status = MovieStatus.Normalize(request.Status)
+                    ?? throw new ArgumentException("Status không hợp lệ.");
+            }
+            else if (movie.Status != MovieStatus.Inactive)
+            {
+                movie.Status = ComputeMovieStatus(movie.ReleaseDate, movie.Showtimes);
             }
 
             // 2. Xử lý Poster cập nhật
@@ -265,6 +273,88 @@ public class MovieService
         CancellationToken cancellationToken = default)
     {
         return await _movieRepository.GetByIdAsync(movieId, cancellationToken);
+    }
+
+    public async Task<PagedResult<MovieResponseDto>> SearchAsync(
+        string? keyword,
+        string? status,
+        int? genreId,
+        string? ageRating,
+        PageQuery paging,
+        CancellationToken ct = default)
+    {
+        var (items, total) = await _movieRepository.SearchAsync(keyword, status, genreId, ageRating, paging, ct);
+        return PagedResult<MovieResponseDto>.Create(items.Select(ToResponseDto).ToList(), total, paging);
+    }
+
+    public async Task<MovieResponseDto> UpdateStatusAsync(int id, string status, CancellationToken ct = default)
+    {
+        var normalized = MovieStatus.Normalize(status)
+            ?? throw new BadRequestException($"Trạng thái không hợp lệ. Chỉ chấp nhận: {string.Join(", ", MovieStatus.All)}");
+
+        var movie = await _movieRepository.GetForUpdateAsync(id, ct)
+            ?? throw new NotFoundException("Không tìm thấy phim");
+
+        if (normalized is MovieStatus.Ended or MovieStatus.Inactive
+            && await _movieRepository.HasUpcomingShowtimesAsync(id, ct))
+        {
+            throw new BadRequestException("Phim đang có suất chiếu sắp tới, không thể chuyển sang trạng thái ngừng chiếu.");
+        }
+
+        movie.Status = normalized;
+        await _movieRepository.SaveAsync(ct);
+        return ToResponseDto(movie);
+    }
+
+    private static MovieResponseDto ToResponseDto(Movie m) => new()
+    {
+        MovieId = m.MovieId,
+        Title = m.Title,
+        Description = m.Description,
+        Duration = m.Duration,
+        PosterUrl = m.PosterUrl,
+        TrailerUrl = m.TrailerUrl,
+        AgeRating = m.AgeRating,
+        ReleaseDate = m.ReleaseDate,
+        Status = m.Status,
+        Genres = m.Genres.Select(g => g.GenreName ?? "").Where(n => n != "").ToList()
+    };
+
+    /// <summary>
+    /// Tự động xác định trạng thái phim dựa trên ngày khởi chiếu và lịch chiếu.
+    /// </summary>
+    public static string ComputeMovieStatus(DateOnly? releaseDate, IEnumerable<Showtime>? showtimes = null)
+    {
+        var now = VietnamTime.Now;
+        var today = DateOnly.FromDateTime(now);
+        var nowTime = TimeOnly.FromDateTime(now);
+
+        var showtimeList = showtimes?.ToList() ?? [];
+        var hasActiveTodayOrEarlier = showtimeList.Any(s =>
+            s.Status == ShowtimeStatus.Active &&
+            s.Date != null &&
+            s.Date <= today);
+
+        if (releaseDate.HasValue && releaseDate.Value > today)
+        {
+            return hasActiveTodayOrEarlier ? MovieStatus.NowShowing : MovieStatus.ComingSoon;
+        }
+
+        if (showtimeList.Count > 0)
+        {
+            var hasActiveUpcoming = showtimeList.Any(s =>
+                s.Status == ShowtimeStatus.Active &&
+                s.Date != null &&
+                s.StartHour != null &&
+                (s.Date > today || (s.Date == today && s.StartHour > nowTime)));
+
+            if (!hasActiveUpcoming)
+            {
+                return MovieStatus.Ended;
+            }
+        }
+
+        return MovieStatus.NowShowing;
     }
 
     private static bool IsValidUrl(string? value)

@@ -7,7 +7,7 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/admin/movies")]
-[Authorize(Roles = "ADMIN")]
+[Authorize(Roles = "Admin,ADMIN")]
 public class MoviesController : ControllerBase
 {
     private readonly MovieService _movieService;
@@ -251,4 +251,23 @@ public class MoviesController : ControllerBase
             });
         }
     }
+
+    /// <summary>Danh sách phim phân trang + lọc dành cho Admin</summary>
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<MovieResponseDto>>> SearchMovies(
+        [FromQuery] string? keyword,
+        [FromQuery] string? status,
+        [FromQuery] int? genreId,
+        [FromQuery] string? ageRating,
+        [FromQuery] PageQuery paging,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _movieService.SearchAsync(keyword, status, genreId, ageRating, paging, cancellationToken));
+
+    /// <summary>Cập nhật trạng thái phim: ComingSoon | NowShowing | Ended | Inactive</summary>
+    [HttpPatch("{movieId:int}/status")]
+    public async Task<ActionResult<MovieResponseDto>> UpdateStatus(
+        int movieId,
+        [FromBody] StatusDto dto,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _movieService.UpdateStatusAsync(movieId, dto.Status, cancellationToken));
 }

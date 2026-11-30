@@ -1,4 +1,4 @@
-import { computeEndHour, formatDateVN, timeToMinutes } from './adminFormatters';
+﻿import { computeEndHour, formatDateVN, timeToMinutes } from './adminFormatters';
 
 export const ALLOWED_AGE_RATINGS = ['P', 'K', 'C13', 'C16', 'C18', 'T13', 'T16', 'T18'];
 export const ALLOWED_MOVIE_STATUSES = ['NOW_SHOWING', 'COMING_SOON', 'UPCOMING', 'ENDED'];
@@ -43,10 +43,6 @@ export function validateMovieForm(values) {
     errors.AgeRating = 'Vui lòng chọn phân loại độ tuổi hợp lệ.';
   }
 
-  if (!ALLOWED_MOVIE_STATUSES.includes(values.Status)) {
-    errors.Status = 'Vui lòng chọn trạng thái phim.';
-  }
-
   if (!values.ReleaseDate) {
     errors.ReleaseDate = 'Vui lòng chọn ngày khởi chiếu.';
   }
@@ -70,21 +66,21 @@ export function validateCinemaForm(values, existingCinemas = [], editingId = nul
   const errors = {};
   const name = String(values.CinemaName || '').trim();
   if (!name) {
-    errors.CinemaName = 'Tên cụm rạp không được để trống.';
+    errors.CinemaName = 'Tên rạp không được để trống.';
   } else if (name.length > 150) {
-    errors.CinemaName = 'Tên cụm rạp tối đa 150 ký tự.';
+    errors.CinemaName = 'Tên rạp tối đa 150 ký tự.';
   } else {
     const duplicate = existingCinemas.some(
       (c) => c.CinemaID !== editingId && c.CinemaName.trim().toLowerCase() === name.toLowerCase()
     );
     if (duplicate) {
-      errors.CinemaName = 'Tên cụm rạp đã tồn tại.';
+      errors.CinemaName = 'Tên rạp đã tồn tại.';
     }
   }
 
   const address = String(values.Address || '').trim();
   if (!address) {
-    errors.Address = 'Địa chỉ cụm rạp không được để trống.';
+    errors.Address = 'Địa chỉ rạp không được để trống.';
   } else if (address.length > 255) {
     errors.Address = 'Địa chỉ tối đa 255 ký tự.';
   }
@@ -96,7 +92,7 @@ export function validateRoomForm(values, existingRooms = [], editingId = null) {
   const errors = {};
   const cinemaId = Number(values.CinemaID);
   if (!cinemaId) {
-    errors.CinemaID = 'Vui lòng chọn cụm rạp trực thuộc.';
+    errors.CinemaID = 'Vui lòng chọn rạp trực thuộc.';
   }
 
   const name = String(values.RoomName || '').trim();
@@ -112,7 +108,7 @@ export function validateRoomForm(values, existingRooms = [], editingId = null) {
         r.RoomName.trim().toLowerCase() === name.toLowerCase()
     );
     if (duplicate) {
-      errors.RoomName = 'Tên phòng đã tồn tại trong cụm rạp này. Vui lòng đặt tên khác.';
+      errors.RoomName = 'Tên phòng đã tồn tại trong rạp này. Vui lòng đặt tên khác.';
     }
   }
 
@@ -292,7 +288,7 @@ export function validateAccountForm(values, existingAccounts = [], editingId = n
   }
 
   if ((values.Role === 'MANAGER' || values.Role === 'STAFF') && !values.cinemaId) {
-    errors.cinemaId = 'Vui lòng chọn cụm rạp trực thuộc.';
+    errors.cinemaId = 'Vui lòng chọn rạp trực thuộc.';
   }
 
   if (requirePassword || values.password) {

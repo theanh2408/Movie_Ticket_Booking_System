@@ -49,16 +49,16 @@ export const PosStepper = ({
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors',
                 state === 'done' && 'bg-emerald-600/15 text-emerald-300',
-                state === 'active' && 'bg-red-600/20 text-red-200 ring-1 ring-red-500/40',
-                state === 'pending' && 'text-slate-500'
+                state === 'active' && 'bg-[#3B82F6]/15 text-blue-200 ring-1 ring-[#3B82F6]/45',
+                state === 'pending' && 'text-slate-400'
               )}
             >
               <span
                 className={cn(
                   'inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold shrink-0',
-                  state === 'done' && 'bg-emerald-600 text-white',
-                  state === 'active' && 'bg-red-600 text-white',
-                  state === 'pending' && 'bg-slate-800 text-slate-400'
+                  state === 'done' && 'bg-emerald-600/80 text-white',
+                  state === 'active' && 'bg-[#3B82F6]/25 text-blue-200 border border-[#3B82F6]/50',
+                  state === 'pending' && 'bg-slate-800 text-slate-300'
                 )}
               >
                 {state === 'done' ? <Check className="size-2.5" strokeWidth={3} /> : step.id}
@@ -66,7 +66,7 @@ export const PosStepper = ({
               <span className="whitespace-nowrap">{step.label}</span>
             </div>
             {idx < STEPS.length - 1 && (
-              <ChevronRight className="size-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+              <ChevronRight className="size-3.5 text-slate-500 shrink-0" aria-hidden="true" />
             )}
           </div>
         );

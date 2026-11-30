@@ -15,7 +15,7 @@ export const ErrorSummary = ({
     }
   }, [submitCount, entries.length]);
 
-  if (entries.length === 0) return null;
+  if (submitCount <= 0 || entries.length === 0) return null;
 
   const handleJump = (e, fieldId) => {
     e.preventDefault();

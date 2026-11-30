@@ -18,19 +18,23 @@ export const FormModal = ({
   footer = null,
 }) => {
   const panelRef = useRef(null);
+  const bodyRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return undefined;
     previousFocusRef.current = document.activeElement;
     const focusTimer = setTimeout(() => {
-      if (panelRef.current) {
-        const firstFocusable = panelRef.current.querySelector(
+      const container = bodyRef.current || panelRef.current;
+      if (container) {
+        const firstFocusable = container.querySelector(
           'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'
         );
         if (firstFocusable) {
           firstFocusable.focus();
-        } else {
+        } else if (panelRef.current) {
           panelRef.current.focus();
         }
       }
@@ -39,7 +43,7 @@ export const FormModal = ({
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current?.();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -50,7 +54,7 @@ export const FormModal = ({
         previousFocusRef.current.focus();
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -91,7 +95,7 @@ export const FormModal = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
 
         {footer && (
           <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-white/10 bg-surface-lowest/70 px-5 py-3.5 sm:px-6 rounded-b-3xl">

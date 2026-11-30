@@ -93,6 +93,36 @@ const STATUS_STYLE_MAP = {
     icon: 'currency_exchange',
     classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
   },
+  REFUNDPENDING: {
+    label: 'Chờ hoàn tiền',
+    icon: 'currency_exchange',
+    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  },
+  REFUND_PENDING: {
+    label: 'Chờ hoàn tiền',
+    icon: 'currency_exchange',
+    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  },
+  ISSUED: {
+    label: 'Đã phát hành',
+    icon: 'receipt_long',
+    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  },
+  UNUSED: {
+    label: 'Chưa sử dụng',
+    icon: 'confirmation_number',
+    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  },
+  USED: {
+    label: 'Đã sử dụng',
+    icon: 'check_circle',
+    classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
+  },
+  EXPIRED_PROMO: {
+    label: 'Đã hết hạn',
+    icon: 'event_busy',
+    classes: 'bg-red-500/15 text-red-300 border-red-500/35',
+  },
   VALID: {
     label: 'Vé hợp lệ',
     icon: 'confirmation_number',
@@ -153,11 +183,13 @@ const STATUS_STYLE_MAP = {
 };
 
 export const StatusBadge = ({ status, label, icon, className = '', size = 'sm' }) => {
-  const cfg = STATUS_STYLE_MAP[status] || {
-    label: status || '—',
-    icon: 'info',
-    classes: 'bg-white/10 text-on-surface border-white/15',
-  };
+  const cfg =
+    STATUS_STYLE_MAP[status] ||
+    STATUS_STYLE_MAP[String(status || '').toUpperCase()] || {
+      label: status || '—',
+      icon: 'info',
+      classes: 'bg-white/10 text-on-surface border-white/15',
+    };
 
   const finalLabel = label || cfg.label;
   const finalIcon = icon || cfg.icon;

@@ -1,4 +1,6 @@
+using System.Data;
 using System.Text.Json;
+using Backend.Common;
 using Backend.Constants;
 using Backend.Data;
 using Backend.Models;
@@ -12,18 +14,24 @@ namespace Backend.Controllers;
 // intentionally not exposed yet, per the current customer-backend scope.
 [ApiController]
 [Route("api/ticket-checking")]
-[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
+[Authorize(Roles = AppRoles.AdminManagerStaff)]
 public class TicketCheckingController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly ICurrentUser _current;
 
-    public TicketCheckingController(ApplicationDbContext context) => _context = context;
+    public TicketCheckingController(ApplicationDbContext context, ICurrentUser current)
+    {
+        _context = context;
+        _current = current;
+    }
 
     [HttpGet("qr/{token}")]
     public async Task<IActionResult> ScanQr(string token, CancellationToken cancellationToken)
     {
         var qr = await LoadQrAsync(token, cancellationToken);
         if (qr == null) return NotFound(new { success = false, message = "Không tìm thấy QR Token." });
+        EnsureBookingCinemaAccess(qr.Booking);
         if (qr.Status != "Active") return Conflict(new { success = false, message = "QR Token đã bị vô hiệu hóa hoặc đã được in vé." });
 
         var validationError = ValidateBooking(qr.Booking);
@@ -35,9 +43,10 @@ public class TicketCheckingController : ControllerBase
     [HttpPost("qr/{token}/print")]
     public async Task<IActionResult> ConfirmPrint(string token, CancellationToken cancellationToken)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var qr = await LoadQrAsync(token, cancellationToken);
         if (qr == null) return NotFound(new { success = false, message = "Không tìm thấy QR Token." });
+        EnsureBookingCinemaAccess(qr.Booking);
 
         var validationError = ValidateBooking(qr.Booking);
         if (validationError != null) return Conflict(new { success = false, message = validationError });
@@ -82,6 +91,7 @@ public class TicketCheckingController : ControllerBase
         if (string.IsNullOrWhiteSpace(normalizedToken)) return null;
         return await _context.BookingQRs
             .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Showtime!).ThenInclude(s => s.Movie)
+            .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Showtime!).ThenInclude(s => s.Room)
             .Include(q => q.Booking!).ThenInclude(b => b.Payments)
             .Include(q => q.Booking!).ThenInclude(b => b.Customer!).ThenInclude(c => c.User)
             .FirstOrDefaultAsync(q => q.Token == normalizedToken, cancellationToken);
@@ -125,6 +135,14 @@ public class TicketCheckingController : ControllerBase
         }
 
         return trimmed;
+    }
+
+    private void EnsureBookingCinemaAccess(Booking? booking)
+    {
+        var cinemaId = booking?.Tickets
+            .Select(t => t.ShowtimeSeat?.Showtime?.Room?.CinemaId)
+            .FirstOrDefault(id => id.HasValue);
+        _current.EnsureCinemaAccess(cinemaId);
     }
 
     private static string? ValidateBooking(Booking? booking)

@@ -179,9 +179,13 @@ public class AuthService
         await connection.OpenAsync();
 
         const string sql = """
-            SELECT a.UserID, a.FullName, a.Email, a.PasswordHash, a.Role, a.Status, c.CustomerID
+            SELECT a.UserID, a.FullName, a.Email, a.PasswordHash, a.Role, a.Status,
+                   c.CustomerID,
+                   COALESCE(m.CinemaID, s.CinemaID) AS CinemaID
             FROM dbo.Account a
             LEFT JOIN dbo.Customer c ON a.UserID = c.UserID
+            LEFT JOIN dbo.Manager m ON a.UserID = m.UserID
+            LEFT JOIN dbo.Staff s ON a.UserID = s.UserID
             WHERE a.Email = @Email;
             """;
 
@@ -209,7 +213,7 @@ public class AuthService
         var passwordHash = reader["PasswordHash"] as string;
 
         if (string.IsNullOrEmpty(passwordHash) ||
-            !BCrypt.Net.BCrypt.Verify(
+            !Backend.Common.PasswordHasher.Verify(
                 request.Password, passwordHash))
         {
             return null;
@@ -219,6 +223,9 @@ public class AuthService
         var customerId = reader["CustomerID"] == DBNull.Value
             ? (int?)null
             : Convert.ToInt32(reader["CustomerID"]);
+        var cinemaId = reader["CinemaID"] == DBNull.Value
+            ? (int?)null
+            : Convert.ToInt32(reader["CinemaID"]);
         var fullName = reader["FullName"] as string;
         var email = reader["Email"] as string ?? "";
         var role = reader["Role"] as string ?? "CUSTOMER";
@@ -240,14 +247,21 @@ public class AuthService
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, userId.ToString()),
+            new("sub", userId.ToString()),
             new(ClaimTypes.Name, fullName ?? ""),
             new(ClaimTypes.Email, email),
-            new(ClaimTypes.Role, role)
+            new(ClaimTypes.Role, role),
+            new("role", role)
         };
 
         if (customerId.HasValue)
         {
             claims.Add(new Claim("customerId", customerId.Value.ToString()));
+        }
+
+        if (cinemaId.HasValue)
+        {
+            claims.Add(new Claim("cinemaId", cinemaId.Value.ToString()));
         }
 
         var signingKey = new SymmetricSecurityKey(
@@ -268,6 +282,7 @@ public class AuthService
         {
             userId,
             customerId,
+            cinemaId,
             fullName,
             email,
             role,

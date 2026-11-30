@@ -1,16 +1,65 @@
+﻿using Backend.Common;
+using Backend.Constants;
 using Backend.Data;
+using Backend.DTOs;
 using Backend.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Repositories;
 
-public class MovieRepository
+public interface IMovieRepository
+{
+    Task<(List<Movie> Items, int Total)> SearchAsync(string? keyword, string? status, int? genreId, string? ageRating, PageQuery paging, CancellationToken ct = default);
+    Task<Movie?> GetByIdAsync(int movieId, CancellationToken ct = default);
+    Task<Movie?> GetForUpdateAsync(int id, CancellationToken ct = default);
+    Task<bool> TitleExistsAsync(string title, int? exceptMovieId = null, CancellationToken ct = default);
+    Task<int> CountExistingGenresAsync(List<int> genreIds, CancellationToken ct = default);
+    Task<bool> HasShowtimesAsync(int movieId, CancellationToken ct = default);
+    Task<bool> HasUpcomingShowtimesAsync(int movieId, CancellationToken ct = default);
+    Task<Movie> AddAsync(Movie movie, IReadOnlyCollection<int> genreIds, CancellationToken cancellationToken = default);
+    Task<Movie> UpdateAsync(Movie movie, IReadOnlyCollection<int>? genreIds, CancellationToken cancellationToken = default);
+    Task DeleteAsync(Movie movie, CancellationToken cancellationToken = default);
+    Task<bool> ExistsAsync(int movieId, CancellationToken cancellationToken = default);
+    Task SaveAsync(CancellationToken ct = default);
+}
+
+public class MovieRepository : IMovieRepository
 {
     private readonly ApplicationDbContext _context;
 
     public MovieRepository(ApplicationDbContext context)
     {
         _context = context;
+    }
+
+    public async Task<(List<Movie> Items, int Total)> SearchAsync(
+        string? keyword, string? status, int? genreId, string? ageRating, PageQuery paging, CancellationToken ct = default)
+    {
+        var q = _context.Movies
+            .Include(m => m.Genres)
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var k = keyword.Trim();
+            q = q.Where(m => m.Title!.Contains(k));
+        }
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(m => m.Status == status);
+        if (!string.IsNullOrWhiteSpace(ageRating)) q = q.Where(m => m.AgeRating == ageRating);
+        if (genreId.HasValue) q = q.Where(m => m.Genres.Any(g => g.GenreId == genreId));
+
+        var desc = paging.IsDesc(true);
+        IOrderedQueryable<Movie> ordered = paging.GetSortKey() switch
+        {
+            null or "id" => q.By(m => m.MovieId, desc),
+            "title" => q.By(m => m.Title, desc),
+            "releasedate" => q.By(m => m.ReleaseDate, desc),
+            "duration" => q.By(m => m.Duration, desc),
+            "status" => q.By(m => m.Status, desc),
+            _ => throw PagingExtensions.UnknownSort("id, title, releaseDate, duration, status")
+        };
+        return await ordered.ThenBy(m => m.MovieId).ToPagedAsync(paging, ct);
     }
 
     public async Task<Movie> AddAsync(
@@ -23,25 +72,19 @@ public class MovieRepository
             throw new ArgumentException("Danh sách thể loại không hợp lệ.");
         }
 
-        // Loại bỏ GenreId trùng lặp.
         var uniqueGenreIds = genreIds.Distinct().ToList();
 
-        // Kiểm tra các thể loại có tồn tại trong database không.
         var genres = await _context.Genres
             .Where(g => uniqueGenreIds.Contains(g.GenreId))
             .ToListAsync(cancellationToken);
 
         if (genres.Count != uniqueGenreIds.Count)
         {
-            throw new ArgumentException(
-                "Một hoặc nhiều thể loại không tồn tại.");
+            throw new ArgumentException("Một hoặc nhiều thể loại không tồn tại.");
         }
 
-        // Liên kết phim với các thể loại đã chọn.
         movie.Genres = genres;
-
         _context.Movies.Add(movie);
-
         await _context.SaveChangesAsync(cancellationToken);
 
         return movie;
@@ -49,12 +92,36 @@ public class MovieRepository
 
     public async Task<Movie?> GetByIdAsync(
         int movieId,
-        CancellationToken cancellationToken = default)
+        CancellationToken ct = default)
     {
         return await _context.Movies
             .Include(m => m.Genres)
             .Include(m => m.Showtimes)
-            .FirstOrDefaultAsync(m => m.MovieId == movieId, cancellationToken);
+            .FirstOrDefaultAsync(m => m.MovieId == movieId, ct);
+    }
+
+    public Task<Movie?> GetForUpdateAsync(int id, CancellationToken ct = default) =>
+        _context.Movies
+            .Include(m => m.Genres)
+            .FirstOrDefaultAsync(m => m.MovieId == id, ct);
+
+    public Task<bool> TitleExistsAsync(string title, int? exceptMovieId = null, CancellationToken ct = default) =>
+        _context.Movies.AnyAsync(m => m.Title == title && (exceptMovieId == null || m.MovieId != exceptMovieId), ct);
+
+    public Task<int> CountExistingGenresAsync(List<int> genreIds, CancellationToken ct = default) =>
+        _context.Genres.CountAsync(g => genreIds.Contains(g.GenreId), ct);
+
+    public Task<bool> HasShowtimesAsync(int movieId, CancellationToken ct = default) =>
+        _context.Showtimes.AnyAsync(s => s.MovieId == movieId, ct);
+
+    public Task<bool> HasUpcomingShowtimesAsync(int movieId, CancellationToken ct = default)
+    {
+        var now = AppClock.LocalNow;
+        var today = DateOnly.FromDateTime(now);
+        var time = TimeOnly.FromDateTime(now);
+        return _context.Showtimes.AnyAsync(s => s.MovieId == movieId
+            && s.Status != ShowtimeStatus.Cancelled
+            && (s.Date > today || (s.Date == today && s.StartHour > time)), ct);
     }
 
     public async Task<Movie> UpdateAsync(
@@ -102,4 +169,6 @@ public class MovieRepository
         return await _context.Movies
             .AnyAsync(m => m.MovieId == movieId, cancellationToken);
     }
+
+    public Task SaveAsync(CancellationToken ct = default) => _context.SaveChangesAsync(ct);
 }

@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { PermissionGate } from '../../components/admin/PermissionGate';
@@ -6,14 +6,14 @@ import { FilterBar } from '../../components/admin/FilterBar';
 import { DataTable } from '../../components/admin/DataTable';
 import { StatusBadge } from '../../components/admin/StatusBadge';
 import { FormModal } from '../../components/admin/FormModal';
-import { DetailDrawer } from '../../components/admin/DetailDrawer';
 import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { SeatMapGrid } from '../../components/admin/SeatMapGrid';
 import { DateInput } from '../../components/DateInput';
+import adminApi from '../../api/adminApi';
+import { getApiErrorMessage } from '../../services/adminAxiosClient';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
-import { useAdminMock } from '../../context/adminMockContextValue';
 import { useToast } from '../../context/toastContextValue';
 import {
   addDaysISO,
@@ -27,6 +27,13 @@ import {
 import { validateShowtimeForm } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
 
+function normalizeShowtimeStatus(status) {
+  const s = String(status || '').toUpperCase();
+  if (s === 'ACTIVE' || s === 'OPEN') return 'OPEN';
+  if (s === 'CANCELLED' || s === 'CANCELED') return 'CANCELLED';
+  return 'CLOSED';
+}
+
 const SHOWTIME_FIELD_LABELS = {
   MovieID: 'Phim chiếu',
   RoomID: 'Phòng chiếu',
@@ -38,12 +45,17 @@ const SHOWTIME_FIELD_LABELS = {
 export const ManageShowtimes = () => {
   const navigate = useNavigate();
   const { role, assignedCinemaId } = useAdminAuth();
-  const { db, createShowtime, updateShowtime, cancelShowtime } = useAdminMock();
   const { success, error: toastError } = useToast();
 
   const isAdmin = role === 'ADMIN';
   const canEdit = role === 'ADMIN' || role === 'MANAGER';
   const today = getTodayISO();
+
+  const [cinemas, setCinemas] = useState([]);
+  const [movies, setMovies] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [showtimes, setShowtimes] = useState([]);
+  const [drawerSeats, setDrawerSeats] = useState([]);
 
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'timeline'
   const [dateFilter, setDateFilter] = useState(today);
@@ -72,6 +84,103 @@ export const ManageShowtimes = () => {
   const [seatDrawerShowtime, setSeatDrawerShowtime] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
 
+  const loadData = useCallback(async () => {
+    try {
+      const [cinemasRes, moviesRes, roomsRes, showtimesRes] = await Promise.all([
+        adminApi.getCinemas(),
+        isAdmin
+          ? adminApi.getAdminMovies({ page: 1, pageSize: 100 })
+          : adminApi.getPublicMovies({ page: 1, pageSize: 100 }),
+        canEdit
+          ? adminApi.getRooms({ page: 1, pageSize: 100 })
+          : assignedCinemaId
+            ? adminApi.getPublicCinemaRooms(assignedCinemaId)
+            : Promise.resolve([]),
+        canEdit
+          ? adminApi.getAdminShowtimes({ page: 1, pageSize: 100 })
+          : adminApi.getPublicShowtimes({
+              ...(assignedCinemaId ? { cinemaId: assignedCinemaId } : {}),
+              page: 1,
+              pageSize: 100,
+            }),
+      ]);
+
+      const normCinemas = (Array.isArray(cinemasRes) ? cinemasRes : []).map((c) => ({
+        CinemaID: c.cinemaId,
+        CinemaName: c.cinemaName || '',
+      }));
+      setCinemas(normCinemas);
+
+      const rawMovies = Array.isArray(moviesRes?.items)
+        ? moviesRes.items
+        : Array.isArray(moviesRes?.data?.items)
+          ? moviesRes.data.items
+          : Array.isArray(moviesRes?.data)
+            ? moviesRes.data
+            : Array.isArray(moviesRes)
+              ? moviesRes
+              : [];
+      setMovies(
+        rawMovies.map((m) => ({
+          MovieID: m.movieId,
+          Title: m.title || '',
+          Duration: m.duration || 120,
+          Status: String(m.status || '').toUpperCase().includes('END') ? 'ENDED' : 'NOW_SHOWING',
+        }))
+      );
+
+      const rawRooms = Array.isArray(roomsRes?.items)
+        ? roomsRes.items
+        : Array.isArray(roomsRes?.data)
+          ? roomsRes.data
+          : Array.isArray(roomsRes)
+            ? roomsRes
+            : [];
+      setRooms(
+        rawRooms.map((r) => ({
+          RoomID: r.roomId,
+          RoomName: r.roomName || '',
+          CinemaID: r.cinemaId ?? assignedCinemaId,
+          Status: String(r.status || 'Active').toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'MAINTENANCE',
+          seatCount: r.seatCount ?? 0,
+        }))
+      );
+
+      const rawSt = Array.isArray(showtimesRes?.items)
+        ? showtimesRes.items
+        : Array.isArray(showtimesRes?.data)
+          ? showtimesRes.data
+          : Array.isArray(showtimesRes)
+            ? showtimesRes
+            : [];
+      setShowtimes(
+        rawSt.map((s) => ({
+          ShowtimeID: s.showtimeId,
+          CinemaID: s.cinemaId,
+          CinemaName: s.cinemaName || '',
+          RoomID: s.roomId,
+          RoomName: s.roomName || '',
+          MovieID: s.movieId,
+          MovieTitle: s.movieTitle || '',
+          Date: s.date ? String(s.date).slice(0, 10) : '',
+          Start_hour: s.startTime ? String(s.startTime).slice(0, 5) : '00:00',
+          BasePrice: Number(s.basePrice || 0),
+          Status: normalizeShowtimeStatus(s.status),
+          bookedTickets: s.bookedTickets ?? 0,
+        }))
+      );
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể tải danh sách suất chiếu.'));
+    }
+  }, [assignedCinemaId, canEdit, isAdmin, toastError]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      loadData();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadData]);
+
   const effectiveCinemaId =
     !isAdmin && assignedCinemaId
       ? Number(assignedCinemaId)
@@ -80,41 +189,32 @@ export const ManageShowtimes = () => {
         : Number(cinemaFilter);
 
   const scopedRooms = useMemo(
-    () => db.rooms.filter((r) => (effectiveCinemaId ? r.CinemaID === effectiveCinemaId : true)),
-    [db.rooms, effectiveCinemaId]
+    () => rooms.filter((r) => (effectiveCinemaId ? r.CinemaID === effectiveCinemaId : true)),
+    [rooms, effectiveCinemaId]
   );
 
   const enrichedShowtimes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return db.showtimes
+    return showtimes
       .map((s) => {
-        const movie = db.movies.find((m) => m.MovieID === s.MovieID);
-        const room = db.rooms.find((r) => r.RoomID === s.RoomID);
-        const cinema = room ? db.cinemas.find((c) => c.CinemaID === room.CinemaID) : null;
-        const ssList = db.showtimeSeats.filter((x) => x.ShowtimeID === s.ShowtimeID);
-        const ssIds = new Set(ssList.map((x) => x.Showtime_SeatID));
-        const activeTickets = db.tickets.filter(
-          (t) =>
-            ssIds.has(t.Showtime_SeatID) &&
-            (t.Status === 'VALID' || t.Status === 'PRINTED' || t.Status === 'HELD')
-        );
-        const soldCount = ssList.filter((x) => x.Status === 'BOOKED').length;
-        const heldCount = ssList.filter((x) => x.Status === 'HELD').length;
+        const movie = movies.find((m) => m.MovieID === s.MovieID);
+        const room = rooms.find((r) => r.RoomID === s.RoomID);
+        const cinema = cinemas.find((c) => c.CinemaID === (s.CinemaID ?? room?.CinemaID));
         const screeningEnd = computeScreeningEndHour(s.Start_hour, movie?.Duration || 120);
         const readyEnd = computeEndHour(s.Start_hour, movie?.Duration || 120);
 
         return {
           ...s,
-          movieTitle: movie?.Title || '—',
+          movieTitle: s.MovieTitle || movie?.Title || '—',
           movieDuration: movie?.Duration || 120,
-          roomName: room?.RoomName || '—',
-          cinemaId: room?.CinemaID || null,
-          cinemaName: cinema?.CinemaName || '—',
-          soldCount,
-          heldCount,
-          capacity: ssList.length,
-          activeTicketsCount: activeTickets.length,
-          activeTicketsTotal: activeTickets.reduce((sum, t) => sum + Number(t.Price || 0), 0),
+          roomName: s.RoomName || room?.RoomName || '—',
+          cinemaId: s.CinemaID ?? room?.CinemaID ?? null,
+          cinemaName: s.CinemaName || cinema?.CinemaName || '—',
+          soldCount: s.bookedTickets || 0,
+          heldCount: 0,
+          capacity: room?.seatCount || 0,
+          activeTicketsCount: s.bookedTickets || 0,
+          activeTicketsTotal: (s.bookedTickets || 0) * Number(s.BasePrice || 0),
           screeningEnd,
           readyEnd,
         };
@@ -134,19 +234,7 @@ export const ManageShowtimes = () => {
         return true;
       })
       .sort((a, b) => `${a.Date} ${a.Start_hour}`.localeCompare(`${b.Date} ${b.Start_hour}`));
-  }, [
-    dateFilter,
-    db.cinemas,
-    db.movies,
-    db.rooms,
-    db.showtimeSeats,
-    db.showtimes,
-    db.tickets,
-    effectiveCinemaId,
-    movieFilter,
-    search,
-    statusFilter,
-  ]);
+  }, [cinemas, dateFilter, effectiveCinemaId, movieFilter, movies, rooms, search, showtimes, statusFilter]);
 
   const dateButtons = [
     { value: today, label: 'Hôm nay' },
@@ -156,7 +244,7 @@ export const ManageShowtimes = () => {
   ];
 
   const openCreateModal = () => {
-    const firstActiveMovie = db.movies.find((m) => m.Status !== 'ENDED');
+    const firstActiveMovie = movies.find((m) => m.Status !== 'ENDED');
     const firstActiveRoom = scopedRooms.find((r) => r.Status === 'ACTIVE');
     setEditingShowtime(null);
     setFormValues({
@@ -190,26 +278,22 @@ export const ManageShowtimes = () => {
   const runValidation = (nextVals) =>
     validateShowtimeForm({
       values: nextVals,
-      movies: db.movies,
-      rooms: db.rooms,
-      existingShowtimes: db.showtimes,
+      movies,
+      rooms,
+      existingShowtimes: showtimes,
       editingId: editingShowtime?.ShowtimeID || null,
     });
 
   const handleFieldChange = (name, val) => {
     const next = { ...formValues, [name]: val };
     setFormValues(next);
-    if (touched[name] || submitCount > 0) {
-      setErrors(runValidation(next));
-    }
   };
 
   const handleFieldBlur = (name) => {
     setTouched((p) => ({ ...p, [name]: true }));
-    setErrors(runValidation(formValues));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setTouched({
       MovieID: true,
@@ -223,48 +307,125 @@ export const ManageShowtimes = () => {
     setSubmitCount((c) => c + 1);
     if (Object.keys(errs).length > 0) return;
 
-    const res = editingShowtime
-      ? updateShowtime(editingShowtime.ShowtimeID, formValues)
-      : createShowtime(formValues);
-    if (res.ok) {
-      success(res.message);
+    const startHourStr =
+      formValues.Start_hour.length === 5 ? `${formValues.Start_hour}:00` : formValues.Start_hour;
+
+    try {
+      if (editingShowtime) {
+        await adminApi.updateShowtime(editingShowtime.ShowtimeID, {
+          roomId: Number(formValues.RoomID),
+          basePrice: Number(formValues.BasePrice),
+        });
+        if (
+          formValues.Date !== editingShowtime.Date ||
+          formValues.Start_hour !== formatTimeShort(editingShowtime.Start_hour)
+        ) {
+          await adminApi.updateShowtimeStartTime(editingShowtime.ShowtimeID, {
+            date: formValues.Date,
+            startHour: startHourStr,
+          });
+        }
+        success('Cập nhật suất chiếu thành công.');
+      } else {
+        await adminApi.createShowtime({
+          movieId: Number(formValues.MovieID),
+          roomId: Number(formValues.RoomID),
+          date: formValues.Date,
+          startHour: startHourStr,
+          basePrice: Number(formValues.BasePrice),
+        });
+        success('Tạo suất chiếu mới thành công.');
+      }
       setFormOpen(false);
-    } else {
-      toastError(res.message);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu suất chiếu.'));
     }
   };
 
-  const handleConfirmCancelShowtime = (reason) => {
+  const handleConfirmCancelShowtime = async (reason) => {
     if (!cancelTarget) return;
-    const res = cancelShowtime(cancelTarget.ShowtimeID, reason);
-    if (res.ok) {
-      success(res.message);
+    try {
+      await adminApi.cancelShowtime(
+        cancelTarget.ShowtimeID,
+        reason ? { reason } : null
+      );
+      success('Đã hủy suất chiếu.');
       setCancelTarget(null);
-    } else {
-      toastError(res.message);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể hủy suất chiếu.'));
     }
   };
 
-  const previewSelectedMovie = db.movies.find((m) => m.MovieID === Number(formValues.MovieID));
+  const isEditLocked = Boolean(
+    editingShowtime && (editingShowtime.activeTicketsCount > 0 || editingShowtime.soldCount > 0)
+  );
+
+  const previewSelectedMovie = movies.find((m) => m.MovieID === Number(formValues.MovieID));
   const computedEndWithBuffer =
     previewSelectedMovie && formValues.Start_hour
       ? computeEndHour(formValues.Start_hour, previewSelectedMovie.Duration)
       : '—';
 
-  const drawerSeats = useMemo(() => {
-    if (!seatDrawerShowtime) return [];
-    return db.showtimeSeats
-      .filter((ss) => ss.ShowtimeID === seatDrawerShowtime.ShowtimeID)
-      .map((ss) => {
-        const seat = db.seats.find((x) => x.SeatID === ss.SeatID);
-        return {
-          ...ss,
-          Row: seat?.Row || 'A',
-          Column: seat?.Column || '1',
-          isMaintenance: seat?.isMaintenance || false,
-        };
-      });
-  }, [db.seats, db.showtimeSeats, seatDrawerShowtime]);
+  const [targetSeatStatus, setTargetSeatStatus] = useState('Held');
+
+  const handleToggleShowtimeSeatStatus = async (seat) => {
+    if (!canEdit || !seatDrawerShowtime) return;
+    try {
+      await adminApi.setShowtimeSeatStatus(
+        seatDrawerShowtime.ShowtimeID,
+        seat.SeatID,
+        targetSeatStatus
+      );
+      const upperStatus = targetSeatStatus.toUpperCase();
+      setDrawerSeats((prev) =>
+        prev.map((s) =>
+          s.SeatID === seat.SeatID
+            ? {
+                ...s,
+                Status: upperStatus,
+                isMaintenance: upperStatus === 'DISABLED',
+              }
+            : s
+        )
+      );
+      success(`Đã cập nhật ghế ${seat.Row}${seat.Column} sang trạng thái ${targetSeatStatus}.`);
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể cập nhật trạng thái ghế.'));
+    }
+  };
+
+  useEffect(() => {
+    if (!seatDrawerShowtime) {
+      const id = setTimeout(() => setDrawerSeats([]), 0);
+      return () => clearTimeout(id);
+    }
+    const fetchSeatMap = async () => {
+      try {
+        const res = canEdit
+          ? await adminApi.getShowtimeSeatMap(seatDrawerShowtime.ShowtimeID)
+          : await adminApi.getPublicShowtimeSeats(seatDrawerShowtime.ShowtimeID);
+        const rows = res?.rows || res?.data?.rows || [];
+        const flat = rows.flatMap((r) =>
+          (r.seats || []).map((s) => ({
+            Showtime_SeatID: s.showtimeSeatId || s.seatId,
+            SeatID: s.seatId,
+            ShowtimeID: seatDrawerShowtime.ShowtimeID,
+            Row: s.row || r.row,
+            Column: Number(s.column) || s.column,
+            Status: String(s.status || 'Available').toUpperCase(),
+            Price: s.price ?? seatDrawerShowtime.BasePrice,
+            isMaintenance: String(s.status || '').toUpperCase() === 'DISABLED',
+          }))
+        );
+        setDrawerSeats(flat);
+      } catch {
+        setDrawerSeats([]);
+      }
+    };
+    fetchSeatMap();
+  }, [canEdit, seatDrawerShowtime]);
 
   return (
     <AdminLayout
@@ -283,9 +444,9 @@ export const ManageShowtimes = () => {
               key={d.value}
               type="button"
               onClick={() => setDateFilter(d.value)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer admin-focus-ring ${
                 dateFilter === d.value
-                  ? 'bg-primary text-white shadow-glow-primary'
+                  ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                   : 'text-slate-300 hover:bg-surface-container'
               }`}
             >
@@ -356,14 +517,14 @@ export const ManageShowtimes = () => {
         }}
       >
         <select
-          aria-label="Lọc theo cụm rạp"
+          aria-label="Lọc theo rạp"
           disabled={!isAdmin}
           value={effectiveCinemaId ? String(effectiveCinemaId) : 'ALL'}
           onChange={(e) => setCinemaFilter(e.target.value)}
           className={`${adminInputClasses(false, !isAdmin)} w-auto py-2 text-xs`}
         >
-          {isAdmin && <option value="ALL">Tất cả cụm rạp</option>}
-          {db.cinemas.map((c) => (
+          {isAdmin && <option value="ALL">Tất cả rạp</option>}
+          {cinemas.map((c) => (
             <option key={c.CinemaID} value={String(c.CinemaID)}>
               {c.CinemaName}
             </option>
@@ -377,7 +538,7 @@ export const ManageShowtimes = () => {
           className={`${adminInputClasses()} w-auto py-2 text-xs`}
         >
           <option value="ALL">Tất cả phim</option>
-          {db.movies.map((m) => (
+          {movies.map((m) => (
             <option key={m.MovieID} value={String(m.MovieID)}>
               {m.Title}
             </option>
@@ -407,11 +568,11 @@ export const ManageShowtimes = () => {
               label: 'Khung giờ',
               sortable: true,
               render: (row) => (
-                <div>
-                  <p className="font-headline font-bold text-white whitespace-nowrap">
+                <div className="space-y-1.5">
+                  <p className="font-headline font-bold text-white leading-snug whitespace-nowrap">
                     {formatTimeShort(row.Start_hour)} – {row.screeningEnd}
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-400 leading-snug">
                     {formatDateVN(row.Date)} · Dọn đến {row.readyEnd}
                   </p>
                 </div>
@@ -422,9 +583,11 @@ export const ManageShowtimes = () => {
               label: 'Phim & Phòng',
               sortable: true,
               render: (row) => (
-                <div>
-                  <p className="font-semibold text-white">{row.movieTitle}</p>
-                  <p className="text-[11px] text-slate-400">
+                <div className="space-y-1.5">
+                  <p className="font-headline font-bold text-white leading-snug">
+                    {row.movieTitle}
+                  </p>
+                  <p className="text-xs text-slate-400 leading-snug">
                     {row.roomName} · {row.cinemaName}
                   </p>
                 </div>
@@ -488,18 +651,20 @@ export const ManageShowtimes = () => {
                       event_seat
                     </span>
                   </button>
-                  {row.Status === 'OPEN' && (
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/admin/bookings?tab=pos&showtimeId=${row.ShowtimeID}`)}
-                      title="Bán vé tại quầy"
-                      className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 p-1.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        point_of_sale
-                      </span>
-                    </button>
-                  )}
+                  <PermissionGate allowedRoles={['STAFF']}>
+                    {row.Status === 'OPEN' && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/admin/bookings?tab=pos&showtimeId=${row.ShowtimeID}`)}
+                        title="Bán vé tại quầy"
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 p-1.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          point_of_sale
+                        </span>
+                      </button>
+                    )}
+                  </PermissionGate>
                   <PermissionGate allowedRoles={['ADMIN', 'MANAGER']}>
                     {row.Status === 'OPEN' && (
                       <>
@@ -536,7 +701,7 @@ export const ManageShowtimes = () => {
         <div className="space-y-3">
           {scopedRooms.map((room) => {
             const roomShows = enrichedShowtimes.filter((s) => s.RoomID === room.RoomID);
-            const cinema = db.cinemas.find((c) => c.CinemaID === room.CinemaID);
+            const cinema = cinemas.find((c) => c.CinemaID === room.CinemaID);
             return (
               <div
                 key={room.RoomID}
@@ -604,17 +769,33 @@ export const ManageShowtimes = () => {
             >
               Hủy
             </button>
-            <button
-              type="submit"
-              form="showtime-crud-form"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
-            >
-              {editingShowtime ? 'Lưu thay đổi' : 'Tạo suất chiếu'}
-            </button>
+            {!isEditLocked && (
+              <button
+                type="submit"
+                form="showtime-crud-form"
+                className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+              >
+                {editingShowtime ? 'Lưu thay đổi' : 'Tạo suất chiếu'}
+              </button>
+            )}
           </>
         }
       >
         <form id="showtime-crud-form" onSubmit={handleSubmit} noValidate className="space-y-4">
+          {isEditLocked && (
+            <div
+              role="status"
+              className="rounded-2xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs text-amber-200 flex items-center gap-2.5"
+            >
+              <span className="material-symbols-outlined text-[18px] text-amber-400 shrink-0" aria-hidden="true">
+                lock
+              </span>
+              <span>
+                Suất chiếu này đã có khách đặt vé (<strong>{editingShowtime?.soldCount}</strong> ghế), nên không thể chỉnh sửa bất kỳ thông tin nào.
+              </span>
+            </div>
+          )}
+
           <ErrorSummary
             errors={errors}
             fieldLabels={SHOWTIME_FIELD_LABELS}
@@ -629,15 +810,19 @@ export const ManageShowtimes = () => {
           >
             <select
               id="MovieID"
+              disabled={Boolean(editingShowtime)}
               value={formValues.MovieID}
               onChange={(e) => handleFieldChange('MovieID', e.target.value)}
               onBlur={() => handleFieldBlur('MovieID')}
-              className={adminInputClasses(Boolean(touched.MovieID && errors.MovieID))}
+              className={adminInputClasses(
+                Boolean(touched.MovieID && errors.MovieID),
+                Boolean(editingShowtime)
+              )}
             >
               <option value="">-- Chọn phim --</option>
-              {db.movies.map((m) => (
+              {movies.map((m) => (
                 <option key={m.MovieID} value={String(m.MovieID)} disabled={m.Status === 'ENDED'}>
-                  {m.Title} ({m.Duration}p · {m.Status})
+                  {m.Title}
                 </option>
               ))}
             </select>
@@ -651,14 +836,18 @@ export const ManageShowtimes = () => {
           >
             <select
               id="RoomID"
+              disabled={isEditLocked}
               value={formValues.RoomID}
               onChange={(e) => handleFieldChange('RoomID', e.target.value)}
               onBlur={() => handleFieldBlur('RoomID')}
-              className={adminInputClasses(Boolean(touched.RoomID && errors.RoomID))}
+              className={adminInputClasses(
+                Boolean(touched.RoomID && errors.RoomID),
+                isEditLocked
+              )}
             >
               <option value="">-- Chọn phòng --</option>
               {scopedRooms.map((r) => {
-                const cin = db.cinemas.find((c) => c.CinemaID === r.CinemaID);
+                const cin = cinemas.find((c) => c.CinemaID === r.CinemaID);
                 return (
                   <option
                     key={r.RoomID}
@@ -681,28 +870,75 @@ export const ManageShowtimes = () => {
             >
               <DateInput
                 id="Date"
+                disabled={isEditLocked}
                 value={formValues.Date}
                 onChange={(e) => handleFieldChange('Date', e.target.value)}
                 onBlur={() => handleFieldBlur('Date')}
-                className={adminInputClasses(Boolean(touched.Date && errors.Date))}
+                className={adminInputClasses(
+                  Boolean(touched.Date && errors.Date),
+                  isEditLocked
+                )}
               />
             </FormField>
 
             <FormField
               id="Start_hour"
-              label="Giờ bắt đầu"
+              label="Giờ bắt đầu (24h)"
               required
               hint={`Dự kiến trống phòng lúc: ${computedEndWithBuffer}`}
               error={touched.Start_hour ? errors.Start_hour : ''}
             >
-              <input
-                id="Start_hour"
-                type="time"
-                value={formValues.Start_hour}
-                onChange={(e) => handleFieldChange('Start_hour', e.target.value)}
-                onBlur={() => handleFieldBlur('Start_hour')}
-                className={adminInputClasses(Boolean(touched.Start_hour && errors.Start_hour))}
-              />
+              {(() => {
+                const [rawH = '19', rawM = '00'] = String(formValues.Start_hour || '19:00').split(':');
+                const currentH = rawH.padStart(2, '0');
+                const currentM = rawM.padStart(2, '0');
+                return (
+                  <div className="flex items-center gap-2">
+                    <select
+                      id="Start_hour"
+                      aria-label="Giờ bắt đầu (24h)"
+                      disabled={isEditLocked}
+                      value={currentH}
+                      onChange={(e) => handleFieldChange('Start_hour', `${e.target.value}:${currentM}`)}
+                      onBlur={() => handleFieldBlur('Start_hour')}
+                      className={adminInputClasses(
+                        Boolean(touched.Start_hour && errors.Start_hour),
+                        isEditLocked
+                      )}
+                    >
+                      {Array.from({ length: 24 }, (_, i) => {
+                        const h = String(i).padStart(2, '0');
+                        return (
+                          <option key={h} value={h}>
+                            {h} giờ
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <span className="font-bold text-slate-400">:</span>
+                    <select
+                      aria-label="Phút bắt đầu"
+                      disabled={isEditLocked}
+                      value={currentM}
+                      onChange={(e) => handleFieldChange('Start_hour', `${currentH}:${e.target.value}`)}
+                      onBlur={() => handleFieldBlur('Start_hour')}
+                      className={adminInputClasses(
+                        Boolean(touched.Start_hour && errors.Start_hour),
+                        isEditLocked
+                      )}
+                    >
+                      {Array.from({ length: 60 }, (_, i) => {
+                        const m = String(i).padStart(2, '0');
+                        return (
+                          <option key={m} value={m}>
+                            {m} phút
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                );
+              })()}
             </FormField>
           </div>
 
@@ -717,17 +953,21 @@ export const ManageShowtimes = () => {
               id="BasePrice"
               type="number"
               step="5000"
+              disabled={isEditLocked}
               value={formValues.BasePrice}
               onChange={(e) => handleFieldChange('BasePrice', e.target.value)}
               onBlur={() => handleFieldBlur('BasePrice')}
-              className={adminInputClasses(Boolean(touched.BasePrice && errors.BasePrice))}
+              className={adminInputClasses(
+                Boolean(touched.BasePrice && errors.BasePrice),
+                isEditLocked
+              )}
             />
           </FormField>
         </form>
       </FormModal>
 
-      {/* Seat Map Drawer */}
-      <DetailDrawer
+      {/* Seat Map Modal */}
+      <FormModal
         isOpen={Boolean(seatDrawerShowtime)}
         onClose={() => setSeatDrawerShowtime(null)}
         title={seatDrawerShowtime ? `Ghế: ${seatDrawerShowtime.movieTitle}` : ''}
@@ -736,41 +976,86 @@ export const ManageShowtimes = () => {
             ? `${seatDrawerShowtime.roomName} · ${formatDateVN(seatDrawerShowtime.Date)} · ${formatTimeShort(seatDrawerShowtime.Start_hour)}`
             : ''
         }
-        widthClass="max-w-2xl"
+        size="xl"
         footer={
-          seatDrawerShowtime?.Status === 'OPEN' && (
+          <>
+            <PermissionGate allowedRoles={['STAFF']}>
+              {seatDrawerShowtime?.Status === 'OPEN' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const stId = seatDrawerShowtime.ShowtimeID;
+                    setSeatDrawerShowtime(null);
+                    navigate(`/admin/bookings?tab=pos&showtimeId=${stId}`);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    point_of_sale
+                  </span>
+                  <span>Mở POS bán vé suất này</span>
+                </button>
+              )}
+            </PermissionGate>
             <button
               type="button"
-              onClick={() => {
-                const stId = seatDrawerShowtime.ShowtimeID;
-                setSeatDrawerShowtime(null);
-                navigate(`/admin/bookings?tab=pos&showtimeId=${stId}`);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+              onClick={() => setSeatDrawerShowtime(null)}
+              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-high cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                point_of_sale
-              </span>
-              <span>Mở POS bán vé suất này</span>
+              Đóng
             </button>
-          )
+          </>
         }
       >
         {seatDrawerShowtime && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-surface p-3.5 text-xs">
-              <div>
-                <p className="text-slate-400">Giá chuẩn: <strong className="text-secondary">{formatCurrencyVND(seatDrawerShowtime.BasePrice)}</strong></p>
-                <p className="text-slate-400 mt-0.5">
-                  Đã bán: <strong className="text-white">{seatDrawerShowtime.soldCount}</strong> / {seatDrawerShowtime.capacity} ghế
-                </p>
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-2xl border border-white/10 bg-surface p-3.5 text-xs">
+              <div className="flex flex-wrap items-center gap-4">
+                <div>
+                  <p className="text-slate-400">
+                    Giá chuẩn:{' '}
+                    <strong className="text-secondary">
+                      {formatCurrencyVND(seatDrawerShowtime.BasePrice)}
+                    </strong>
+                  </p>
+                  <p className="text-slate-400 mt-0.5">
+                    Đã bán:{' '}
+                    <strong className="text-white">{seatDrawerShowtime.soldCount}</strong> /{' '}
+                    {seatDrawerShowtime.capacity} ghế
+                  </p>
+                </div>
+                <StatusBadge status={seatDrawerShowtime.Status} />
               </div>
-              <StatusBadge status={seatDrawerShowtime.Status} />
+
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
+                  <span className="text-slate-300 whitespace-nowrap">
+                    Chọn trạng thái áp dụng khi nhấn vào ghế
+                  </span>
+                  <select
+                    aria-label="Trạng thái ghế mục tiêu"
+                    value={targetSeatStatus}
+                    onChange={(e) => setTargetSeatStatus(e.target.value)}
+                    className={`${adminInputClasses()} !w-auto min-w-[210px] py-1.5 text-xs shrink-0`}
+                  >
+                    <option value="Available">Available (Trống)</option>
+                    <option value="Held">Held (Đang giữ)</option>
+                    <option value="Booked">Booked (Đã đặt)</option>
+                    <option value="Disabled">Disabled (Bảo trì / Hỏng)</option>
+                  </select>
+                </div>
+              )}
             </div>
-            <SeatMapGrid seats={drawerSeats} mode="readonly" showPriceInTooltip />
+
+            <SeatMapGrid
+              seats={drawerSeats}
+              mode={canEdit ? 'editor' : 'readonly'}
+              onSeatClick={canEdit ? handleToggleShowtimeSeatStatus : undefined}
+              showPriceInTooltip
+            />
           </div>
         )}
-      </DetailDrawer>
+      </FormModal>
 
       {/* Cancel Showtime Dialog */}
       <ConfirmDialog

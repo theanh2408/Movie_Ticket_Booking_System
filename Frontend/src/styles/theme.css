@@ -32,6 +32,12 @@
   --color-on-primary-container: #fff7f6;
   --color-primary-dark: #93000a;
 
+  /* Active State Tokens (Electric Blue) */
+  --color-active: #3B82F6;
+  --color-active-hover: #2563EB;
+  --color-active-border: #60A5FA;
+  --color-on-active: #ffffff;
+
   /* Secondary (Gold / Amber / Highlight) */
   --color-secondary: #ffb95f;
   --color-secondary-container: #ee9800;
@@ -60,7 +66,8 @@
   --shadow-glow-primary: 0 4px 15px rgba(229, 9, 20, 0.35);
   --shadow-glow-primary-lg: 0 8px 25px rgba(229, 9, 20, 0.45);
   --shadow-glow-seat: 0 0 12px rgba(34, 197, 94, 0.7);
-  --shadow-glow-nav: 0 0 12px rgba(229, 9, 20, 0.45);
+  --shadow-glow-nav: 0 0 12px rgba(59, 130, 246, 0.45);
+  --shadow-glow-active: 0 0 16px rgba(59, 130, 246, 0.38);
   --shadow-card: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
   --shadow-modal: 0 25px 60px -15px rgba(0, 0, 0, 0.85);
 }

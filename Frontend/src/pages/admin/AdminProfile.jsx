@@ -1,11 +1,10 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { StatusBadge } from '../../components/admin/StatusBadge';
 import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { DateInput } from '../../components/DateInput';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
-import { useAdminMock } from '../../context/adminMockContextValue';
 import { useToast } from '../../context/toastContextValue';
 import { ROLE_LABELS } from '../../data/adminNavConfig';
 import { validateAccountForm, validatePasswordChangeForm } from '../../utils/adminValidators';
@@ -13,7 +12,6 @@ import { adminInputClasses } from '../../utils/adminUiHelpers';
 
 export const AdminProfile = () => {
   const { currentUser, role, updateOwnProfile, changeOwnPassword } = useAdminAuth();
-  const { db } = useAdminMock();
   const { success, error: toastError } = useToast();
 
   const [profileForm, setProfileForm] = useState({
@@ -35,18 +33,19 @@ export const AdminProfile = () => {
   const [pwdTouched, setPwdTouched] = useState({});
   const [pwdErrors, setPwdErrors] = useState({});
   const [pwdSubmitCount, setPwdSubmitCount] = useState(0);
+  const [showPwd, setShowPwd] = useState({ current: false, next: false, confirm: false });
 
   if (!currentUser) return null;
 
   const validateProfile = (vals) =>
     validateAccountForm(
       { ...vals, Role: role, cinemaId: currentUser.assignedCinemaId },
-      db.accounts,
+      [],
       currentUser.UserID,
       false
     );
 
-  const handleProfileSubmit = (e) => {
+  const handleProfileSubmit = async (e) => {
     e.preventDefault();
     setProfileTouched({ FullName: true, Phone: true, Email: true, DOB: true });
     const errs = validateProfile(profileForm);
@@ -54,7 +53,7 @@ export const AdminProfile = () => {
     setProfileSubmitCount((c) => c + 1);
     if (Object.keys(errs).length > 0) return;
 
-    const res = updateOwnProfile(profileForm);
+    const res = await updateOwnProfile(profileForm);
     if (res.ok) {
       success('Đã cập nhật thông tin tài khoản cá nhân.');
     } else {
@@ -62,20 +61,21 @@ export const AdminProfile = () => {
     }
   };
 
-  const handlePwdSubmit = (e) => {
+  const handlePwdSubmit = async (e) => {
     e.preventDefault();
     setPwdTouched({ currentPassword: true, newPassword: true, confirmPassword: true });
-    const errs = validatePasswordChangeForm(pwdForm, currentUser.PasswordHash);
+    const errs = validatePasswordChangeForm(pwdForm, null);
     setPwdErrors(errs);
     setPwdSubmitCount((c) => c + 1);
     if (Object.keys(errs).length > 0) return;
 
-    const res = changeOwnPassword(pwdForm.currentPassword, pwdForm.newPassword);
+    const res = await changeOwnPassword(pwdForm.currentPassword, pwdForm.newPassword);
     if (res.ok) {
       success('Đổi mật khẩu thành công.');
       setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setPwdTouched({});
       setPwdErrors({});
+      setPwdSubmitCount(0);
     } else {
       toastError(res.message);
     }
@@ -95,7 +95,8 @@ export const AdminProfile = () => {
           <div>
             <h2 className="font-headline text-lg font-bold text-white">{currentUser.FullName}</h2>
             <p className="text-xs text-slate-400">
-              {currentUser.Email} · {currentUser.assignedCinemaName || 'Toàn hệ thống'}
+              {currentUser.Email} ·{' '}
+              {currentUser.assignedCinemaName || (role === 'ADMIN' ? 'Toàn hệ thống' : 'Chưa được gán rạp')}
             </p>
           </div>
         </div>
@@ -135,11 +136,9 @@ export const AdminProfile = () => {
               onChange={(e) => {
                 const next = { ...profileForm, FullName: e.target.value };
                 setProfileForm(next);
-                if (profileTouched.FullName) setProfileErrors(validateProfile(next));
               }}
               onBlur={() => {
                 setProfileTouched((p) => ({ ...p, FullName: true }));
-                setProfileErrors(validateProfile(profileForm));
               }}
               className={adminInputClasses(Boolean(profileTouched.FullName && profileErrors.FullName))}
             />
@@ -158,11 +157,9 @@ export const AdminProfile = () => {
               onChange={(e) => {
                 const next = { ...profileForm, Email: e.target.value };
                 setProfileForm(next);
-                if (profileTouched.Email) setProfileErrors(validateProfile(next));
               }}
               onBlur={() => {
                 setProfileTouched((p) => ({ ...p, Email: true }));
-                setProfileErrors(validateProfile(profileForm));
               }}
               className={adminInputClasses(Boolean(profileTouched.Email && profileErrors.Email))}
             />
@@ -181,11 +178,9 @@ export const AdminProfile = () => {
               onChange={(e) => {
                 const next = { ...profileForm, Phone: e.target.value };
                 setProfileForm(next);
-                if (profileTouched.Phone) setProfileErrors(validateProfile(next));
               }}
               onBlur={() => {
                 setProfileTouched((p) => ({ ...p, Phone: true }));
-                setProfileErrors(validateProfile(profileForm));
               }}
               className={adminInputClasses(Boolean(profileTouched.Phone && profileErrors.Phone))}
             />
@@ -228,11 +223,14 @@ export const AdminProfile = () => {
                 className={adminInputClasses(false, true)}
               />
             </FormField>
-            <FormField id="prof-cinema-ro" label="Cụm rạp (Khóa)">
+            <FormField id="prof-cinema-ro" label="Rạp (Khóa)">
               <input
                 id="prof-cinema-ro"
                 disabled
-                value={currentUser.assignedCinemaName || 'Toàn hệ thống'}
+                value={
+                  currentUser.assignedCinemaName ||
+                  (role === 'ADMIN' ? 'Toàn hệ thống' : 'Chưa được gán rạp')
+                }
                 className={adminInputClasses(false, true)}
               />
             </FormField>
@@ -274,15 +272,27 @@ export const AdminProfile = () => {
             required
             error={pwdTouched.currentPassword ? pwdErrors.currentPassword : ''}
           >
-            <input
-              id="currentPassword"
-              type="password"
-              value={pwdForm.currentPassword}
-              onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
-              className={adminInputClasses(
-                Boolean(pwdTouched.currentPassword && pwdErrors.currentPassword)
-              )}
-            />
+            <div className="relative">
+              <input
+                id="currentPassword"
+                type={showPwd.current ? 'text' : 'password'}
+                value={pwdForm.currentPassword}
+                onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                className={`${adminInputClasses(
+                  Boolean(pwdTouched.currentPassword && pwdErrors.currentPassword)
+                )} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwd((s) => ({ ...s, current: !s.current }))}
+                aria-label={showPwd.current ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {showPwd.current ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
           </FormField>
 
           <FormField
@@ -292,13 +302,27 @@ export const AdminProfile = () => {
             hint="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số"
             error={pwdTouched.newPassword ? pwdErrors.newPassword : ''}
           >
-            <input
-              id="newPassword"
-              type="password"
-              value={pwdForm.newPassword}
-              onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
-              className={adminInputClasses(Boolean(pwdTouched.newPassword && pwdErrors.newPassword))}
-            />
+            <div className="relative">
+              <input
+                id="newPassword"
+                type={showPwd.next ? 'text' : 'password'}
+                value={pwdForm.newPassword}
+                onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
+                className={`${adminInputClasses(
+                  Boolean(pwdTouched.newPassword && pwdErrors.newPassword)
+                )} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwd((s) => ({ ...s, next: !s.next }))}
+                aria-label={showPwd.next ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {showPwd.next ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
           </FormField>
 
           <FormField
@@ -307,15 +331,27 @@ export const AdminProfile = () => {
             required
             error={pwdTouched.confirmPassword ? pwdErrors.confirmPassword : ''}
           >
-            <input
-              id="confirmPassword"
-              type="password"
-              value={pwdForm.confirmPassword}
-              onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-              className={adminInputClasses(
-                Boolean(pwdTouched.confirmPassword && pwdErrors.confirmPassword)
-              )}
-            />
+            <div className="relative">
+              <input
+                id="confirmPassword"
+                type={showPwd.confirm ? 'text' : 'password'}
+                value={pwdForm.confirmPassword}
+                onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                className={`${adminInputClasses(
+                  Boolean(pwdTouched.confirmPassword && pwdErrors.confirmPassword)
+                )} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwd((s) => ({ ...s, confirm: !s.confirm }))}
+                aria-label={showPwd.confirm ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {showPwd.confirm ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
           </FormField>
 
           <div className="pt-2 flex justify-end">

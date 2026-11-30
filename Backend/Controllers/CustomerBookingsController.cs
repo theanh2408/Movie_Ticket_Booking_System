@@ -1,3 +1,5 @@
+using System.Data;
+using Backend.Common;
 using Backend.Constants;
 using Backend.Data;
 using Backend.DTOs;
@@ -174,8 +176,10 @@ public class CustomerBookingsController : ControllerBase
     [HttpPost("{bookingId:int}/cancel")]
     public async Task<IActionResult> CancelBooking(int customerId, int bookingId, CancellationToken cancellationToken)
     {
-        var userId = await GetOwnedUserIdAsync(customerId);
+        var userId = await GetOwnedUserIdAsync(customerId, cancellationToken);
         if (userId == null) return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
         var booking = await _context.Bookings
             .Include(b => b.Customer)
@@ -201,13 +205,13 @@ public class CustomerBookingsController : ControllerBase
             .FirstOrDefault();
         if (payment == null) return Conflict(new { success = false, message = "Đơn đặt vé chưa thanh toán thành công." });
 
-        if (DateTime.UtcNow > payment.PaymentDate!.Value.AddMinutes(30))
+        if (AppClock.UtcNow > payment.PaymentDate!.Value.AddMinutes(30))
             return Conflict(new { success = false, message = "Chỉ được hủy vé trong vòng 30 phút sau khi thanh toán thành công." });
 
         if (booking.Tickets.Any(t => string.Equals(t.Status, TicketStatus.Used, StringComparison.OrdinalIgnoreCase)))
             return Conflict(new { success = false, message = "Không thể hủy đơn đặt vé đã được sử dụng." });
 
-        var localNow = DateTime.Now;
+        var localNow = AppClock.LocalNow;
         if (booking.Tickets.Any(t =>
                 string.Equals(t.Status, TicketStatus.Expired, StringComparison.OrdinalIgnoreCase) ||
                 PaymentService.IsShowtimeEnded(t.ShowtimeSeat?.Showtime, localNow)))
@@ -215,6 +219,7 @@ public class CustomerBookingsController : ControllerBase
             foreach (var t in booking.Tickets.Where(t => string.Equals(t.Status, TicketStatus.Unused, StringComparison.OrdinalIgnoreCase)))
                 t.Status = TicketStatus.Expired;
             await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Conflict(new { success = false, message = "Không thể hủy đơn đặt vé vì vé đã quá hạn dùng." });
         }
 
@@ -244,6 +249,7 @@ public class CustomerBookingsController : ControllerBase
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Ok(new { success = true, data = new { bookingId, status = booking.Status }, message = "Hủy đơn đặt vé thành công." });
     }
 

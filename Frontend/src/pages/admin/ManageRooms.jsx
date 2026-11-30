@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { PermissionGate } from '../../components/admin/PermissionGate';
 import { DataTable } from '../../components/admin/DataTable';
@@ -9,41 +9,43 @@ import { FormModal } from '../../components/admin/FormModal';
 import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
+import adminApi from '../../api/adminApi';
+import { getApiErrorMessage } from '../../services/adminAxiosClient';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
-import { useAdminMock } from '../../context/adminMockContextValue';
 import { useToast } from '../../context/toastContextValue';
-import { getTodayISO } from '../../utils/adminFormatters';
 import { validateCinemaForm, validateRoomForm } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
 
+function normalizeCinemaStatus(status) {
+  const s = String(status || '').toUpperCase();
+  if (s === 'OPENED' || s === 'OPEN' || s === 'ACTIVE') return 'ACTIVE';
+  return 'CLOSED';
+}
+
+function normalizeRoomStatus(status) {
+  const s = String(status || '').toUpperCase();
+  return s === 'ACTIVE' ? 'ACTIVE' : 'MAINTENANCE';
+}
+
 export const ManageRooms = () => {
   const { role, assignedCinemaId } = useAdminAuth();
-  const {
-    db,
-    createCinema,
-    updateCinema,
-    createRoomWithSeats,
-    updateRoom,
-    deleteRoom,
-    updateSeatConfig,
-  } = useAdminMock();
   const { success, error: toastError, warning } = useToast();
 
   const canManageRooms = role === 'ADMIN' || role === 'MANAGER';
   const isAdmin = role === 'ADMIN';
   const [activeTab, setActiveTab] = useState('rooms');
 
+  const [cinemas, setCinemas] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [activeRoomSeats, setActiveRoomSeats] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const [cinemaFilter, setCinemaFilter] = useState(
     !isAdmin && assignedCinemaId ? String(assignedCinemaId) : 'ALL'
   );
   const [searchRoom, setSearchRoom] = useState('');
-  const [selectedRoomId, setSelectedRoomId] = useState(() => {
-    if (!isAdmin && assignedCinemaId) {
-      const first = db.rooms.find((r) => r.CinemaID === Number(assignedCinemaId));
-      return first?.RoomID || null;
-    }
-    return db.rooms[0]?.RoomID || null;
-  });
+  const [selectedRoomId, setSelectedRoomId] = useState(null);
+  const [seatMapModalOpen, setSeatMapModalOpen] = useState(false);
 
   // Room Modal State
   const [roomModalOpen, setRoomModalOpen] = useState(false);
@@ -71,12 +73,61 @@ export const ManageRooms = () => {
   const [cinemaErrors, setCinemaErrors] = useState({});
   const [deleteRoomTarget, setDeleteRoomTarget] = useState(null);
 
+  const loadRoomsAndCinemas = useCallback(async () => {
+    setLoading(true);
+    try {
+      const cinemasRes = await adminApi.getCinemas();
+      const normCinemas = (Array.isArray(cinemasRes) ? cinemasRes : []).map((c) => ({
+        CinemaID: c.cinemaId,
+        CinemaName: c.cinemaName || '',
+        Address: c.address || '',
+        Status: normalizeCinemaStatus(c.status),
+      }));
+      setCinemas(normCinemas);
+
+      let rawRooms = [];
+      if (canManageRooms) {
+        const roomsRes = await adminApi.getRooms({ page: 1, pageSize: 100 });
+        rawRooms = Array.isArray(roomsRes?.items) ? roomsRes.items : [];
+      } else if (assignedCinemaId) {
+        const pubRes = await adminApi.getPublicCinemaRooms(assignedCinemaId);
+        rawRooms = Array.isArray(pubRes?.data) ? pubRes.data : Array.isArray(pubRes) ? pubRes : [];
+      }
+
+      const normRooms = rawRooms.map((r) => ({
+        RoomID: r.roomId,
+        RoomName: r.roomName || '',
+        CinemaID: r.cinemaId ?? assignedCinemaId,
+        CinemaName: r.cinemaName || normCinemas.find((c) => c.CinemaID === r.cinemaId)?.CinemaName || '—',
+        Status: normalizeRoomStatus(r.status),
+        totalSeats: r.seatCount ?? 0,
+        maintenanceCount: 0,
+        activeFutureShowtimes: 0,
+      }));
+      setRooms(normRooms);
+      setSelectedRoomId((prev) => {
+        if (prev && normRooms.some((r) => r.RoomID === prev)) return prev;
+        return normRooms[0]?.RoomID || null;
+      });
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể tải danh sách rạp và phòng chiếu.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [assignedCinemaId, canManageRooms, toastError]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      loadRoomsAndCinemas();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadRoomsAndCinemas]);
+
   const effectiveCinemaFilter =
     !isAdmin && assignedCinemaId ? String(assignedCinemaId) : cinemaFilter;
 
   const enrichedRooms = useMemo(() => {
-    const today = getTodayISO();
-    return db.rooms
+    return rooms
       .filter((r) =>
         effectiveCinemaFilter === 'ALL' ? true : r.CinemaID === Number(effectiveCinemaFilter)
       )
@@ -84,43 +135,47 @@ export const ManageRooms = () => {
         searchRoom.trim()
           ? r.RoomName.toLowerCase().includes(searchRoom.trim().toLowerCase())
           : true
-      )
-      .map((r) => {
-        const cinema = db.cinemas.find((c) => c.CinemaID === r.CinemaID);
-        const roomSeats = db.seats.filter((s) => s.RoomID === r.RoomID);
-        const maintenanceCount = roomSeats.filter((s) => s.isMaintenance).length;
-        const activeFutureShowtimes = db.showtimes.filter(
-          (s) => s.RoomID === r.RoomID && s.Status === 'OPEN' && s.Date >= today
-        ).length;
-        return {
-          ...r,
-          CinemaName: cinema?.CinemaName || '—',
-          totalSeats: roomSeats.length,
-          maintenanceCount,
-          activeFutureShowtimes,
-        };
-      });
-  }, [db.cinemas, db.rooms, db.seats, db.showtimes, effectiveCinemaFilter, searchRoom]);
+      );
+  }, [effectiveCinemaFilter, rooms, searchRoom]);
 
   const activeRoom = useMemo(
     () => enrichedRooms.find((r) => r.RoomID === selectedRoomId) || enrichedRooms[0] || null,
     [enrichedRooms, selectedRoomId]
   );
 
-  const activeRoomSeats = useMemo(() => {
-    if (!activeRoom) return [];
-    return db.seats.filter((s) => s.RoomID === activeRoom.RoomID);
-  }, [activeRoom, db.seats]);
-
-  const handleSeatClick = (seat) => {
-    if (!canManageRooms) return;
-    const res = updateSeatConfig(seat.SeatID, { isMaintenance: !seat.isMaintenance });
-    if (res.ok) {
-      success(`${res.message} (${seat.Row}${seat.Column})`);
-    } else {
-      warning(res.message, 'Không thể bảo trì ghế');
+  const loadRoomSeatMap = useCallback(async (roomId) => {
+    if (!roomId || !canManageRooms) {
+      setActiveRoomSeats([]);
+      return;
     }
-  };
+    try {
+      const seatMap = await adminApi.getRoomSeatMap(roomId);
+      const flattened = (seatMap?.rows || []).flatMap((rowObj) =>
+        (rowObj.seats || []).map((s) => ({
+          SeatID: s.seatId,
+          RoomID: seatMap.roomId,
+          Row: s.row || rowObj.row,
+          Column: Number(s.column) || s.column,
+          SeatCode: s.seatCode,
+          isMaintenance: false,
+        }))
+      );
+      setActiveRoomSeats(flattened);
+    } catch {
+      setActiveRoomSeats([]);
+    }
+  }, [canManageRooms]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (activeRoom?.RoomID) {
+        loadRoomSeatMap(activeRoom.RoomID);
+      } else {
+        setActiveRoomSeats([]);
+      }
+    }, 0);
+    return () => clearTimeout(id);
+  }, [activeRoom?.RoomID, loadRoomSeatMap]);
 
   const openCreateRoom = () => {
     setEditingRoom(null);
@@ -128,7 +183,7 @@ export const ManageRooms = () => {
       CinemaID:
         !isAdmin && assignedCinemaId
           ? String(assignedCinemaId)
-          : String(db.cinemas[0]?.CinemaID || ''),
+          : String(cinemas[0]?.CinemaID || ''),
       RoomName: '',
       Status: 'ACTIVE',
       rowsCount: '5',
@@ -143,9 +198,8 @@ export const ManageRooms = () => {
 
   const openEditRoom = (room) => {
     setEditingRoom(room);
-    const roomSeats = db.seats.filter((s) => s.RoomID === room.RoomID);
-    const uniqueRows = new Set(roomSeats.map((s) => s.Row)).size || 5;
-    const uniqueCols = new Set(roomSeats.map((s) => s.Column)).size || 8;
+    const uniqueRows = new Set(activeRoomSeats.map((s) => s.Row)).size || 5;
+    const uniqueCols = new Set(activeRoomSeats.map((s) => s.Column)).size || 8;
     setRoomForm({
       CinemaID: String(room.CinemaID),
       RoomName: room.RoomName,
@@ -160,12 +214,12 @@ export const ManageRooms = () => {
     setRoomModalOpen(true);
   };
 
-  const handleSubmitRoom = (e) => {
+  const handleSubmitRoom = async (e) => {
     e.preventDefault();
     const allowMatrixEdit = !editingRoom || editingRoom.activeFutureShowtimes === 0;
     const errs = validateRoomForm(
       { ...roomForm, allowMatrixEdit },
-      db.rooms,
+      rooms,
       editingRoom?.RoomID || null
     );
     setRoomTouched({ CinemaID: true, RoomName: true, rowsCount: true, colsCount: true });
@@ -173,33 +227,57 @@ export const ManageRooms = () => {
     setRoomSubmitCount((c) => c + 1);
     if (Object.keys(errs).length > 0) return;
 
-    const res = editingRoom
-      ? updateRoom(editingRoom.RoomID, {
-          ...roomForm,
-          rebuildMatrix: allowMatrixEdit && roomForm.rebuildMatrix,
-        })
-      : createRoomWithSeats(roomForm);
-
-    if (res.ok) {
-      success(res.message);
+    try {
+      const apiStatus = roomForm.Status === 'ACTIVE' ? 'Active' : 'Inactive';
+      if (editingRoom) {
+        await adminApi.updateRoom(editingRoom.RoomID, {
+          roomName: roomForm.RoomName.trim(),
+          status: apiStatus,
+        });
+        if (allowMatrixEdit && roomForm.rebuildMatrix) {
+          await adminApi.bulkCreateSeats(editingRoom.RoomID, {
+            rowCount: Number(roomForm.rowsCount) || 5,
+            seatsPerRow: Number(roomForm.colsCount) || 8,
+          });
+        }
+        success('Cập nhật phòng chiếu thành công.');
+      } else {
+        const created = await adminApi.createRoom({
+          roomName: roomForm.RoomName.trim(),
+          cinemaId: Number(roomForm.CinemaID),
+          status: apiStatus,
+        });
+        await adminApi.bulkCreateSeats(created.roomId, {
+          rowCount: Number(roomForm.rowsCount) || 5,
+          seatsPerRow: Number(roomForm.colsCount) || 8,
+        });
+        setSelectedRoomId(created.roomId);
+        success('Tạo phòng chiếu và sơ đồ ghế thành công.');
+      }
       setRoomModalOpen(false);
-    } else {
-      toastError(res.message);
+      await loadRoomsAndCinemas();
+      if (editingRoom) {
+        await loadRoomSeatMap(editingRoom.RoomID);
+      }
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu phòng chiếu.'));
     }
   };
 
-  const handleConfirmDeleteRoom = () => {
+  const handleConfirmDeleteRoom = async () => {
     if (!deleteRoomTarget) return;
-    const res = deleteRoom(deleteRoomTarget.RoomID);
-    if (res.ok) {
-      success(res.message);
+    try {
+      await adminApi.deleteRoom(deleteRoomTarget.RoomID);
+      success(`Đã xóa phòng "${deleteRoomTarget.RoomName}".`);
       if (selectedRoomId === deleteRoomTarget.RoomID) {
         setSelectedRoomId(null);
       }
-    } else {
-      warning(res.message);
+      await loadRoomsAndCinemas();
+    } catch (err) {
+      warning(getApiErrorMessage(err, 'Không thể xóa phòng chiếu này.'));
+    } finally {
+      setDeleteRoomTarget(null);
     }
-    setDeleteRoomTarget(null);
   };
 
   const openCinemaModal = (cinema = null) => {
@@ -213,17 +291,29 @@ export const ManageRooms = () => {
     setCinemaModalOpen(true);
   };
 
-  const handleSubmitCinema = (e) => {
+  const handleSubmitCinema = async (e) => {
     e.preventDefault();
-    const errs = validateCinemaForm(cinemaForm, db.cinemas, editingCinema?.CinemaID || null);
+    const errs = validateCinemaForm(cinemaForm, cinemas, editingCinema?.CinemaID || null);
     setCinemaErrors(errs);
     if (Object.keys(errs).length > 0) return;
-    const res = editingCinema
-      ? updateCinema(editingCinema.CinemaID, cinemaForm)
-      : createCinema(cinemaForm);
-    if (res.ok) {
-      success(res.message);
+
+    try {
+      const payload = {
+        cinemaName: cinemaForm.CinemaName.trim(),
+        address: cinemaForm.Address.trim(),
+        status: cinemaForm.Status === 'ACTIVE' ? 'Opened' : 'Closed',
+      };
+      if (editingCinema) {
+        await adminApi.updateCinema(editingCinema.CinemaID, payload);
+        success('Cập nhật rạp thành công.');
+      } else {
+        await adminApi.createCinema(payload);
+        success('Thêm rạp mới thành công.');
+      }
       setCinemaModalOpen(false);
+      await loadRoomsAndCinemas();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu thông tin rạp.'));
     }
   };
 
@@ -232,7 +322,7 @@ export const ManageRooms = () => {
       title="Quản lý Rạp, Phòng chiếu & Sơ đồ ghế"
       subtitle={
         isAdmin
-          ? 'Cấu hình cụm rạp, phòng chiếu và ma trận ghế toàn hệ thống'
+          ? 'Cấu hình rạp, phòng chiếu và ma trận ghế toàn hệ thống'
           : role === 'MANAGER'
             ? 'Quản lý phòng chiếu và sơ đồ ghế trong rạp bạn phụ trách'
             : 'Tra cứu phòng chiếu và sơ đồ ghế vật lý (Chế độ Chỉ đọc)'
@@ -244,9 +334,9 @@ export const ManageRooms = () => {
           <button
             type="button"
             onClick={() => setActiveTab('rooms')}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer ${
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
               activeTab === 'rooms'
-                ? 'bg-primary text-white shadow-glow-primary'
+                ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                 : 'text-slate-300 hover:bg-surface-container'
             }`}
           >
@@ -256,13 +346,13 @@ export const ManageRooms = () => {
             <button
               type="button"
               onClick={() => setActiveTab('cinemas')}
-              className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer ${
+              className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
                 activeTab === 'cinemas'
-                  ? 'bg-primary text-white shadow-glow-primary'
+                  ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
                   : 'text-slate-300 hover:bg-surface-container'
               }`}
             >
-              Cụm rạp ({db.cinemas.length})
+              Rạp ({loading ? '...' : cinemas.length})
             </button>
           </PermissionGate>
         </div>
@@ -288,7 +378,7 @@ export const ManageRooms = () => {
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 add_business
               </span>
-              <span>Thêm cụm rạp</span>
+              <span>Thêm rạp</span>
             </button>
           )}
         </PermissionGate>
@@ -302,14 +392,14 @@ export const ManageRooms = () => {
             searchPlaceholder="Tìm tên phòng chiếu..."
           >
             <select
-              aria-label="Chọn cụm rạp"
+              aria-label="Chọn rạp"
               disabled={!isAdmin}
               value={effectiveCinemaFilter}
               onChange={(e) => setCinemaFilter(e.target.value)}
               className={`${adminInputClasses(false, !isAdmin)} w-auto py-2 text-xs`}
             >
-              {isAdmin && <option value="ALL">Tất cả cụm rạp</option>}
-              {db.cinemas.map((c) => (
+              {isAdmin && <option value="ALL">Tất cả rạp</option>}
+              {cinemas.map((c) => (
                 <option key={c.CinemaID} value={String(c.CinemaID)}>
                   {c.CinemaName}
                 </option>
@@ -317,64 +407,78 @@ export const ManageRooms = () => {
             </select>
           </FilterBar>
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* Room List */}
-            <div className="xl:col-span-5 space-y-3">
-              <DataTable
-                rowKey="RoomID"
-                pageSize={6}
-                data={enrichedRooms}
-                onRowClick={(r) => setSelectedRoomId(r.RoomID)}
-                columns={[
-                  {
-                    key: 'RoomName',
-                    label: 'Phòng chiếu',
-                    render: (row) => (
-                      <div>
-                        <p
-                          className={`font-headline font-bold ${
-                            activeRoom?.RoomID === row.RoomID ? 'text-secondary' : 'text-white'
-                          }`}
-                        >
-                          {row.RoomName}
-                        </p>
-                        <p className="text-[11px] text-slate-400">{row.CinemaName}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: 'totalSeats',
-                    label: 'Ghế',
-                    align: 'center',
-                    render: (row) => (
-                      <span className="text-xs">
-                        <strong>{row.totalSeats}</strong>
-                        {row.maintenanceCount > 0 && (
-                          <span className="block text-[10px] text-amber-300">
-                            {row.maintenanceCount} bảo trì
-                          </span>
-                        )}
+          <DataTable
+            rowKey="RoomID"
+            pageSize={6}
+            data={enrichedRooms}
+            onRowClick={(r) => setSelectedRoomId(r.RoomID)}
+            columns={[
+              {
+                key: 'RoomName',
+                label: 'Phòng chiếu',
+                headerClassName: 'w-[28%] px-4 sm:px-5',
+                cellClassName: 'w-[28%] px-4 sm:px-5',
+                render: (row) => (
+                  <p
+                    className={`font-headline font-bold ${
+                      activeRoom?.RoomID === row.RoomID ? 'text-secondary' : 'text-white'
+                    }`}
+                  >
+                    {row.RoomName}
+                  </p>
+                ),
+              },
+              {
+                key: 'CinemaName',
+                label: 'Rạp',
+                headerClassName: 'w-[26%] px-4',
+                cellClassName: 'w-[26%] px-4 text-slate-300',
+                render: (row) => <span>{row.CinemaName}</span>,
+              },
+              {
+                key: 'totalSeats',
+                label: 'Số ghế',
+                align: 'center',
+                headerClassName: 'w-[14%] px-4',
+                cellClassName: 'w-[14%] px-4',
+                render: (row) => (
+                  <span className="text-xs">
+                    <strong>{row.totalSeats}</strong> ghế
+                    {row.maintenanceCount > 0 && (
+                      <span className="block text-[10px] text-amber-300">
+                        {row.maintenanceCount} bảo trì
                       </span>
-                    ),
-                  },
-                  {
-                    key: 'Status',
-                    label: 'Trạng thái',
-                    render: (row) => <StatusBadge status={row.Status} size="xs" />,
-                  },
-                  {
-                    key: 'actions',
-                    label: '',
-                    align: 'right',
-                    render: (row) => (
-                      <div
-                        className="inline-flex items-center gap-1"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: 'Status',
+                label: 'Trạng thái',
+                align: 'center',
+                headerClassName: 'w-[16%] px-4',
+                cellClassName: 'w-[16%] px-4',
+                render: (row) => <StatusBadge status={row.Status} size="xs" />,
+              },
+              {
+                key: 'actions',
+                label: 'Thao tác',
+                align: 'right',
+                headerClassName: 'w-[16%] px-4 sm:px-5',
+                cellClassName: 'w-[16%] px-4 sm:px-5',
+                render: (row) => (
+                  <div
+                    className="inline-flex items-center gap-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                         <button
                           type="button"
-                          onClick={() => setSelectedRoomId(row.RoomID)}
+                          onClick={() => {
+                            setSelectedRoomId(row.RoomID);
+                            setSeatMapModalOpen(true);
+                          }}
                           title="Xem sơ đồ ghế"
+                          aria-label={`Xem sơ đồ ghế ${row.RoomName}`}
                           className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-slate-300 hover:text-white cursor-pointer"
                         >
                           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -408,67 +512,20 @@ export const ManageRooms = () => {
                   },
                 ]}
               />
-            </div>
-
-            {/* Interactive Seat Map Editor / Viewer */}
-            <div className="xl:col-span-7 rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 space-y-4">
-              {activeRoom ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-                    <div>
-                      <h2 className="font-headline text-base font-bold text-white">
-                        Sơ đồ ghế: {activeRoom.RoomName}
-                      </h2>
-                      <p className="text-xs text-slate-400">
-                        {activeRoom.CinemaName} · {activeRoom.totalSeats} ghế vật lý
-                      </p>
-                    </div>
-                    <StatusBadge status={activeRoom.Status} size="xs" />
-                  </div>
-
-                  {canManageRooms ? (
-                    <div className="rounded-xl border border-white/10 bg-surface p-3 flex items-center gap-2 text-xs text-slate-300">
-                      <span className="material-symbols-outlined text-[18px] text-amber-300 shrink-0" aria-hidden="true">
-                        build
-                      </span>
-                      <span>
-                        Chế độ cấu hình: Click trực tiếp vào từng ghế trên sơ đồ bên dưới để <strong>Bật/Tắt trạng thái Bảo trì / Hỏng</strong>.
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
-                      Chế độ chỉ đọc: Nhân viên có thể kiểm tra sơ đồ ghế & vị trí ghế bảo trì của phòng.
-                    </div>
-                  )}
-
-                  <SeatMapGrid
-                    seats={activeRoomSeats}
-                    mode={canManageRooms ? 'editor' : 'readonly'}
-                    onSeatClick={handleSeatClick}
-                    showPriceInTooltip={false}
-                  />
-                </>
-              ) : (
-                <p className="text-xs text-slate-400 py-10 text-center">
-                  Chọn một phòng chiếu để xem sơ đồ ghế.
-                </p>
-              )}
-            </div>
-          </div>
         </div>
       ) : (
         /* ADMIN-ONLY CINEMA MANAGEMENT TAB */
         <DataTable
           rowKey="CinemaID"
-          data={db.cinemas.map((c) => ({
+          data={cinemas.map((c) => ({
             ...c,
-            roomsCount: db.rooms.filter((r) => r.CinemaID === c.CinemaID).length,
+            roomsCount: rooms.filter((r) => r.CinemaID === c.CinemaID).length,
           }))}
           columns={[
             { key: 'CinemaID', label: 'ID', render: (r) => `#${r.CinemaID}` },
             {
               key: 'CinemaName',
-              label: 'Tên cụm rạp',
+              label: 'Tên rạp',
               sortable: true,
               render: (r) => <span className="font-headline font-bold text-white">{r.CinemaName}</span>,
             },
@@ -531,7 +588,7 @@ export const ManageRooms = () => {
           <ErrorSummary
             errors={roomErrors}
             fieldLabels={{
-              CinemaID: 'Cụm rạp',
+              CinemaID: 'Rạp',
               RoomName: 'Tên phòng',
               rowsCount: 'Số hàng ghế',
               colsCount: 'Số cột ghế',
@@ -541,7 +598,7 @@ export const ManageRooms = () => {
 
           <FormField
             id="CinemaID"
-            label="Cụm rạp trực thuộc"
+            label="Rạp trực thuộc"
             required
             error={roomTouched.CinemaID ? roomErrors.CinemaID : ''}
           >
@@ -552,7 +609,7 @@ export const ManageRooms = () => {
               onChange={(e) => setRoomForm((p) => ({ ...p, CinemaID: e.target.value }))}
               className={adminInputClasses(Boolean(roomErrors.CinemaID), !isAdmin)}
             >
-              {db.cinemas.map((c) => (
+              {cinemas.map((c) => (
                 <option key={c.CinemaID} value={String(c.CinemaID)}>
                   {c.CinemaName}
                 </option>
@@ -572,15 +629,10 @@ export const ManageRooms = () => {
               value={roomForm.RoomName}
               onChange={(e) => {
                 const val = e.target.value;
-                const next = { ...roomForm, RoomName: val };
-                setRoomForm(next);
-                if (roomTouched.RoomName) {
-                  setRoomErrors(validateRoomForm(next, db.rooms, editingRoom?.RoomID || null));
-                }
+                setRoomForm((p) => ({ ...p, RoomName: val }));
               }}
               onBlur={() => {
                 setRoomTouched((p) => ({ ...p, RoomName: true }));
-                setRoomErrors(validateRoomForm(roomForm, db.rooms, editingRoom?.RoomID || null));
               }}
               placeholder="VD: Phòng chiếu 3"
               className={adminInputClasses(Boolean(roomTouched.RoomName && roomErrors.RoomName))}
@@ -665,7 +717,7 @@ export const ManageRooms = () => {
       <FormModal
         isOpen={cinemaModalOpen}
         onClose={() => setCinemaModalOpen(false)}
-        title={editingCinema ? 'Cập nhật Cụm rạp' : 'Thêm Cụm rạp Mới'}
+        title={editingCinema ? 'Cập nhật Rạp' : 'Thêm Rạp Mới'}
         size="md"
         footer={
           <>
@@ -681,13 +733,13 @@ export const ManageRooms = () => {
               form="cinema-crud-form"
               className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
             >
-              Lưu cụm rạp
+              Lưu rạp
             </button>
           </>
         }
       >
         <form id="cinema-crud-form" onSubmit={handleSubmitCinema} noValidate className="space-y-4">
-          <FormField id="CinemaName" label="Tên cụm rạp" required error={cinemaErrors.CinemaName}>
+          <FormField id="CinemaName" label="Tên rạp" required error={cinemaErrors.CinemaName}>
             <input
               id="CinemaName"
               type="text"
@@ -717,6 +769,36 @@ export const ManageRooms = () => {
             </select>
           </FormField>
         </form>
+      </FormModal>
+
+      <FormModal
+        isOpen={seatMapModalOpen && Boolean(activeRoom)}
+        onClose={() => setSeatMapModalOpen(false)}
+        title={activeRoom ? `Sơ đồ ghế: ${activeRoom.RoomName}` : 'Sơ đồ ghế'}
+        subtitle={
+          activeRoom
+            ? `${activeRoom.CinemaName} · ${activeRoom.totalSeats} ghế vật lý`
+            : ''
+        }
+        size="xl"
+        footer={
+          <button
+            type="button"
+            onClick={() => setSeatMapModalOpen(false)}
+            className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-high cursor-pointer"
+          >
+            Đóng
+          </button>
+        }
+      >
+        {activeRoom && (
+          <SeatMapGrid
+            seats={activeRoomSeats}
+            mode="readonly"
+            showPriceInTooltip={false}
+            showBookingLegend={false}
+          />
+        )}
       </FormModal>
 
       <ConfirmDialog

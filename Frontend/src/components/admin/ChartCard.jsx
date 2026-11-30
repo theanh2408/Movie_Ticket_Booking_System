@@ -127,24 +127,32 @@ export const ChartCard = ({
                 />
               )}
 
-              {points.map((p) => (
-                <g key={p.fullDate}>
-                  <circle cx={p.x} cy={p.y} r="4.5" fill="#0f131d" stroke="#22c55e" strokeWidth="2.5">
-                    <title>
-                      {formatDateVN(p.fullDate)}: {formatCurrencyVND(p.value)} ({p.ticketsCount} vé)
-                    </title>
-                  </circle>
-                  <text
-                    x={p.x}
-                    y={height - 4}
-                    textAnchor="middle"
-                    fill="#94a3b8"
-                    fontSize="10"
-                  >
-                    {p.label}
-                  </text>
-                </g>
-              ))}
+              {points.map((p, idx) => {
+                const showLabel =
+                  points.length <= 10 ||
+                  idx % 5 === 0 ||
+                  idx === points.length - 1;
+                return (
+                  <g key={p.fullDate}>
+                    <circle cx={p.x} cy={p.y} r="4.5" fill="#0f131d" stroke="#22c55e" strokeWidth="2.5">
+                      <title>
+                        {formatDateVN(p.fullDate)}: {formatCurrencyVND(p.value)} ({p.ticketsCount} vé)
+                      </title>
+                    </circle>
+                    {showLabel && (
+                      <text
+                        x={p.x}
+                        y={height - 4}
+                        textAnchor="middle"
+                        fill="#94a3b8"
+                        fontSize="10"
+                      >
+                        {p.label}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
             </svg>
           </div>
           <p className="text-[11px] text-slate-400">

@@ -660,8 +660,12 @@ export const SeatSelection = () => {
                                   visualStatus = 'Booked';
                                 } else if (statusLower === 'held') {
                                   visualStatus = 'Held';
+                                } else if (statusLower === 'disabled') {
+                                  visualStatus = 'Disabled';
                                 } else if (isSelected) {
                                   visualStatus = 'Selected';
+                                } else if (statusLower !== 'available') {
+                                  visualStatus = 'Booked';
                                 }
 
                                 return (
@@ -703,6 +707,10 @@ export const SeatSelection = () => {
                   <div className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-md bg-amber-50 border border-amber-400 inline-block shrink-0" />
                     <span>Đang được giữ</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md bg-gray-100 border border-gray-200 inline-block shrink-0" />
+                    <span>Bảo trì / Khóa</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-md bg-[#FC2802] border border-[#FC2802] inline-block shrink-0" />

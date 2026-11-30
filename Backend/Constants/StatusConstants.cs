@@ -1,5 +1,17 @@
 namespace Backend.Constants;
 
+public static class AppRoles
+{
+    public const string Admin = "Admin";
+    public const string Manager = "Manager";
+    public const string Staff = "Staff";
+    public const string Customer = "Customer";
+    public const string AdminOnly = "Admin,ADMIN";
+    public const string AdminOrManager = "Admin,Manager,ADMIN,MANAGER";
+    public const string AdminManagerStaff = "Admin,Manager,Staff,ADMIN,MANAGER,STAFF";
+    public static readonly string[] All = [Admin, Manager, Staff, Customer];
+}
+
 public static class CinemaStatus
 {
     public const string Opened = "Opened";
@@ -32,8 +44,9 @@ public static class MovieStatus
     public const string ComingSoon = "ComingSoon";
     public const string NowShowing = "NowShowing";
     public const string Ended = "Ended";
+    public const string Inactive = "Inactive";
 
-    public static readonly string[] All = [ComingSoon, NowShowing, Ended];
+    public static readonly string[] All = [ComingSoon, NowShowing, Ended, Inactive];
 
     public static string? Normalize(string? value)
     {
@@ -44,6 +57,7 @@ public static class MovieStatus
             "COMINGSOON" or "COMING_SOON" or "UPCOMING" => ComingSoon,
             "NOWSHOWING" or "NOW_SHOWING" => NowShowing,
             "ENDED" => Ended,
+            "INACTIVE" => Inactive,
             _ => null
         };
     }
@@ -94,8 +108,9 @@ public static class ShowtimeSeatStatus
     public const string Available = "Available";
     public const string Held = "Held";
     public const string Booked = "Booked";
+    public const string Disabled = "Disabled";
 
-    public static readonly string[] All = [Available, Held, Booked];
+    public static readonly string[] All = [Available, Held, Booked, Disabled];
 }
 
 public static class TicketStatus
@@ -113,16 +128,19 @@ public static class PaymentStatusValues
     public const string Pending = "Pending";
     public const string Success = "Success";
     public const string Failed = "Failed";
+    public const string Cancelled = "Cancelled";
+    public const string Refunded = "Refunded";
 
-    public static readonly string[] All = [Pending, Success, Failed];
+    public static readonly string[] All = [Pending, Success, Failed, Cancelled, Refunded];
 }
 
 public static class AccountStatus
 {
     public const string Active = "Active";
     public const string Inactive = "Inactive";
+    public const string Locked = "Locked";
 
-    public static readonly string[] All = [Active, Inactive];
+    public static readonly string[] All = [Active, Inactive, Locked];
 }
 
 public static class BookingStatus
@@ -131,6 +149,30 @@ public static class BookingStatus
     public const string Confirmed = "Confirmed";
     public const string Cancelled = "Cancelled";
     public const string Expired = "Expired";
+    public const string RefundPending = "RefundPending";
 
-    public static readonly string[] All = [Pending, Confirmed, Cancelled, Expired];
+    public static readonly string[] All = [Pending, Confirmed, Cancelled, Expired, RefundPending];
+}
+
+public static class PromotionStatus
+{
+    public const string Active = "Active";
+    public const string Inactive = "Inactive";
+}
+
+public static class DiscountTypes
+{
+    public const string Percent = "Percent";
+    public const string Fixed = "Fixed";
+}
+
+public static class QrStatus
+{
+    public const string Active = "Active";
+    public const string Revoked = "Revoked";
+}
+
+public static class PaymentMethods
+{
+    public const string Cash = "Cash";
 }
