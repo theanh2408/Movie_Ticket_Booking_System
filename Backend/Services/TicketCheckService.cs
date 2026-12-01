@@ -19,17 +19,26 @@ public interface ITicketCheckService
 /// <summary>Token có thể là mã QR của đơn (BookingQR.Token) hoặc mã vạch của từng vé (Ticket.Barcode).</summary>
 public class TicketCheckService : ITicketCheckService
 {
-    private const int EarlyEntryMinutes = 30;   // cho vào phòng sớm tối đa 30 phút trước giờ chiếu
-
     private readonly IBookingRepository _bookings;
     private readonly ICurrentUser _current;
     private readonly ILogger<TicketCheckService> _logger;
+    private readonly Func<DateTime> _localNowProvider;
 
     public TicketCheckService(IBookingRepository bookings, ICurrentUser current, ILogger<TicketCheckService> logger)
+        : this(bookings, current, logger, () => AppClock.LocalNow)
+    {
+    }
+
+    internal TicketCheckService(
+        IBookingRepository bookings,
+        ICurrentUser current,
+        ILogger<TicketCheckService> logger,
+        Func<DateTime> localNowProvider)
     {
         _bookings = bookings;
         _current = current;
         _logger = logger;
+        _localNowProvider = localNowProvider;
     }
 
     public async Task<TicketCheckResultDto> VerifyAsync(string token, CancellationToken ct = default)
@@ -95,20 +104,16 @@ public class TicketCheckService : ITicketCheckService
 
         if (!tickets.Any(t => t.Status == TicketStatus.Unused))
         {
-            var allUsed = tickets.All(t => t.Status == TicketStatus.Used);
-            return (booking, tickets, allUsed ? "Vé đã được sử dụng" : "Vé đã hủy hoặc hết hiệu lực");
+            if (tickets.All(t => t.Status == TicketStatus.Used))
+                return (booking, tickets, "Vé đã được sử dụng");
+            if (tickets.Any(t => t.Status == TicketStatus.Expired))
+                return (booking, tickets, TicketCheckInPolicy.ExpiredMessage);
+            return (booking, tickets, "Vé đã hủy hoặc hết hiệu lực");
         }
 
-        if (st.Date.HasValue && st.StartHour.HasValue)
-        {
-            var start = st.Date.Value.ToDateTime(st.StartHour.Value);
-            var end = start.AddMinutes(st.Movie?.Duration ?? 0);
-            var now = AppClock.LocalNow;
-            if (now < start.AddMinutes(-EarlyEntryMinutes))
-                return (booking, tickets, $"Chưa tới giờ vào phòng (chỉ cho vào sớm tối đa {EarlyEntryMinutes} phút trước giờ chiếu)");
-            if (now > end)
-                return (booking, tickets, "Suất chiếu đã kết thúc");
-        }
+        var timeError = TicketCheckInPolicy.ValidateCheckInWindow(st, _localNowProvider());
+        if (timeError != null)
+            return (booking, tickets, timeError);
 
         return (booking, tickets, null);
     }

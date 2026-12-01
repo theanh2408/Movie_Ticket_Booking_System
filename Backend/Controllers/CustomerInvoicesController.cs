@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Backend.Common;
 using Backend.Constants;
 using Backend.Data;
 using Backend.DTOs;
@@ -118,11 +119,20 @@ public class CustomerInvoicesController : ControllerBase
             .ThenBy(t => t.TicketId)
             .ToList();
 
+        var utcNow = DateTime.UtcNow;
+        var vnNow = AppClock.LocalNow;
+
         var seatItems = orderedTickets.Select(t =>
         {
             var row = t.ShowtimeSeat?.Seat?.Row?.Trim() ?? string.Empty;
             var col = t.ShowtimeSeat?.Seat?.Column?.Trim() ?? string.Empty;
             var ticketStatus = NormalizeTicketStatus(t.Status);
+            if (string.Equals(bookingStatus, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(ticketStatus, TicketStatus.Unused, StringComparison.OrdinalIgnoreCase) &&
+                TicketCheckInPolicy.IsCheckInExpired(t.ShowtimeSeat?.Showtime, vnNow))
+            {
+                ticketStatus = TicketStatus.Expired;
+            }
 
             return new InvoiceSeatItemDto
             {
@@ -243,9 +253,7 @@ public class CustomerInvoicesController : ControllerBase
             !hasCancelledOrExpiredTicket &&
             !hasUsedTicket;
 
-        // Tính cờ canCancel và cancelDeadline (đúng quy tắc hủy hiện có: <= 30 phút sau thanh toán, vé chưa dùng, suất chưa kết thúc theo giờ VN)
-        var utcNow = DateTime.UtcNow;
-        var vnNow = VietnamTime.Now;
+        // Tính cờ canCancel và cancelDeadline (đúng quy tắc hủy hiện có: <= 30 phút sau thanh toán, vé chưa dùng, chưa quá hạn check-in 15 phút / suất chưa kết thúc theo giờ VN)
         var hasEndedShowtime = orderedTickets.Any(t =>
             PaymentService.IsShowtimeEnded(t.ShowtimeSeat?.Showtime, vnNow));
 

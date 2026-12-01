@@ -158,17 +158,28 @@ public class PaymentService
         ApplicationDbContext context,
         int? customerId = null,
         int? bookingId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DateTime? localNowOverride = null)
     {
-        // Chỉ xét các vé thuộc đơn đã thanh toán thành công (Booking.Status = Confirmed)
+        var localNow = localNowOverride ?? AppClock.LocalNow;
+        var cutoffLocal = TicketCheckInPolicy.GetCheckInCutoffLocal(localNow);
+        var cutoffDate = DateOnly.FromDateTime(cutoffLocal);
+        var cutoffTime = TimeOnly.FromDateTime(cutoffLocal);
+
+        // Chỉ xét các vé Unused/VALID thuộc đơn đã thanh toán thành công (Booking.Status = Confirmed/PAID)
+        // và đã đạt hoặc vượt mốc StartTime + 15 phút (tức StartTime <= localNow - 15 phút).
         var query = context.Tickets
-            .Include(t => t.Booking)
-            .Include(t => t.ShowtimeSeat)
-                .ThenInclude(ss => ss!.Showtime)
-                    .ThenInclude(s => s!.Movie)
-            .Where(t => (t.Status == TicketStatus.Unused || t.Status == "VALID") &&
-                        t.Booking != null &&
-                        (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID"));
+            .Where(t =>
+                (t.Status == TicketStatus.Unused || t.Status == "VALID") &&
+                t.Booking != null &&
+                (t.Booking.Status == BookingStatus.Confirmed || t.Booking.Status == "PAID") &&
+                t.ShowtimeSeat != null &&
+                t.ShowtimeSeat.Showtime != null &&
+                t.ShowtimeSeat.Showtime.Date != null &&
+                t.ShowtimeSeat.Showtime.StartHour != null &&
+                (t.ShowtimeSeat.Showtime.Date < cutoffDate ||
+                 (t.ShowtimeSeat.Showtime.Date == cutoffDate &&
+                  t.ShowtimeSeat.Showtime.StartHour <= cutoffTime)));
 
         if (customerId.HasValue)
             query = query.Where(t => t.Booking!.CustomerId == customerId.Value);
@@ -176,25 +187,9 @@ public class PaymentService
         if (bookingId.HasValue)
             query = query.Where(t => t.BookingId == bookingId.Value);
 
-        var candidateTickets = await query.ToListAsync(cancellationToken);
-        var localNow = AppClock.LocalNow;
-        var updated = 0;
-
-        foreach (var ticket in candidateTickets)
-        {
-            if (IsShowtimeEnded(ticket.ShowtimeSeat?.Showtime, localNow))
-            {
-                ticket.Status = TicketStatus.Expired;
-                updated++;
-            }
-        }
-
-        if (updated > 0)
-        {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-
-        return updated;
+        return await query.ExecuteUpdateAsync(
+            setters => setters.SetProperty(t => t.Status, TicketStatus.Expired),
+            cancellationToken);
     }
 
     /// <summary>

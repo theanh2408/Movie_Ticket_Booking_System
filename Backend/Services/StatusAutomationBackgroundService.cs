@@ -97,6 +97,26 @@ public sealed class StatusAutomationBackgroundService : BackgroundService
             {
                 _logger.LogError(ex, "Lỗi khi chạy ExpireStaleBookingsAsync trong tác vụ nền.");
             }
+
+            try
+            {
+                var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var expiredTicketCount = await PaymentService.ExpirePastUnusedTicketsAsync(
+                    dbContext,
+                    cancellationToken: cancellationToken);
+                if (expiredTicketCount > 0)
+                {
+                    _logger.LogInformation("Đã tự động chuyển {ExpiredTicketCount} vé Unused quá hạn check-in sang Expired.", expiredTicketCount);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi khi chạy ExpirePastUnusedTicketsAsync trong tác vụ nền.");
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

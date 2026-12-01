@@ -219,7 +219,7 @@ public class CustomerBookingsController : ControllerBase
         var localNow = AppClock.LocalNow;
         if (booking.Tickets.Any(t =>
                 string.Equals(t.Status, TicketStatus.Expired, StringComparison.OrdinalIgnoreCase) ||
-                PaymentService.IsShowtimeEnded(t.ShowtimeSeat?.Showtime, localNow)))
+                TicketCheckInPolicy.IsCheckInExpired(t.ShowtimeSeat?.Showtime, localNow)))
         {
             foreach (var t in booking.Tickets.Where(t => string.Equals(t.Status, TicketStatus.Unused, StringComparison.OrdinalIgnoreCase)))
                 t.Status = TicketStatus.Expired;

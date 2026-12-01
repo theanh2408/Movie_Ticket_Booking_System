@@ -155,7 +155,22 @@ public class TicketCheckingController : ControllerBase
             .Where(t => !string.Equals(t.Status, TicketStatus.Cancelled, StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(t.Status, TicketStatus.Expired, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (activeTickets.Count == 0) return "Booking không có ticket hợp lệ.";
+        if (activeTickets.Count == 0)
+        {
+            if (booking.Tickets.Any(t => string.Equals(t.Status, TicketStatus.Expired, StringComparison.OrdinalIgnoreCase)))
+                return TicketCheckInPolicy.ExpiredMessage;
+            return "Booking không có ticket hợp lệ.";
+        }
+
+        // Chỉ chặn xác nhận sử dụng (Unused -> Used) khi quá mốc 15 phút sau giờ bắt đầu chiếu;
+        // vé đã Used hợp lệ trước đó vẫn được phép in lại.
+        var localNow = AppClock.LocalNow;
+        var hasExpiredUnusedTicket = activeTickets.Any(t =>
+            (string.Equals(t.Status, TicketStatus.Unused, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(t.Status, "VALID", StringComparison.OrdinalIgnoreCase)) &&
+            TicketCheckInPolicy.IsCheckInExpired(t.ShowtimeSeat?.Showtime, localNow));
+        if (hasExpiredUnusedTicket)
+            return TicketCheckInPolicy.ExpiredMessage;
 
         return null;
     }
