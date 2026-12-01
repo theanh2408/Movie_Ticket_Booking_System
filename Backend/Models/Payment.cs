@@ -19,5 +19,8 @@ public partial class Payment
 
     public int? BookingId { get; set; }
 
+    public int? ProcessedByUserId { get; set; }
+
     public virtual Booking? Booking { get; set; }
+    public virtual Account? ProcessedByAccount { get; set; }
 }

@@ -17,13 +17,16 @@ public class CustomerShowtimesController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly BookingOptions _bookingOptions;
+    private readonly ISeatHoldService _seatHoldService;
 
     public CustomerShowtimesController(
         ApplicationDbContext context,
-        IOptions<BookingOptions> bookingOptions)
+        IOptions<BookingOptions> bookingOptions,
+        ISeatHoldService seatHoldService)
     {
         _context = context;
         _bookingOptions = bookingOptions.Value;
+        _seatHoldService = seatHoldService;
     }
 
     // GET: api/showtimes
@@ -270,7 +273,7 @@ public class CustomerShowtimesController : ControllerBase
         }
 
         var now = DateTime.UtcNow;
-        await PaymentService.ExpireStaleBookingsAsync(_context, now, cancellationToken);
+        await _seatHoldService.ExpireStaleBookingsAsync(now, cancellationToken);
 
         // Xác định trạng thái hiệu lực của suất chiếu (giữ nguyên tập Active / Inactive / Cancelled)
         var effectiveShowtimeStatus = ShowtimeStatus.Normalize(showtime.Status) ?? ShowtimeStatus.Inactive;

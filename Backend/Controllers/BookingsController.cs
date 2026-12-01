@@ -17,12 +17,36 @@ public class BookingsController : ControllerBase
 
     public BookingsController(IBookingService service) => _service = service;
 
-    /// <summary>keyword: mã đơn, tên/SĐT/email khách. from/to: ngày tạo đơn (yyyy-MM-dd). Phân trang: page, pageSize; sắp xếp: sortBy (id, createdDate, totalAmount, status), sortDir.</summary>
+    /// <summary>Tìm kiếm & lọc nâng cao đơn đặt vé (keyword, rạp, trạng thái, khoảng ngày, phim, khoảng tiền, PTTT, kênh bán, voucher).</summary>
     [HttpGet]
     public async Task<ActionResult<PagedResult<BookingListItemDto>>> Search(
-        [FromQuery] int? cinemaId, [FromQuery] string? keyword, [FromQuery] string? status,
-        [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] PageQuery paging, CancellationToken ct = default) =>
-        Ok(await _service.SearchAsync(cinemaId, keyword, status, from, to, paging, ct: ct));
+        [FromQuery] int? cinemaId,
+        [FromQuery] string? keyword,
+        [FromQuery] string? status,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] int? movieId,
+        [FromQuery] decimal? minAmount,
+        [FromQuery] decimal? maxAmount,
+        [FromQuery] string? paymentMethod,
+        [FromQuery] string? channel,
+        [FromQuery] bool? hasVoucher,
+        [FromQuery] PageQuery paging,
+        CancellationToken ct = default) =>
+        Ok(await _service.SearchAsync(
+            cinemaId,
+            keyword,
+            status,
+            from,
+            to,
+            movieId,
+            minAmount,
+            maxAmount,
+            paymentMethod,
+            channel,
+            hasVoucher,
+            paging,
+            ct: ct));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<BookingDetailDto>> Get(int id, CancellationToken ct = default) => Ok(await _service.GetAsync(id, ct: ct));

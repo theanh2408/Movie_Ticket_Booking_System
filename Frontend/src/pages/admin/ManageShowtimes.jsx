@@ -10,6 +10,11 @@ import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { SeatMapGrid } from '../../components/admin/SeatMapGrid';
+import { MovieLookupModal } from '../../components/admin/MovieLookupModal';
+import {
+  formatMovieCode,
+  normalizeMovieForShowtime,
+} from '../../utils/movieLookupHelpers';
 import { DateInput } from '../../components/DateInput';
 import adminApi from '../../api/adminApi';
 import { getApiErrorMessage } from '../../services/adminAxiosClient';
@@ -68,6 +73,8 @@ export const ManageShowtimes = () => {
 
   // Form Modal
   const [formOpen, setFormOpen] = useState(false);
+  const [movieLookupOpen, setMovieLookupOpen] = useState(false);
+  const [selectedMovie, setSelectedMovie] = useState(null);
   const [editingShowtime, setEditingShowtime] = useState(null);
   const [formValues, setFormValues] = useState({
     MovieID: '',
@@ -88,7 +95,7 @@ export const ManageShowtimes = () => {
     try {
       const [cinemasRes, moviesRes, roomsRes, showtimesRes] = await Promise.all([
         adminApi.getCinemas(),
-        isAdmin
+        canEdit
           ? adminApi.getAdminMovies({ page: 1, pageSize: 100 })
           : adminApi.getPublicMovies({ page: 1, pageSize: 100 }),
         canEdit
@@ -120,14 +127,7 @@ export const ManageShowtimes = () => {
             : Array.isArray(moviesRes)
               ? moviesRes
               : [];
-      setMovies(
-        rawMovies.map((m) => ({
-          MovieID: m.movieId,
-          Title: m.title || '',
-          Duration: m.duration || 120,
-          Status: String(m.status || '').toUpperCase().includes('END') ? 'ENDED' : 'NOW_SHOWING',
-        }))
-      );
+      setMovies(rawMovies.map(normalizeMovieForShowtime));
 
       const rawRooms = Array.isArray(roomsRes?.items)
         ? roomsRes.items
@@ -172,7 +172,7 @@ export const ManageShowtimes = () => {
     } catch (err) {
       toastError(getApiErrorMessage(err, 'Không thể tải danh sách suất chiếu.'));
     }
-  }, [assignedCinemaId, canEdit, isAdmin, toastError]);
+  }, [assignedCinemaId, canEdit, toastError]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -244,11 +244,12 @@ export const ManageShowtimes = () => {
   ];
 
   const openCreateModal = () => {
-    const firstActiveMovie = movies.find((m) => m.Status !== 'ENDED');
     const firstActiveRoom = scopedRooms.find((r) => r.Status === 'ACTIVE');
     setEditingShowtime(null);
+    setSelectedMovie(null);
+    setMovieLookupOpen(false);
     setFormValues({
-      MovieID: firstActiveMovie ? String(firstActiveMovie.MovieID) : '',
+      MovieID: '',
       RoomID: firstActiveRoom ? String(firstActiveRoom.RoomID) : '',
       Date: dateFilter === 'ALL' ? today : dateFilter,
       Start_hour: '19:00',
@@ -261,7 +262,17 @@ export const ManageShowtimes = () => {
   };
 
   const openEditModal = (st) => {
+    const matchedMovie = movies.find((m) => Number(m.MovieID) === Number(st.MovieID)) || {
+      MovieID: st.MovieID,
+      Title: st.movieTitle || '',
+      Duration: st.movieDuration || 120,
+      ReleaseDate: '',
+      Status: 'NOW_SHOWING',
+      Genres: [],
+    };
     setEditingShowtime(st);
+    setSelectedMovie(matchedMovie);
+    setMovieLookupOpen(false);
     setFormValues({
       MovieID: String(st.MovieID),
       RoomID: String(st.RoomID),
@@ -275,14 +286,39 @@ export const ManageShowtimes = () => {
     setFormOpen(true);
   };
 
+  const validationMovies = useMemo(() => {
+    if (!selectedMovie) return movies;
+    const exists = movies.some((m) => Number(m.MovieID) === Number(selectedMovie.MovieID));
+    return exists ? movies : [...movies, selectedMovie];
+  }, [movies, selectedMovie]);
+
   const runValidation = (nextVals) =>
     validateShowtimeForm({
       values: nextVals,
-      movies,
+      movies: validationMovies,
       rooms,
       existingShowtimes: showtimes,
       editingId: editingShowtime?.ShowtimeID || null,
     });
+
+  const handleSelectMovieFromLookup = (movie) => {
+    setSelectedMovie(movie);
+    setFormValues((prev) => ({ ...prev, MovieID: String(movie.MovieID) }));
+    setTouched((prev) => ({ ...prev, MovieID: true }));
+    setErrors((prev) => {
+      if (!prev.MovieID) return prev;
+      const next = { ...prev };
+      delete next.MovieID;
+      return next;
+    });
+  };
+
+  const handleClearSelectedMovie = () => {
+    if (editingShowtime) return;
+    setSelectedMovie(null);
+    setFormValues((prev) => ({ ...prev, MovieID: '' }));
+    setTouched((prev) => ({ ...prev, MovieID: true }));
+  };
 
   const handleFieldChange = (name, val) => {
     const next = { ...formValues, [name]: val };
@@ -362,7 +398,10 @@ export const ManageShowtimes = () => {
     editingShowtime && (editingShowtime.activeTicketsCount > 0 || editingShowtime.soldCount > 0)
   );
 
-  const previewSelectedMovie = movies.find((m) => m.MovieID === Number(formValues.MovieID));
+  const previewSelectedMovie =
+    selectedMovie && Number(selectedMovie.MovieID) === Number(formValues.MovieID)
+      ? selectedMovie
+      : validationMovies.find((m) => Number(m.MovieID) === Number(formValues.MovieID)) || null;
   const computedEndWithBuffer =
     previewSelectedMovie && formValues.Start_hour
       ? computeEndHour(formValues.Start_hour, previewSelectedMovie.Duration)
@@ -756,7 +795,9 @@ export const ManageShowtimes = () => {
       {/* Create / Edit Showtime Modal */}
       <FormModal
         isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={() => {
+          if (!movieLookupOpen) setFormOpen(false);
+        }}
         title={editingShowtime ? 'Cập nhật Suất chiếu' : 'Tạo Suất chiếu Mới'}
         subtitle="Hệ thống tự tính +15 phút dọn vệ sinh phòng sau khi kết thúc phim"
         size="md"
@@ -806,26 +847,63 @@ export const ManageShowtimes = () => {
             id="MovieID"
             label="Chọn phim"
             required
+            hint={
+              editingShowtime
+                ? 'Không thể thay đổi phim khi chỉnh sửa suất chiếu'
+                : 'Nhấn nút ⋮ để tra cứu và chọn phim từ danh sách hệ thống'
+            }
             error={touched.MovieID ? errors.MovieID : ''}
           >
-            <select
-              id="MovieID"
-              disabled={Boolean(editingShowtime)}
-              value={formValues.MovieID}
-              onChange={(e) => handleFieldChange('MovieID', e.target.value)}
-              onBlur={() => handleFieldBlur('MovieID')}
-              className={adminInputClasses(
-                Boolean(touched.MovieID && errors.MovieID),
-                Boolean(editingShowtime)
-              )}
-            >
-              <option value="">-- Chọn phim --</option>
-              {movies.map((m) => (
-                <option key={m.MovieID} value={String(m.MovieID)} disabled={m.Status === 'ENDED'}>
-                  {m.Title}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-stretch gap-2">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  id="MovieID"
+                  type="text"
+                  readOnly
+                  disabled={Boolean(editingShowtime)}
+                  value={
+                    previewSelectedMovie
+                      ? `${previewSelectedMovie.Title} (${formatMovieCode(previewSelectedMovie.MovieID)} · ${previewSelectedMovie.Duration} phút)`
+                      : ''
+                  }
+                  placeholder="Chưa chọn phim — nhấn nút ⋮ để tra cứu"
+                  onBlur={() => handleFieldBlur('MovieID')}
+                  className={`${adminInputClasses(
+                    Boolean(touched.MovieID && errors.MovieID),
+                    Boolean(editingShowtime)
+                  )} ${!editingShowtime && formValues.MovieID ? 'pr-9' : ''} truncate cursor-default`}
+                />
+                {!editingShowtime && formValues.MovieID && (
+                  <button
+                    type="button"
+                    aria-label="Xóa phim đã chọn"
+                    title="Xóa phim đã chọn"
+                    onClick={handleClearSelectedMovie}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer admin-focus-ring"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(editingShowtime)}
+                aria-label="Tra cứu và chọn phim"
+                title={
+                  editingShowtime
+                    ? 'Không thể đổi phim khi chỉnh sửa suất chiếu'
+                    : 'Tra cứu và chọn phim'
+                }
+                onClick={() => setMovieLookupOpen(true)}
+                className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-surface-container px-3 text-slate-200 hover:bg-surface-high hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0 admin-focus-ring"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  more_vert
+                </span>
+              </button>
+            </div>
           </FormField>
 
           <FormField
@@ -965,6 +1043,14 @@ export const ManageShowtimes = () => {
           </FormField>
         </form>
       </FormModal>
+
+      {/* Movie Lookup Modal (3-dot picker for Create Showtime) */}
+      <MovieLookupModal
+        isOpen={movieLookupOpen}
+        onClose={() => setMovieLookupOpen(false)}
+        selectedMovieId={formValues.MovieID}
+        onSelect={handleSelectMovieFromLookup}
+      />
 
       {/* Seat Map Modal */}
       <FormModal

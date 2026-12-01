@@ -20,8 +20,6 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<Booking> Bookings { get; set; }
 
-    public virtual DbSet<BookingPromotion> BookingPromotions { get; set; }
-
     public virtual DbSet<BookingQR> BookingQRs { get; set; }
 
     public virtual DbSet<Customer> Customers { get; set; }
@@ -42,6 +40,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<Promotion> Promotions { get; set; }
 
+    public virtual DbSet<PromotionRule> PromotionRules { get; set; }
+
     public virtual DbSet<Room> Rooms { get; set; }
 
     public virtual DbSet<Seat> Seats { get; set; }
@@ -53,6 +53,10 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<Staff> Staffs { get; set; }
 
     public virtual DbSet<Ticket> Tickets { get; set; }
+
+    public virtual DbSet<Voucher> Vouchers { get; set; }
+
+    public virtual DbSet<VoucherUsage> VoucherUsages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -108,6 +112,7 @@ public partial class ApplicationDbContext : DbContext
             entity.ToTable("Booking");
             entity.Property(e => e.BookingId).HasColumnName("BookingID");
             entity.Property(e => e.CustomerId).HasColumnName("CustomerID");
+            entity.Property(e => e.CreatedByUserId).HasColumnName("CreatedByUserID");
             entity.Property(e => e.CreatedDate).HasColumnType("datetime");
             entity.Property(e => e.ExpiredAt).HasColumnType("datetime");
             entity.Property(e => e.TotalAmount).HasColumnType("decimal(18, 2)");
@@ -117,23 +122,10 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(e => e.Customer).WithMany(e => e.Bookings)
                 .HasForeignKey(e => e.CustomerId)
                 .HasConstraintName("FK_Booking_Customer");
-        });
-
-        modelBuilder.Entity<BookingPromotion>(entity =>
-        {
-            entity.ToTable("Booking_Promotion");
-            entity.HasKey(e => e.BookingPromotionId);
-            entity.Property(e => e.BookingPromotionId).HasColumnName("BookingPromotionID");
-            entity.Property(e => e.BookingId).HasColumnName("BookingID");
-            entity.Property(e => e.PromotionId).HasColumnName("PromotionID");
-            entity.Property(e => e.DiscountAmount).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.AppliedAt).HasColumnType("datetime");
-            entity.HasOne(e => e.Booking).WithMany(e => e.BookingPromotions)
-                .HasForeignKey(e => e.BookingId)
-                .HasConstraintName("FK_BookingPromotion_Booking");
-            entity.HasOne(e => e.Promotion).WithMany(e => e.BookingPromotions)
-                .HasForeignKey(e => e.PromotionId)
-                .HasConstraintName("FK_BookingPromotion_Promotion");
+            entity.HasOne(e => e.CreatedByAccount).WithMany()
+                .HasForeignKey(e => e.CreatedByUserId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_Booking_CreatedByAccount");
         });
 
         modelBuilder.Entity<BookingQR>(entity =>
@@ -251,6 +243,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.PaymentId).HasColumnName("PaymentID");
             entity.Property(e => e.Amount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.BookingId).HasColumnName("BookingID");
+            entity.Property(e => e.ProcessedByUserId).HasColumnName("ProcessedByUserID");
             entity.Property(e => e.PaymentDate).HasColumnType("datetime");
             entity.Property(e => e.PaymentMethod).HasMaxLength(50);
             entity.Property(e => e.PaymentStatus).HasMaxLength(50);
@@ -262,21 +255,112 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Booking).WithMany(p => p.Payments)
                 .HasForeignKey(d => d.BookingId)
                 .HasConstraintName("FK_Payment_Booking");
+
+            entity.HasOne(d => d.ProcessedByAccount).WithMany()
+                .HasForeignKey(d => d.ProcessedByUserId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_Payment_ProcessedByAccount");
         });
 
         modelBuilder.Entity<Promotion>(entity =>
         {
-            entity.ToTable("Promotion");
+            entity.ToTable("Promotion", t =>
+            {
+                t.HasCheckConstraint("CK_Promotion_Date", "[EndDate]>=[StartDate]");
+            });
+            entity.HasKey(e => e.PromotionId).HasName("PK_Promotion");
             entity.Property(e => e.PromotionId).HasColumnName("PromotionID");
-            entity.Property(e => e.Code).HasMaxLength(50).IsUnicode(false);
-            entity.Property(e => e.PromotionName).HasMaxLength(255);
-            entity.Property(e => e.DiscountType).HasMaxLength(50).IsUnicode(false);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.StartDate).HasColumnType("date");
+            entity.Property(e => e.EndDate).HasColumnType("date");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.IsStackable).HasDefaultValue(false);
+        });
+
+        modelBuilder.Entity<PromotionRule>(entity =>
+        {
+            entity.ToTable("PromotionRule", t =>
+            {
+                t.HasCheckConstraint("CK_PromotionRule_Type", "[DiscountType] IN ('PERCENT', 'FIXED', 'FIXED_PRICE')");
+                t.HasCheckConstraint("CK_PromotionRule_Value", "[DiscountValue]>(0)");
+                t.HasCheckConstraint("CK_PromotionRule_Dow", "[DayOfWeek] IS NULL OR ([DayOfWeek]>=(1) AND [DayOfWeek]<=(7))");
+                t.HasCheckConstraint("CK_PromotionRule_Time", "([StartTime] IS NULL AND [EndTime] IS NULL) OR ([StartTime] IS NOT NULL AND [EndTime] IS NOT NULL AND [EndTime]>[StartTime])");
+            });
+            entity.HasKey(e => e.RuleId).HasName("PK_PromotionRule");
+            entity.Property(e => e.RuleId).HasColumnName("RuleID");
+            entity.Property(e => e.PromotionId).HasColumnName("PromotionID");
+            entity.Property(e => e.DiscountType).IsRequired().HasMaxLength(20).IsUnicode(false);
             entity.Property(e => e.DiscountValue).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.MaxDiscount).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.MinTickets).HasColumnName("MinTickets");
             entity.Property(e => e.MinOrderAmount).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.MaxDiscountAmount).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.StartDate).HasColumnType("datetime");
-            entity.Property(e => e.EndDate).HasColumnType("datetime");
-            entity.Property(e => e.Status).HasMaxLength(50).IsUnicode(false);
+            entity.Property(e => e.DayOfWeek).HasColumnType("tinyint");
+            entity.Property(e => e.StartTime).HasColumnType("time(7)");
+            entity.Property(e => e.EndTime).HasColumnType("time(7)");
+
+            entity.HasIndex(e => e.PromotionId).HasDatabaseName("IX_PromotionRule_Promotion");
+            entity.HasOne(e => e.Promotion).WithMany(p => p.Rules)
+                .HasForeignKey(e => e.PromotionId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PromotionRule_Promotion");
+        });
+
+        modelBuilder.Entity<Voucher>(entity =>
+        {
+            entity.ToTable("Voucher", t =>
+            {
+                t.HasCheckConstraint("CK_Voucher_MaxUses", "[MaxUses]>(0)");
+                t.HasCheckConstraint("CK_Voucher_Used", "[UsedCount]>=(0) AND [UsedCount]<=[MaxUses]");
+                t.HasCheckConstraint("CK_Voucher_MaxUsesPerCustomer", "[MaxUsesPerCustomer] IS NULL OR [MaxUsesPerCustomer]>(0)");
+            });
+            entity.HasKey(e => e.VoucherId).HasName("PK_Voucher");
+            entity.Property(e => e.VoucherId).HasColumnName("VoucherID");
+            entity.Property(e => e.Code).IsRequired().HasMaxLength(30).IsUnicode(false);
+            entity.Property(e => e.PromotionId).HasColumnName("PromotionID");
+            entity.Property(e => e.MaxUses).HasColumnName("MaxUses");
+            entity.Property(e => e.MaxUsesPerCustomer).HasColumnName("MaxUsesPerCustomer");
+            entity.Property(e => e.UsedCount).HasColumnName("UsedCount").HasDefaultValue(0);
+            entity.Property(e => e.ExpiresAt).HasColumnType("datetime2(7)");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+
+            entity.HasIndex(e => e.Code).IsUnique().HasDatabaseName("UQ_Voucher_Code");
+            entity.HasIndex(e => e.PromotionId).HasDatabaseName("IX_Voucher_Promotion");
+            entity.HasOne(e => e.Promotion).WithMany(p => p.Vouchers)
+                .HasForeignKey(e => e.PromotionId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Voucher_Promotion");
+        });
+
+        modelBuilder.Entity<VoucherUsage>(entity =>
+        {
+            entity.ToTable("VoucherUsage", t =>
+            {
+                t.HasCheckConstraint("CK_VoucherUsage_Amount", "[DiscountAmount]>=(0)");
+            });
+            entity.HasKey(e => e.UsageId).HasName("PK_VoucherUsage");
+            entity.Property(e => e.UsageId).HasColumnName("UsageID");
+            entity.Property(e => e.VoucherId).HasColumnName("VoucherID");
+            entity.Property(e => e.CustomerId).HasColumnName("CustomerID");
+            entity.Property(e => e.BookingId).HasColumnName("BookingID");
+            entity.Property(e => e.DiscountAmount).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.UsedAt).HasColumnType("datetime2(7)").HasDefaultValueSql("sysdatetime()");
+
+            entity.HasIndex(e => new { e.VoucherId, e.BookingId }).IsUnique().HasDatabaseName("UQ_VoucherUsage");
+            entity.HasIndex(e => e.BookingId).HasDatabaseName("IX_VoucherUsage_Booking");
+            entity.HasIndex(e => new { e.CustomerId, e.UsedAt }).HasDatabaseName("IX_VoucherUsage_Customer");
+
+            entity.HasOne(e => e.Voucher).WithMany(v => v.VoucherUsages)
+                .HasForeignKey(e => e.VoucherId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_VoucherUsage_Voucher");
+            entity.HasOne(e => e.Customer).WithMany(c => c.VoucherUsages)
+                .HasForeignKey(e => e.CustomerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_VoucherUsage_Customer");
+            entity.HasOne(e => e.Booking).WithMany(b => b.VoucherUsages)
+                .HasForeignKey(e => e.BookingId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_VoucherUsage_Booking");
         });
 
         modelBuilder.Entity<Room>(entity =>

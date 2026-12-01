@@ -18,11 +18,16 @@ public class CustomerBookingsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly PaymentService _paymentService;
+    private readonly ISeatHoldService _seatHoldService;
 
-    public CustomerBookingsController(ApplicationDbContext context, PaymentService paymentService)
+    public CustomerBookingsController(
+        ApplicationDbContext context,
+        PaymentService paymentService,
+        ISeatHoldService seatHoldService)
     {
         _context = context;
         _paymentService = paymentService;
+        _seatHoldService = seatHoldService;
     }
 
     [HttpPost]
@@ -37,7 +42,7 @@ public class CustomerBookingsController : ControllerBase
         var key = Guid.TryParse(idempotencyKey, out var parsedKey) ? parsedKey : Guid.NewGuid();
         try
         {
-            var result = await _paymentService.CreateAttemptAsync(userId.Value, request, key, cancellationToken);
+            var result = await _seatHoldService.HoldSeatsAsync(userId.Value, request, key, cancellationToken);
             return StatusCode(201, new { success = true, data = result, message = "Giữ ghế thành công." });
         }
         catch (SeatHoldConflictException ex)
@@ -81,7 +86,7 @@ public class CustomerBookingsController : ControllerBase
 
         try
         {
-            var result = await _paymentService.ReleaseBookingAsync(userId.Value, customerId, bookingId, cancellationToken);
+            var result = await _seatHoldService.ReleaseBookingAsync(userId.Value, customerId, bookingId, cancellationToken);
             return Ok(new
             {
                 success = true,
@@ -100,7 +105,7 @@ public class CustomerBookingsController : ControllerBase
         catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
     }
 
-    // Luồng E: Bước 3 -> 4 ("Xác nhận & Thanh toán"): tạo Payment, Booking_Promotion, QR, Invoice
+    // Luồng E: Bước 3 -> 4 ("Xác nhận & Thanh toán"): tạo Payment, VoucherUsage, QR, Invoice
     [HttpPost("{bookingId:int}/pay")]
     public async Task<IActionResult> PayBooking(
         int customerId,
@@ -248,6 +253,9 @@ public class CustomerBookingsController : ControllerBase
             qr.Status = "Revoked";
         }
 
+        // Hoàn lượt voucher (xóa VoucherUsage và giảm Voucher.UsedCount nguyên tử)
+        await PromotionService.RestoreVoucherUsagesForBookingAsync(_context, bookingId, cancellationToken);
+
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Ok(new { success = true, data = new { bookingId, status = booking.Status }, message = "Hủy đơn đặt vé thành công." });
@@ -259,7 +267,7 @@ public class CustomerBookingsController : ControllerBase
         var userId = await GetOwnedUserIdAsync(customerId);
         if (userId == null) return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
 
-        await PaymentService.ExpireStaleBookingsAsync(_context, DateTime.UtcNow, cancellationToken);
+        await _seatHoldService.ExpireStaleBookingsAsync(DateTime.UtcNow, cancellationToken);
         await PaymentService.ExpirePastUnusedTicketsAsync(_context, customerId, bookingId, cancellationToken);
 
         var booking = await _context.Bookings.AsNoTracking()
@@ -304,7 +312,7 @@ public class CustomerBookingsController : ControllerBase
         var userId = await GetOwnedUserIdAsync(customerId);
         if (userId == null) return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
 
-        await PaymentService.ExpireStaleBookingsAsync(_context, DateTime.UtcNow, cancellationToken);
+        await _seatHoldService.ExpireStaleBookingsAsync(DateTime.UtcNow, cancellationToken);
         await PaymentService.ExpirePastUnusedTicketsAsync(_context, customerId, null, cancellationToken);
 
         var query = _context.Bookings.AsNoTracking()

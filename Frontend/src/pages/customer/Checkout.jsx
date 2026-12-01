@@ -641,7 +641,9 @@ export const Checkout = () => {
         setFinalTotal(nextTotal);
         setPromoStatus('success');
         setPromoMessage(
-          `Mã ${previewedCode} (sẽ được áp dụng khi thanh toán).`
+          data.promotionName
+            ? `Mã ${previewedCode} — ${data.promotionName} (sẽ được áp dụng khi thanh toán).`
+            : `Mã ${previewedCode} (sẽ được áp dụng khi thanh toán).`
         );
       } else {
         setPromoStatus('error');
@@ -676,7 +678,7 @@ export const Checkout = () => {
     setPromoStatus('');
   };
 
-  // Luồng E: Bấm "TIẾP TỤC" -> Gọi POST /pay để tạo Payment, Booking_Promotion, QR, Invoice
+  // Luồng E: Bấm "TIẾP TỤC" -> Gọi POST /pay để tạo Payment, VoucherUsage, QR, Invoice
   const handleConfirmPayment = async () => {
     if (!customerId) {
       navigate('/login', {

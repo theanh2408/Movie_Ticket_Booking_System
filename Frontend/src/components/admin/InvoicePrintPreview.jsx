@@ -15,7 +15,6 @@ export const InvoicePrintPreview = ({ isOpen, onClose, bundle }) => {
     booking,
     invoice,
     payment,
-    qr,
     tickets = [],
     movie,
     cinema,
@@ -127,23 +126,8 @@ export const InvoicePrintPreview = ({ isOpen, onClose, bundle }) => {
           </table>
         </div>
 
-        {/* Totals + QR */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
-          <div className="flex items-center gap-3">
-            <div className="flex size-16 items-center justify-center rounded-xl border-2 border-slate-800 bg-slate-100">
-              <span className="material-symbols-outlined text-[38px] text-slate-900" aria-hidden="true">
-                qr_code_2
-              </span>
-            </div>
-            <div className="text-xs space-y-0.5">
-              <p className="font-bold text-slate-800">Mã Check-in QR</p>
-              <p className="font-mono text-[11px] text-slate-600 break-all">
-                {qr?.Token || 'Chưa cấp QR'}
-              </p>
-              <p className="text-[11px] text-slate-500">Trạng thái QR: {qr?.Status || '—'}</p>
-            </div>
-          </div>
-
+        {/* Totals */}
+        <div className="flex justify-end border-t border-slate-200 pt-4">
           <div className="text-right text-xs space-y-1 min-w-[200px]">
             <div className="flex justify-between gap-6 text-slate-600">
               <span>Tạm tính:</span>

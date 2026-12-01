@@ -9,8 +9,12 @@ public class BookingListItemDto
     public string? CustomerName { get; set; }
     public string? CustomerPhone { get; set; }
     public DateTime? CreatedDate { get; set; }
+    public decimal? DiscountAmount { get; set; }
     public decimal? TotalAmount { get; set; }
     public string? Status { get; set; }
+    public string? Channel { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? VoucherCode { get; set; }
     public string? MovieTitle { get; set; }
     public string? CinemaName { get; set; }
     public string? RoomName { get; set; }
@@ -50,6 +54,8 @@ public class BookingDetailDto
     public List<TicketDto> Tickets { get; set; } = new();
     public List<PaymentDto> Payments { get; set; } = new();
     public int? InvoiceId { get; set; }
+    public string? VoucherCode { get; set; }
+    public string? PromotionName { get; set; }
 }
 
 public class LoginDto
@@ -146,89 +152,6 @@ public class AccountResponseDto
     public int? CinemaId { get; set; }
     public string? CinemaName { get; set; }
     public int? BookingsCount { get; set; }
-}
-
-public class PromotionUpsertDto
-{
-    [Required(ErrorMessage = "Mã khuyến mãi không được để trống"), StringLength(50)]
-    public string Code { get; set; } = string.Empty;
-
-    [Required(ErrorMessage = "Tên chương trình không được để trống"), StringLength(255)]
-    public string PromotionName { get; set; } = string.Empty;
-
-    public string? Description { get; set; }
-
-    /// <summary>Percent (giảm theo %) | Fixed (giảm số tiền cố định)</summary>
-    [Required(ErrorMessage = "Loại giảm giá không được để trống")]
-    public string DiscountType { get; set; } = string.Empty;
-
-    [Range(0.01, 1000000000, ErrorMessage = "Mức giảm phải lớn hơn 0")]
-    public decimal DiscountValue { get; set; }
-
-    [Range(0, 1000000000)]
-    public decimal? MinOrderAmount { get; set; }
-
-    [Range(0, 1000000000)]
-    public decimal? MaxDiscountAmount { get; set; }
-
-    /// <summary>Thời điểm theo UTC (ví dụ 2026-11-01T00:00:00Z)</summary>
-    [Required(ErrorMessage = "Ngày bắt đầu không được để trống")]
-    public DateTime? StartDate { get; set; }
-
-    /// <summary>Thời điểm theo UTC (ví dụ 2026-12-31T23:59:59Z)</summary>
-    [Required(ErrorMessage = "Ngày kết thúc không được để trống")]
-    public DateTime? EndDate { get; set; }
-
-    [Range(1, int.MaxValue)]
-    public int? UsageLimit { get; set; }
-
-    [Range(1, int.MaxValue)]
-    public int? UsagePerCustomer { get; set; }
-
-    /// <summary>Active | Inactive (mặc định Active)</summary>
-    public string? Status { get; set; }
-}
-
-public class PromotionResponseDto
-{
-    public int PromotionId { get; set; }
-    public string? Code { get; set; }
-    public string? PromotionName { get; set; }
-    public string? Description { get; set; }
-    public string? DiscountType { get; set; }
-    public decimal? DiscountValue { get; set; }
-    public decimal? MinOrderAmount { get; set; }
-    public decimal? MaxDiscountAmount { get; set; }
-    public DateTime? StartDate { get; set; }
-    public DateTime? EndDate { get; set; }
-    public int? UsageLimit { get; set; }
-    public int? UsagePerCustomer { get; set; }
-    public string? Status { get; set; }
-}
-
-public class ApplyPromotionDto
-{
-    [Required(ErrorMessage = "Vui lòng nhập mã khuyến mãi")]
-    public string Code { get; set; } = string.Empty;
-
-    [Range(0.01, 1000000000, ErrorMessage = "Giá trị đơn phải lớn hơn 0")]
-    public decimal OrderAmount { get; set; }
-
-    /// <summary>Khách hàng đang đặt vé. Bắt buộc khi mã có giới hạn số lần dùng mỗi khách (UsagePerCustomer).</summary>
-    public int? CustomerId { get; set; }
-
-    /// <summary>Đơn đặt vé đang thao tác (nếu đã có): dùng để chặn kết hợp nhiều ưu đãi trên cùng một đơn.</summary>
-    public int? BookingId { get; set; }
-}
-
-public class ApplyPromotionResultDto
-{
-    public int PromotionId { get; set; }
-    public string? Code { get; set; }
-    public string? PromotionName { get; set; }
-    public decimal OrderAmount { get; set; }
-    public decimal DiscountAmount { get; set; }
-    public decimal FinalAmount { get; set; }
 }
 
 /// <summary>Đặt vé tại quầy (Staff): luồng giống Customer nhưng thanh toán ngay tại quầy.</summary>

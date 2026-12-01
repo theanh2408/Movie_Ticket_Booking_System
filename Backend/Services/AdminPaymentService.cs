@@ -5,13 +5,13 @@ using Backend.Repositories;
 
 namespace Backend.Services;
 
-public interface IPaymentService
+public interface IAdminPaymentService
 {
     Task<PagedResult<PaymentDto>> SearchAsync(int? cinemaId, string? keyword, string? status, DateOnly? from, DateOnly? to, PageQuery paging, CancellationToken ct = default);
     Task<PaymentDto> GetAsync(int id, CancellationToken ct = default);
 }
 
-public class AdminPaymentService : IPaymentService
+public class AdminPaymentService : IAdminPaymentService
 {
     private readonly IPaymentRepository _repo;
     private readonly ICurrentUser _current;

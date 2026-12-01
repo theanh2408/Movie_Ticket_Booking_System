@@ -139,8 +139,10 @@ export function validateShowtimeForm({
 
   if (!movie) {
     errors.MovieID = 'Vui lòng chọn phim.';
-  } else if (movie.Status === 'ENDED') {
-    errors.MovieID = 'Không thể tạo suất chiếu cho phim đã ngừng chiếu (ENDED).';
+  } else if (movie.Status === 'ENDED' || movie.Status === 'INACTIVE') {
+    errors.MovieID = 'Không thể tạo suất chiếu cho phim đã ngừng chiếu hoặc tạm dừng.';
+  } else if (!movie.Duration || Number(movie.Duration) <= 0) {
+    errors.MovieID = 'Phim chưa có thời lượng hợp lệ nên không thể xếp lịch.';
   }
 
   if (!room) {
@@ -199,59 +201,116 @@ export function validateShowtimeForm({
   return errors;
 }
 
-export function validatePromotionForm(values, existingPromotions = [], editingId = null) {
+export function validatePromotionForm(values) {
   const errors = {};
-  const code = String(values.Code || '').trim().toUpperCase();
-  if (!code) {
-    errors.Code = 'Mã khuyến mãi không được để trống.';
-  } else if (!/^[A-Z0-9_-]{3,50}$/.test(code)) {
-    errors.Code = 'Mã chỉ gồm chữ hoa, số, gạch dưới/ngang (3–50 ký tự).';
-  } else {
-    const duplicate = existingPromotions.some(
-      (p) => p.PromotionID !== editingId && String(p.Code).toUpperCase() === code
-    );
-    if (duplicate) {
-      errors.Code = 'Mã khuyến mãi đã tồn tại trong hệ thống.';
-    }
+  const name = String(values.Name || '').trim();
+  if (!name) {
+    errors.Name = 'Tên chương trình không được để trống.';
+  } else if (name.length > 200) {
+    errors.Name = 'Tên chương trình tối đa 200 ký tự.';
   }
 
-  if (!String(values.PromotionName || '').trim()) {
-    errors.PromotionName = 'Tên chương trình không được để trống.';
+  if (!values.StartDate) {
+    errors.StartDate = 'Vui lòng chọn ngày bắt đầu.';
+  }
+  if (!values.EndDate) {
+    errors.EndDate = 'Vui lòng chọn ngày kết thúc.';
+  } else if (values.StartDate && values.EndDate < values.StartDate) {
+    errors.EndDate = 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.';
+  }
+
+  return errors;
+}
+
+export function validatePromotionRuleForm(values) {
+  const errors = {};
+  const allowedTypes = ['PERCENT', 'FIXED', 'FIXED_PRICE'];
+  if (!allowedTypes.includes(values.DiscountType)) {
+    errors.DiscountType = 'Loại giảm giá chỉ nhận PERCENT, FIXED hoặc FIXED_PRICE.';
   }
 
   const discountVal = Number(values.DiscountValue);
-  if (!values.DiscountValue || Number.isNaN(discountVal) || discountVal <= 0) {
+  if (values.DiscountValue === '' || values.DiscountValue === null || Number.isNaN(discountVal) || discountVal <= 0) {
     errors.DiscountValue = 'Giá trị giảm phải lớn hơn 0.';
   } else if (values.DiscountType === 'PERCENT' && discountVal > 100) {
     errors.DiscountValue = 'Phần trăm giảm không được vượt quá 100%.';
   }
 
-  if (values.DiscountType === 'PERCENT') {
-    const maxDiscount = Number(values.MaxDiscountAmount);
-    if (!values.MaxDiscountAmount || Number.isNaN(maxDiscount) || maxDiscount <= 0) {
-      errors.MaxDiscountAmount = 'Vui lòng nhập mức giảm tối đa (> 0 đ) cho mã theo %.';
+  if (values.MaxDiscount !== '' && values.MaxDiscount !== null && values.MaxDiscount !== undefined) {
+    const maxDisc = Number(values.MaxDiscount);
+    if (Number.isNaN(maxDisc) || maxDisc < 0) {
+      errors.MaxDiscount = 'Mức giảm tối đa không được âm.';
     }
   }
 
-  if (values.MinOrderAmount !== '' && values.MinOrderAmount !== null && Number(values.MinOrderAmount) < 0) {
-    errors.MinOrderAmount = 'Đơn tối thiểu không được âm.';
+  if (values.MinTickets !== '' && values.MinTickets !== null && values.MinTickets !== undefined) {
+    const minT = Number(values.MinTickets);
+    if (!Number.isInteger(minT) || minT < 1) {
+      errors.MinTickets = 'Số lượng vé tối thiểu phải là số nguyên >= 1.';
+    }
   }
 
-  if (!values.StartDate) {
-    errors.StartDate = 'Vui lòng chọn thời gian bắt đầu.';
-  }
-  if (!values.EndDate) {
-    errors.EndDate = 'Vui lòng chọn thời gian kết thúc.';
-  } else if (values.StartDate && new Date(values.EndDate) <= new Date(values.StartDate)) {
-    errors.EndDate = 'Ngày kết thúc phải sau ngày bắt đầu.';
+  if (values.MinOrderAmount !== '' && values.MinOrderAmount !== null && values.MinOrderAmount !== undefined) {
+    const minOrd = Number(values.MinOrderAmount);
+    if (Number.isNaN(minOrd) || minOrd < 0) {
+      errors.MinOrderAmount = 'Giá trị đơn tối thiểu không được âm.';
+    }
   }
 
-  if (values.UsageLimit !== '' && values.UsageLimit !== null && Number(values.UsageLimit) < 1) {
-    errors.UsageLimit = 'Tổng lượt sử dụng tối thiểu là 1.';
+  if (values.DayOfWeek !== '' && values.DayOfWeek !== null && values.DayOfWeek !== undefined) {
+    const dow = Number(values.DayOfWeek);
+    if (!Number.isInteger(dow) || dow < 1 || dow > 7) {
+      errors.DayOfWeek = 'Thứ trong tuần phải từ 1 (Thứ 2) đến 7 (Chủ nhật).';
+    }
   }
 
-  if (values.UsagePerCustomer !== '' && values.UsagePerCustomer !== null && Number(values.UsagePerCustomer) < 1) {
-    errors.UsagePerCustomer = 'Lượt mỗi khách hàng tối thiểu là 1.';
+  const hasStart = Boolean(values.StartTime);
+  const hasEnd = Boolean(values.EndTime);
+  if (hasStart !== hasEnd) {
+    errors.EndTime = 'Phải nhập cả giờ bắt đầu và giờ kết thúc khung giờ chiếu (hoặc bỏ trống cả hai).';
+  } else if (hasStart && hasEnd && values.EndTime <= values.StartTime) {
+    errors.EndTime = 'Giờ kết thúc khung giờ chiếu phải sau giờ bắt đầu.';
+  }
+
+  return errors;
+}
+
+export function validateVoucherForm(values, existingVouchers = [], editingId = null) {
+  const errors = {};
+  const code = String(values.Code || '').trim().toUpperCase();
+  if (!code) {
+    errors.Code = 'Mã voucher không được để trống.';
+  } else if (!/^[A-Z0-9_-]{3,30}$/.test(code)) {
+    errors.Code = 'Mã voucher chỉ gồm chữ hoa, số, gạch dưới/ngang (3–30 ký tự).';
+  } else {
+    const duplicate = existingVouchers.some(
+      (v) => v.VoucherID !== editingId && String(v.Code).toUpperCase() === code
+    );
+    if (duplicate) {
+      errors.Code = 'Mã voucher đã tồn tại trong hệ thống.';
+    }
+  }
+
+  if (!Number(values.PromotionId)) {
+    errors.PromotionId = 'Vui lòng chọn chương trình khuyến mãi.';
+  }
+
+  const maxUses = Number(values.MaxUses);
+  if (!values.MaxUses || Number.isNaN(maxUses) || !Number.isInteger(maxUses) || maxUses < 1) {
+    errors.MaxUses = 'Số lượt sử dụng tối đa phải là số nguyên >= 1.';
+  }
+
+  if (values.MaxUsesPerCustomer !== '' && values.MaxUsesPerCustomer !== null && values.MaxUsesPerCustomer !== undefined) {
+    const perCust = Number(values.MaxUsesPerCustomer);
+    if (Number.isNaN(perCust) || !Number.isInteger(perCust) || perCust < 1) {
+      errors.MaxUsesPerCustomer = 'Giới hạn mỗi khách phải là số nguyên >= 1.';
+    } else if (!Number.isNaN(maxUses) && maxUses >= 1 && perCust > maxUses) {
+      errors.MaxUsesPerCustomer = 'Giới hạn mỗi khách không được lớn hơn tổng số lượt tối đa.';
+    }
+  }
+
+  if (!values.ExpiresAt) {
+    errors.ExpiresAt = 'Vui lòng chọn thời hạn sử dụng voucher.';
   }
 
   return errors;

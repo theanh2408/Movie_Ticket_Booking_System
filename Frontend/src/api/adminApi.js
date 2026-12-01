@@ -15,8 +15,20 @@ const adminApi = {
   getRevenueByMovieStats: (params) => adminAxiosClient.get('/statistics/revenue-by-movie', { params }),
   getShowtimePerformanceStats: (params) =>
     adminAxiosClient.get('/statistics/showtime-performance', { params }),
+  getQuarterlyRevenueStats: (params) =>
+    adminAxiosClient.get('/statistics/quarterly', { params }),
+  getStaffQuarterlyStats: (params) =>
+    adminAxiosClient.get('/statistics/staff-quarterly', { params }),
+  getMonthlyRevenueStats: (params) =>
+    adminAxiosClient.get('/statistics/monthly', { params }),
+  getYearlyRevenueStats: (params) =>
+    adminAxiosClient.get('/statistics/yearly', { params }),
+  getTopMoviesStats: (params) =>
+    adminAxiosClient.get('/statistics/top-movies', { params }),
   exportStatisticsCsv: (params) =>
     adminAxiosClient.get('/statistics/export', { params, responseType: 'blob' }),
+  exportRevenueTrendExcel: (params) =>
+    adminAxiosClient.get('/statistics/export-excel', { params, responseType: 'blob' }),
 
   // Cinemas
   getCinemas: () => adminAxiosClient.get('/admin/cinemas'),
@@ -27,6 +39,7 @@ const adminApi = {
 
   // Genres
   getGenres: () => adminAxiosClient.get('/admin/genres'),
+  getPublicGenres: () => adminAxiosClient.get('/genres'),
   createGenre: (data) => adminAxiosClient.post('/admin/genres', data),
   updateGenre: (id, data) => adminAxiosClient.put(`/admin/genres/${id}`, data),
   deleteGenre: (id) => adminAxiosClient.delete(`/admin/genres/${id}`),
@@ -93,14 +106,31 @@ const adminApi = {
   cancelInvoice: (id) => adminAxiosClient.put(`/invoices/${id}/cancel`),
   getPayments: (params) => adminAxiosClient.get('/payments', { params }),
 
-  // Promotions
+  // Promotions, Rules & Vouchers
   getPromotions: (params) => adminAxiosClient.get('/promotions', { params }),
+  getPromotion: (id) => adminAxiosClient.get(`/promotions/${id}`),
   createPromotion: (data) => adminAxiosClient.post('/promotions', data),
   updatePromotion: (id, data) => adminAxiosClient.put(`/promotions/${id}`, data),
   deletePromotion: (id) => adminAxiosClient.delete(`/promotions/${id}`),
-  updatePromotionStatus: (id, status) =>
-    adminAxiosClient.patch(`/promotions/${id}/status`, { status }),
+  updatePromotionStatus: (id, isActive) =>
+    adminAxiosClient.patch(`/promotions/${id}/status`, { isActive }),
+  addPromotionRule: (promotionId, data) =>
+    adminAxiosClient.post(`/promotions/${promotionId}/rules`, data),
+  updatePromotionRule: (promotionId, ruleId, data) =>
+    adminAxiosClient.put(`/promotions/${promotionId}/rules/${ruleId}`, data),
+  deletePromotionRule: (promotionId, ruleId) =>
+    adminAxiosClient.delete(`/promotions/${promotionId}/rules/${ruleId}`),
   validatePromotion: (data) => adminAxiosClient.post('/promotions/validate', data),
+
+  getVouchers: (params) => adminAxiosClient.get('/vouchers', { params }),
+  getVoucher: (id) => adminAxiosClient.get(`/vouchers/${id}`),
+  createVoucher: (data) => adminAxiosClient.post('/vouchers', data),
+  updateVoucher: (id, data) => adminAxiosClient.put(`/vouchers/${id}`, data),
+  deleteVoucher: (id) => adminAxiosClient.delete(`/vouchers/${id}`),
+  updateVoucherStatus: (id, isActive) =>
+    adminAxiosClient.patch(`/vouchers/${id}/status`, { isActive }),
+  getVoucherUsages: (id) => adminAxiosClient.get(`/vouchers/${id}/usages`),
+  validateVoucher: (data) => adminAxiosClient.post('/vouchers/validate', data),
 
   // Accounts, Staff & Customers
   getAccounts: (params) => adminAxiosClient.get('/accounts', { params }),

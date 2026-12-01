@@ -14,6 +14,7 @@ export const FormModal = ({
   title,
   subtitle = '',
   size = 'lg',
+  zIndexClass = 'z-[70]',
   children,
   footer = null,
 }) => {
@@ -21,7 +22,9 @@ export const FormModal = ({
   const bodyRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -60,7 +63,10 @@ export const FormModal = ({
 
   return (
     <div
-      className="admin-no-print fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4 animate-fade-in"
+      className={cn(
+        'admin-no-print fixed inset-0 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4 animate-fade-in',
+        zIndexClass
+      )}
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-modal-title"

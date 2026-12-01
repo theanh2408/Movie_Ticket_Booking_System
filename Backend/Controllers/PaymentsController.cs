@@ -13,9 +13,9 @@ namespace Backend.Controllers;
 [Authorize(Roles = AppRoles.AdminOrManager)]
 public class PaymentsController : ControllerBase
 {
-    private readonly IPaymentService _service;
+    private readonly IAdminPaymentService _service;
 
-    public PaymentsController(IPaymentService service) => _service = service;
+    public PaymentsController(IAdminPaymentService service) => _service = service;
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<PaymentDto>>> Search(

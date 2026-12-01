@@ -1,3 +1,4 @@
+using Backend.Constants;
 using Backend.DTOs;
 using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -7,7 +8,7 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/admin/movies")]
-[Authorize(Roles = "Admin,ADMIN")]
+[Authorize(Roles = AppRoles.AdminOrManager)]
 public class MoviesController : ControllerBase
 {
     private readonly MovieService _movieService;
@@ -25,6 +26,7 @@ public class MoviesController : ControllerBase
     /// Thêm phim mới kèm upload poster (tối đa 5MB) và trailer (tối đa 100MB)
     /// </summary>
     [HttpPost]
+    [Authorize(Roles = AppRoles.AdminOnly)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(110 * 1024 * 1024)] // 110 MB
     [RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]
@@ -89,6 +91,7 @@ public class MoviesController : ControllerBase
     /// Cập nhật thông tin phim hoặc thay đổi file poster/trailer mới
     /// </summary>
     [HttpPut("{movieId:int}")]
+    [Authorize(Roles = AppRoles.AdminOnly)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(110 * 1024 * 1024)] // 110 MB
     [RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]
@@ -207,6 +210,7 @@ public class MoviesController : ControllerBase
     /// Xóa phim và xóa các file vật lý liên quan (nếu chưa có lịch chiếu)
     /// </summary>
     [HttpDelete("{movieId:int}")]
+    [Authorize(Roles = AppRoles.AdminOnly)]
     public async Task<IActionResult> DeleteMovie(
         int movieId,
         CancellationToken cancellationToken)
@@ -265,6 +269,7 @@ public class MoviesController : ControllerBase
 
     /// <summary>Cập nhật trạng thái phim: ComingSoon | NowShowing | Ended | Inactive</summary>
     [HttpPatch("{movieId:int}/status")]
+    [Authorize(Roles = AppRoles.AdminOnly)]
     public async Task<ActionResult<MovieResponseDto>> UpdateStatus(
         int movieId,
         [FromBody] StatusDto dto,

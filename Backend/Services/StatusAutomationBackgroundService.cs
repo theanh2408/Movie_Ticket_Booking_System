@@ -82,8 +82,8 @@ public sealed class StatusAutomationBackgroundService : BackgroundService
 
             try
             {
-                var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                var expiredCount = await PaymentService.ExpireStaleBookingsAsync(dbContext, DateTime.UtcNow, cancellationToken);
+                var seatHoldService = scope.ServiceProvider.GetRequiredService<ISeatHoldService>();
+                var expiredCount = await seatHoldService.ExpireStaleBookingsAsync(DateTime.UtcNow, cancellationToken);
                 if (expiredCount > 0)
                 {
                     _logger.LogInformation("Đã tự động giải phóng {ExpiredCount} đơn giữ ghế quá hạn.", expiredCount);

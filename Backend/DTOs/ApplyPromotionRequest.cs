@@ -5,6 +5,6 @@ namespace Backend.DTOs;
 public class ApplyPromotionRequest
 {
     [Required]
-    [StringLength(50)]
+    [StringLength(30)]
     public string Code { get; set; } = string.Empty;
 }

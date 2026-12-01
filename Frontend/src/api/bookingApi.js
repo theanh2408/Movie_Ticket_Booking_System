@@ -19,7 +19,7 @@ const bookingApi = {
     return axiosClient.post(`/customers/${customerId}/bookings/${bookingId}/release`);
   },
 
-  // Luồng E: Xác nhận & Thanh toán (lúc này mới tạo Payment, Booking_Promotion, QR, Invoice)
+  // Luồng E: Xác nhận & Thanh toán (lúc này mới tạo Payment, VoucherUsage, QR, Invoice)
   payBooking: (customerId, bookingId, payload) => {
     return axiosClient.post(`/customers/${customerId}/bookings/${bookingId}/pay`, payload);
   },

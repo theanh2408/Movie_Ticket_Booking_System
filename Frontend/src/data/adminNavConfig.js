@@ -4,7 +4,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Tổng quan & Báo cáo',
     shortLabel: 'Tổng quan',
     icon: 'dashboard',
-    allowedRoles: ['ADMIN', 'MANAGER'],
+    allowedRoles: ['ADMIN', 'MANAGER', 'STAFF'],
   },
   {
     path: '/admin/bookings',

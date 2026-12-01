@@ -1,5 +1,6 @@
-﻿using Backend.Constants;
-using Backend.Common;
+﻿using Backend.Common;
+using Backend.Constants;
+using Backend.Data;
 using Backend.DTOs;
 using Backend.Models;
 using Backend.Repositories;
@@ -12,7 +13,7 @@ public interface ICounterBookingService
 }
 
 /// <summary>
-/// Staff bán vé trực tiếp: tạo đơn Confirmed + vé + thanh toán (tiền mặt) + hóa đơn + mã QR trong MỘT transaction.
+/// Staff bán vé trực tiếp: tạo đơn Confirmed + vé + thanh toán (tiền mặt) + hóa đơn + mã QR + VoucherUsage (nếu có) trong MỘT transaction.
 /// Ghế phải đang Available; nếu 2 nhân viên cùng chọn 1 ghế thì chỉ 1 người thành công.
 /// </summary>
 public class CounterBookingService : ICounterBookingService
@@ -22,14 +23,20 @@ public class CounterBookingService : ICounterBookingService
     private readonly IShowtimeRepository _showtimes;
     private readonly IBookingRepository _bookings;
     private readonly IPromotionService _promotions;
+    private readonly ApplicationDbContext _db;
     private readonly ICurrentUser _current;
 
-    public CounterBookingService(IShowtimeRepository showtimes, IBookingRepository bookings,
-                                 IPromotionService promotions, ICurrentUser current)
+    public CounterBookingService(
+        IShowtimeRepository showtimes,
+        IBookingRepository bookings,
+        IPromotionService promotions,
+        ApplicationDbContext db,
+        ICurrentUser current)
     {
         _showtimes = showtimes;
         _bookings = bookings;
         _promotions = promotions;
+        _db = db;
         _current = current;
     }
 
@@ -66,23 +73,29 @@ public class CounterBookingService : ICounterBookingService
 
             var subTotal = seats.Sum(x => x.Price ?? st.BasePrice ?? 0m);
             var discount = 0m;
-            int? promotionId = null;
+            int? voucherId = null;
+
             if (!string.IsNullOrWhiteSpace(dto.PromotionCode))
             {
                 var applied = await _promotions.ApplyAsync(new ApplyPromotionDto
                 {
                     Code = dto.PromotionCode,
                     OrderAmount = subTotal,
+                    TicketCount = seats.Count,
+                    ShowtimeId = st.ShowtimeId,
+                    ShowDate = st.Date,
+                    ShowStartTime = st.StartHour,
                     CustomerId = dto.CustomerId
                 }, ct: ct);
                 discount = applied.DiscountAmount;
-                promotionId = applied.PromotionId;
+                voucherId = applied.VoucherId;
             }
-            var total = subTotal - discount;
+            var total = Math.Max(0m, subTotal - discount);
 
             booking = new Booking
             {
                 CustomerId = dto.CustomerId,
+                CreatedByUserId = _current.UserId,
                 CreatedDate = now,
                 SubTotal = subTotal,
                 DiscountAmount = discount,
@@ -108,7 +121,8 @@ public class CounterBookingService : ICounterBookingService
                 Amount = total,
                 PaymentMethod = string.IsNullOrWhiteSpace(dto.PaymentMethod) ? PaymentMethods.Cash : dto.PaymentMethod.Trim(),
                 PaymentStatus = PaymentStatusValues.Success,
-                PaymentDate = now
+                PaymentDate = now,
+                ProcessedByUserId = _current.UserId
             });
 
             var invoice = new Invoice { CreateDate = now, Status = InvoiceStatus.Issued, TotalPrice = total };
@@ -118,15 +132,19 @@ public class CounterBookingService : ICounterBookingService
 
             booking.BookingQRs.Add(new BookingQR { Token = qrToken, Status = QrStatus.Active });
 
-            if (promotionId.HasValue)
-                booking.BookingPromotions.Add(new BookingPromotion
-                {
-                    PromotionId = promotionId.Value,
-                    DiscountAmount = discount,
-                    AppliedAt = now
-                });
-
             await _bookings.AddAsync(booking, ct: ct);
+
+            if (voucherId.HasValue)
+            {
+                await _promotions.RedeemVoucherAtomicallyAsync(
+                    voucherId.Value,
+                    dto.CustomerId,
+                    booking.BookingId,
+                    discount,
+                    now,
+                    ct);
+                await _db.SaveChangesAsync(ct);
+            }
         }, ct: ct);
 
         var saved = await _bookings.GetDetailAsync(booking.BookingId, null, ct: ct);

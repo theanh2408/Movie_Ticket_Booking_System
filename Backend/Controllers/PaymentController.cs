@@ -12,10 +12,12 @@ namespace MovieTicketBooking.Api.Controllers;
 public class PaymentController : ControllerBase
 {
     private readonly PaymentService _paymentService;
+    private readonly ISeatHoldService _seatHoldService;
 
-    public PaymentController(PaymentService paymentService)
+    public PaymentController(PaymentService paymentService, ISeatHoldService seatHoldService)
     {
         _paymentService = paymentService;
+        _seatHoldService = seatHoldService;
     }
 
     // POST: api/payments/mock
@@ -47,7 +49,7 @@ public class PaymentController : ControllerBase
 
         try
         {
-            var result = await _paymentService.CreateAttemptAsync(
+            var result = await _seatHoldService.HoldSeatsAsync(
                 userId,
                 request,
                 key);

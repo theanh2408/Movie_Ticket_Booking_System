@@ -158,7 +158,7 @@ function App() {
           <Route
             path="dashboard"
             element={
-              <RoleGuard allowedRoles={['ADMIN', 'MANAGER']}>
+              <RoleGuard allowedRoles={['ADMIN', 'MANAGER', 'STAFF']}>
                 <Dashboard />
               </RoleGuard>
             }

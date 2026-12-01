@@ -49,8 +49,9 @@ public class CustomerInvoicesController : ControllerBase
             .Include(i => i.Booking!)
                 .ThenInclude(b => b.BookingQRs)
             .Include(i => i.Booking!)
-                .ThenInclude(b => b.BookingPromotions)
-                    .ThenInclude(bp => bp.Promotion)
+                .ThenInclude(b => b.VoucherUsages)
+                    .ThenInclude(u => u.Voucher)
+                        .ThenInclude(v => v!.Promotion)
             .Include(i => i.InvoiceDetails)
                 .ThenInclude(d => d.Ticket!)
                     .ThenInclude(t => t.ShowtimeSeat!)
@@ -190,20 +191,20 @@ public class CustomerInvoicesController : ControllerBase
         var paymentDateUtc = EnsureUtc(displayPayment?.PaymentDate);
         var createDateUtc = EnsureUtc(invoice.CreateDate ?? booking.CreatedDate);
 
-        // Khuyến mãi đã áp dụng (Booking_Promotion -> Promotion)
-        var appliedBookingPromo = booking.BookingPromotions
-            .OrderByDescending(bp => bp.AppliedAt)
-            .ThenByDescending(bp => bp.BookingPromotionId)
+        // Voucher / Khuyến mãi đã áp dụng (VoucherUsage -> Voucher -> Promotion)
+        var appliedVoucherUsage = booking.VoucherUsages
+            .OrderByDescending(u => u.UsedAt)
+            .ThenByDescending(u => u.UsageId)
             .FirstOrDefault();
 
         InvoicePromotionDto? promotionDto = null;
-        if (appliedBookingPromo?.Promotion != null && !string.IsNullOrWhiteSpace(appliedBookingPromo.Promotion.Code))
+        if (appliedVoucherUsage?.Voucher != null && !string.IsNullOrWhiteSpace(appliedVoucherUsage.Voucher.Code))
         {
             promotionDto = new InvoicePromotionDto
             {
-                Code = appliedBookingPromo.Promotion.Code.Trim(),
-                PromotionName = appliedBookingPromo.Promotion.PromotionName?.Trim(),
-                DiscountAmount = appliedBookingPromo.DiscountAmount ?? booking.DiscountAmount ?? 0m
+                Code = appliedVoucherUsage.Voucher.Code.Trim(),
+                PromotionName = appliedVoucherUsage.Voucher.Promotion?.Name?.Trim(),
+                DiscountAmount = appliedVoucherUsage.DiscountAmount
             };
         }
 

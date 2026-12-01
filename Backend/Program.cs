@@ -58,8 +58,9 @@ builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 builder.Services.AddScoped<MovieRepository>();
-builder.Services.AddScoped<IMovieRepository, MovieRepository>();
+builder.Services.AddScoped<IMovieRepository>(sp => sp.GetRequiredService<MovieRepository>());
 builder.Services.AddScoped<MovieService>();
+builder.Services.AddScoped<ISeatHoldService, SeatHoldService>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<MovieStatusService>();
 builder.Services.AddScoped<ShowtimeStatusService>();
@@ -91,7 +92,7 @@ builder.Services.AddScoped<IPromotionService, PromotionService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<ITicketCheckService, TicketCheckService>();
 builder.Services.AddScoped<ICounterBookingService, CounterBookingService>();
-builder.Services.AddScoped<IPaymentService, AdminPaymentService>();
+builder.Services.AddScoped<IAdminPaymentService, AdminPaymentService>();
 builder.Services.AddScoped<IInvoiceService, InvoiceService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 
@@ -216,3 +217,5 @@ if (app.Configuration.GetValue<bool>("Seed:Enabled"))
 }
 
 app.Run();
+
+public partial class Program { }

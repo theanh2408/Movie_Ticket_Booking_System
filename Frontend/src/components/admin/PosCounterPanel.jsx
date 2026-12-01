@@ -747,13 +747,12 @@ export const PosCounterPanel = ({
                     promo.minOrderAmount != null ? Number(promo.minOrderAmount) : 0;
                   return (
                     <button
-                      key={promo.promotionId ?? promo.code}
+                      key={promo.voucherId ?? promo.promotionId ?? promo.code}
                       type="button"
                       onClick={() => onApplyPromo(promo.code)}
                       title={
                         promo.promotionName ||
-                        promo.description ||
-                        `Áp dụng mã ${promo.code}`
+                        `Áp dụng mã voucher ${promo.code}`
                       }
                       className={cn(
                         'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer',

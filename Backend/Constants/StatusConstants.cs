@@ -162,8 +162,23 @@ public static class PromotionStatus
 
 public static class DiscountTypes
 {
-    public const string Percent = "Percent";
-    public const string Fixed = "Fixed";
+    public const string Percent = "PERCENT";
+    public const string Fixed = "FIXED";
+    public const string FixedPrice = "FIXED_PRICE";
+
+    public static readonly string[] All = [Percent, Fixed, FixedPrice];
+
+    public static string? Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return value.Trim().Replace("-", "_").ToUpperInvariant() switch
+        {
+            "PERCENT" or "PERCENTAGE" or "PERCENT_DISCOUNT" => Percent,
+            "FIXED" or "AMOUNT" or "FIXED_AMOUNT" => Fixed,
+            "FIXED_PRICE" or "FIXEDPRICE" => FixedPrice,
+            _ => null
+        };
+    }
 }
 
 public static class QrStatus

@@ -10,7 +10,20 @@ namespace Backend.Services;
 
 public interface IBookingService
 {
-    Task<PagedResult<BookingListItemDto>> SearchAsync(int? cinemaId, string? keyword, string? status, DateOnly? from, DateOnly? to, PageQuery paging, CancellationToken ct = default);
+    Task<PagedResult<BookingListItemDto>> SearchAsync(
+        int? cinemaId,
+        string? keyword,
+        string? status,
+        DateOnly? from,
+        DateOnly? to,
+        int? movieId,
+        decimal? minAmount,
+        decimal? maxAmount,
+        string? paymentMethod,
+        string? channel,
+        bool? hasVoucher,
+        PageQuery paging,
+        CancellationToken ct = default);
     Task<BookingDetailDto> GetAsync(int id, CancellationToken ct = default);
     Task<BookingDetailDto> RefundAsync(int id, CancellationToken ct = default);
 }
@@ -28,10 +41,36 @@ public class BookingService : IBookingService
         _current = current;
     }
 
-    public async Task<PagedResult<BookingListItemDto>> SearchAsync(int? cinemaId, string? keyword, string? status, DateOnly? from, DateOnly? to, PageQuery paging, CancellationToken ct = default)
+    public async Task<PagedResult<BookingListItemDto>> SearchAsync(
+        int? cinemaId,
+        string? keyword,
+        string? status,
+        DateOnly? from,
+        DateOnly? to,
+        int? movieId,
+        decimal? minAmount,
+        decimal? maxAmount,
+        string? paymentMethod,
+        string? channel,
+        bool? hasVoucher,
+        PageQuery paging,
+        CancellationToken ct = default)
     {
         var scope = _current.ScopeCinemaId() ?? cinemaId;
-        var (items, total) = await _repo.SearchAsync(scope, keyword, status, DateRange.Start(from), DateRange.EndExclusive(to), paging, ct: ct);
+        var criteria = new BookingSearchCriteria(
+            CinemaId: scope,
+            Keyword: keyword,
+            Status: status,
+            From: DateRange.Start(from),
+            To: DateRange.EndExclusive(to),
+            MovieId: movieId,
+            MinAmount: minAmount,
+            MaxAmount: maxAmount,
+            PaymentMethod: paymentMethod,
+            Channel: channel,
+            HasVoucher: hasVoucher);
+
+        var (items, total) = await _repo.SearchAsync(criteria, paging, ct: ct);
         var summaries = await _repo.GetSummariesAsync(items.Select(b => b.BookingId), ct);
         var dtos = items.Select(b =>
         {
@@ -43,8 +82,12 @@ public class BookingService : IBookingService
                 CustomerName = b.Customer?.User?.FullName,
                 CustomerPhone = b.Customer?.User?.Phone,
                 CreatedDate = b.CreatedDate,
+                DiscountAmount = b.DiscountAmount,
                 TotalAmount = b.TotalAmount,
                 Status = b.Status,
+                Channel = summary?.Channel ?? "ONLINE",
+                PaymentMethod = summary?.PaymentMethod,
+                VoucherCode = summary?.VoucherCode,
                 MovieTitle = summary?.MovieTitle,
                 CinemaName = summary?.CinemaName,
                 RoomName = summary?.RoomName,
@@ -148,6 +191,9 @@ public class BookingService : IBookingService
             qr.Status = "Revoked";
         }
 
+        // Hoàn lượt voucher (xóa VoucherUsage và giảm Voucher.UsedCount nguyên tử)
+        await PromotionService.RestoreVoucherUsagesForBookingAsync(_db, id, ct);
+
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
@@ -157,6 +203,7 @@ public class BookingService : IBookingService
     public static BookingDetailDto ToDetail(Booking b)
     {
         var st = b.Tickets.FirstOrDefault()?.ShowtimeSeat?.Showtime;
+        var appliedUsage = b.VoucherUsages.OrderByDescending(u => u.UsedAt).FirstOrDefault();
         return new BookingDetailDto
         {
             BookingId = b.BookingId,
@@ -183,7 +230,9 @@ public class BookingService : IBookingService
                 Status = t.Status
             }).ToList(),
             Payments = b.Payments.Select(AdminPaymentService.ToDto).ToList(),
-            InvoiceId = b.Invoice?.InvoiceId
+            InvoiceId = b.Invoice?.InvoiceId,
+            VoucherCode = appliedUsage?.Voucher?.Code,
+            PromotionName = appliedUsage?.Voucher?.Promotion?.Name
         };
     }
 }

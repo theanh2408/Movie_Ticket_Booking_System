@@ -16,10 +16,15 @@ namespace Backend.Controllers;
 public class CustomerBillingController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly ISeatHoldService _seatHoldService;
 
-    public CustomerBillingController(ApplicationDbContext context) => _context = context;
+    public CustomerBillingController(ApplicationDbContext context, ISeatHoldService seatHoldService)
+    {
+        _context = context;
+        _seatHoldService = seatHoldService;
+    }
 
-    // Luồng C (Bước 3): Xem thử mã giảm giá — chỉ validate & trả số tiền giảm, KHÔNG ghi Booking_Promotion, KHÔNG sửa Booking
+    // Luồng C (Bước 3): Xem thử mã voucher — chỉ validate & trả số tiền giảm, KHÔNG ghi VoucherUsage, KHÔNG sửa Booking
     [HttpPost("{bookingId:int}/promotion/preview")]
     public async Task<IActionResult> PreviewPromotion(
         int customerId,
@@ -30,10 +35,13 @@ public class CustomerBillingController : ControllerBase
         if (!await OwnsCustomerAsync(customerId, cancellationToken))
             return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
 
-        await PaymentService.ExpireStaleBookingsAsync(_context, DateTime.UtcNow, cancellationToken);
+        await _seatHoldService.ExpireStaleBookingsAsync(DateTime.UtcNow, cancellationToken);
 
         var booking = await _context.Bookings
             .AsNoTracking()
+            .Include(b => b.Tickets)
+                .ThenInclude(t => t.ShowtimeSeat)
+                    .ThenInclude(ss => ss!.Showtime)
             .FirstOrDefaultAsync(b => b.BookingId == bookingId && b.CustomerId == customerId, cancellationToken);
 
         if (booking == null)
@@ -69,7 +77,20 @@ public class CustomerBillingController : ControllerBase
         }
 
         var subtotal = booking.SubTotal ?? booking.TotalAmount ?? 0m;
-        var check = await PaymentService.ValidatePromotionAsync(_context, customerId, request?.Code, subtotal, cancellationToken);
+        var ticketCount = Math.Max(1, booking.Tickets.Count);
+        var firstShowtime = booking.Tickets.Select(t => t.ShowtimeSeat?.Showtime).FirstOrDefault(s => s != null);
+
+        var check = await PromotionService.ValidateVoucherAsync(
+            _context,
+            request?.Code,
+            subtotal,
+            ticketCount,
+            firstShowtime?.Date,
+            firstShowtime?.StartHour,
+            customerId,
+            bookingId,
+            cancellationToken);
+
         if (!check.IsValid)
         {
             return check.StatusCode == 409
@@ -83,14 +104,16 @@ public class CustomerBillingController : ControllerBase
             data = new
             {
                 bookingId,
+                voucherId = check.Voucher!.VoucherId,
                 promotionId = check.Promotion!.PromotionId,
-                code = check.Promotion.Code,
+                promotionName = check.Promotion.Name,
+                code = check.Voucher.Code,
                 subTotal = subtotal,
                 discountAmount = check.DiscountAmount,
-                totalAmount = check.TotalAmount,
+                totalAmount = check.FinalAmount,
                 expiresAt = booking.ExpiredAt
             },
-            message = "Mã khuyến mãi hợp lệ."
+            message = "Mã voucher hợp lệ."
         });
     }
 
@@ -100,10 +123,12 @@ public class CustomerBillingController : ControllerBase
         if (!await OwnsCustomerAsync(customerId, cancellationToken))
             return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
 
-        await PaymentService.ExpireStaleBookingsAsync(_context, DateTime.UtcNow, cancellationToken);
+        await _seatHoldService.ExpireStaleBookingsAsync(DateTime.UtcNow, cancellationToken);
 
         var booking = await _context.Bookings
-            .Include(b => b.BookingPromotions)
+            .Include(b => b.Tickets)
+                .ThenInclude(t => t.ShowtimeSeat)
+                    .ThenInclude(ss => ss!.Showtime)
             .Include(b => b.Payments)
             .FirstOrDefaultAsync(b => b.BookingId == bookingId && b.CustomerId == customerId, cancellationToken);
         if (booking == null) return NotFound(new { success = false, message = "Không tìm thấy đơn đặt vé." });
@@ -113,7 +138,20 @@ public class CustomerBillingController : ControllerBase
             return Conflict(new { success = false, message = "Đơn đặt vé đã hết thời gian giữ ghế." });
 
         var subtotal = booking.SubTotal ?? 0m;
-        var check = await PaymentService.ValidatePromotionAsync(_context, customerId, request?.Code, subtotal, cancellationToken);
+        var ticketCount = Math.Max(1, booking.Tickets.Count);
+        var firstShowtime = booking.Tickets.Select(t => t.ShowtimeSeat?.Showtime).FirstOrDefault(s => s != null);
+
+        var check = await PromotionService.ValidateVoucherAsync(
+            _context,
+            request?.Code,
+            subtotal,
+            ticketCount,
+            firstShowtime?.Date,
+            firstShowtime?.StartHour,
+            customerId,
+            bookingId,
+            cancellationToken);
+
         if (!check.IsValid)
         {
             return check.StatusCode == 409
@@ -121,25 +159,14 @@ public class CustomerBillingController : ControllerBase
                 : BadRequest(new { success = false, message = check.ErrorMessage });
         }
 
-        var promotion = check.Promotion!;
-        var discount = check.DiscountAmount;
-
-        _context.BookingPromotions.RemoveRange(booking.BookingPromotions);
-        booking.DiscountAmount = discount;
-        booking.TotalAmount = check.TotalAmount;
+        booking.DiscountAmount = check.DiscountAmount;
+        booking.TotalAmount = check.FinalAmount;
 
         foreach (var pendingPayment in booking.Payments.Where(p => string.Equals(p.PaymentStatus, PaymentStatusValues.Pending, StringComparison.OrdinalIgnoreCase)))
         {
             pendingPayment.Amount = booking.TotalAmount;
         }
 
-        _context.BookingPromotions.Add(new BookingPromotion
-        {
-            BookingId = booking.BookingId,
-            PromotionId = promotion.PromotionId,
-            DiscountAmount = discount,
-            AppliedAt = DateTime.UtcNow
-        });
         await _context.SaveChangesAsync(cancellationToken);
 
         return Ok(new
@@ -148,14 +175,16 @@ public class CustomerBillingController : ControllerBase
             data = new
             {
                 bookingId,
-                promotionId = promotion.PromotionId,
-                code = promotion.Code,
+                voucherId = check.Voucher!.VoucherId,
+                promotionId = check.Promotion!.PromotionId,
+                promotionName = check.Promotion.Name,
+                code = check.Voucher.Code,
                 subTotal = booking.SubTotal,
                 discountAmount = booking.DiscountAmount,
                 totalAmount = booking.TotalAmount,
                 expiresAt = booking.ExpiredAt
             },
-            message = "Áp dụng mã khuyến mãi thành công."
+            message = "Áp dụng mã voucher thành công."
         });
     }
 

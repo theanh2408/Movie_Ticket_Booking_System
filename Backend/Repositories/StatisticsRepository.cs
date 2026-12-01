@@ -9,13 +9,20 @@ public interface IStatisticsRepository
 {
     Task<List<PaymentRow>> GetSuccessfulPaymentsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
     Task<List<PaymentRow>> GetSuccessfulPaymentsByMovieAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
-    Task<List<SoldTicketRow>> GetSoldTicketsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
+    Task<List<PaymentDetailRow>> GetSuccessfulPaymentDetailsAsync(int? cinemaId, DateTime? from, DateTime? to, CancellationToken ct = default);
+    Task<List<SoldTicketRow>> GetSoldTicketsAsync(int? cinemaId, DateTime? from, DateTime? to, CancellationToken ct = default);
     Task<List<BookingRow>> GetBookingsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
     Task<List<OccupancyRow>> GetOccupancyAsync(int? cinemaId, DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<List<ShowtimePerfRow>> GetShowtimePerformanceAsync(int? cinemaId, DateOnly from, DateOnly to, CancellationToken ct = default);
+    Task<List<StaffQuarterlySaleRow>> GetStaffSuccessfulSalesAsync(int staffUserId, DateTime from, DateTime to, CancellationToken ct = default);
+    Task<string?> GetCinemaNameAsync(int cinemaId, CancellationToken ct = default);
 }
 
+public record StaffQuarterlySaleRow(int BookingId, DateTime? PaymentDate, decimal Amount, int? MovieId, string? MovieTitle, int TicketCount);
+
 public record PaymentRow(DateTime? Date, decimal Amount, int? MovieId, string? MovieTitle);
+
+public record PaymentDetailRow(DateTime? Date, decimal Amount, int? MovieId, string? MovieTitle, int? CinemaId, string? CinemaName);
 
 public record SoldTicketRow(DateTime? Date, int? MovieId, string? MovieTitle);
 
@@ -75,14 +82,91 @@ public class StatisticsRepository : IStatisticsRepository
             .ToList();
     }
 
-    public async Task<List<SoldTicketRow>> GetSoldTicketsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default)
+    public async Task<List<PaymentDetailRow>> GetSuccessfulPaymentDetailsAsync(int? cinemaId, DateTime? fromDate, DateTime? toDate, CancellationToken ct = default)
+    {
+        var query =
+            from p in _db.Payments.AsNoTracking()
+            where p.PaymentStatus == PaymentStatusValues.Success
+                  && (!fromDate.HasValue || p.PaymentDate >= fromDate.Value)
+                  && (!toDate.HasValue || p.PaymentDate < toDate.Value)
+            join t in _db.Tickets on p.BookingId equals t.BookingId
+            select new
+            {
+                p.PaymentId,
+                p.PaymentDate,
+                p.Amount,
+                CinemaId = t.ShowtimeSeat!.Showtime!.Room!.CinemaId,
+                CinemaName = t.ShowtimeSeat.Showtime.Room.Cinema!.CinemaName,
+                MovieId = t.ShowtimeSeat.Showtime.MovieId,
+                MovieTitle = t.ShowtimeSeat.Showtime.Movie!.Title
+            };
+
+        if (cinemaId.HasValue) query = query.Where(x => x.CinemaId == cinemaId);
+
+        var rows = await query.ToListAsync(ct);
+
+        return rows
+            .GroupBy(x => x.PaymentId)
+            .Select(g => g.First())
+            .Select(x => new PaymentDetailRow(x.PaymentDate, x.Amount ?? 0, x.MovieId, x.MovieTitle, x.CinemaId, x.CinemaName))
+            .ToList();
+    }
+
+    public async Task<List<StaffQuarterlySaleRow>> GetStaffSuccessfulSalesAsync(int staffUserId, DateTime fromDate, DateTime toDate, CancellationToken ct = default)
+    {
+        var rawPayments = await _db.Payments.AsNoTracking()
+            .Where(p => p.PaymentStatus == PaymentStatusValues.Success
+                        && p.ProcessedByUserId == staffUserId
+                        && p.BookingId != null
+                        && p.Booking != null
+                        && p.Booking.Status == BookingStatus.Confirmed
+                        && p.PaymentDate >= fromDate
+                        && p.PaymentDate < toDate)
+            .Select(p => new
+            {
+                BookingId = p.BookingId!.Value,
+                p.PaymentId,
+                p.PaymentDate,
+                Amount = p.Amount ?? 0m,
+                Tickets = p.Booking!.Tickets
+                    .Where(t => t.Status != TicketStatus.Cancelled
+                                && t.ShowtimeSeat != null
+                                && t.ShowtimeSeat.Showtime != null
+                                && t.ShowtimeSeat.Showtime.Status != ShowtimeStatus.Cancelled)
+                    .Select(t => new
+                    {
+                        MovieId = t.ShowtimeSeat!.Showtime!.MovieId,
+                        MovieTitle = t.ShowtimeSeat.Showtime.Movie != null
+                            ? t.ShowtimeSeat.Showtime.Movie.Title
+                            : null
+                    })
+                    .ToList()
+            })
+            .ToListAsync(ct);
+
+        return rawPayments
+            .GroupBy(x => x.BookingId)
+            .Select(g => g.OrderBy(x => x.PaymentDate).ThenBy(x => x.PaymentId).First())
+            .Where(x => x.Tickets.Count > 0)
+            .Select(x => new StaffQuarterlySaleRow(
+                x.BookingId,
+                x.PaymentDate,
+                x.Amount,
+                x.Tickets[0].MovieId,
+                x.Tickets[0].MovieTitle,
+                x.Tickets.Count))
+            .ToList();
+    }
+
+    public async Task<List<SoldTicketRow>> GetSoldTicketsAsync(int? cinemaId, DateTime? from, DateTime? to, CancellationToken ct = default)
     {
         // BUG-09: điều kiện đếm vé THỐNG NHẤT cho TicketsSold / Occupancy / ShowtimePerformance:
         //   đơn đã thanh toán (Confirmed) VÀ suất chiếu chưa bị hủy -> không đếm vé Held/chưa thanh toán và suất đã hủy.
         var q = _db.Tickets.AsNoTracking()
             .Where(t => t.Booking!.Status == BookingStatus.Confirmed
                         && t.ShowtimeSeat!.Showtime!.Status != ShowtimeStatus.Cancelled
-                        && t.Booking!.CreatedDate >= from && t.Booking!.CreatedDate < to);
+                        && (!from.HasValue || t.Booking!.CreatedDate >= from.Value)
+                        && (!to.HasValue || t.Booking!.CreatedDate < to.Value));
 
         if (cinemaId.HasValue) q = q.Where(t => t.ShowtimeSeat!.Showtime!.Room!.CinemaId == cinemaId);
 
@@ -195,4 +279,10 @@ public class StatisticsRepository : IStatisticsRepository
             sold.GetValueOrDefault(x.ShowtimeId),
             revenue.GetValueOrDefault(x.ShowtimeId))).ToList();
     }
+
+    public Task<string?> GetCinemaNameAsync(int cinemaId, CancellationToken ct = default) =>
+        _db.Cinemas.AsNoTracking()
+            .Where(c => c.CinemaId == cinemaId)
+            .Select(c => c.CinemaName)
+            .FirstOrDefaultAsync(ct);
 }

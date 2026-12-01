@@ -12,6 +12,7 @@ export const DataTable = ({
   pageSize = 8,
   mobileCardRender = null,
   onRowClick = null,
+  selectedRowKey = null,
   className = '',
 }) => {
   const [sortKey, setSortKey] = useState(null);
@@ -123,13 +124,18 @@ export const DataTable = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
-            {pagedData.map((row, idx) => (
+            {pagedData.map((row, idx) => {
+              const key = resolveKey(row, idx);
+              const isSelected = selectedRowKey != null && key === selectedRowKey;
+              return (
               <tr
-                key={resolveKey(row, idx)}
+                key={key}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                aria-selected={selectedRowKey != null ? isSelected : undefined}
                 className={cn(
                   'transition-colors hover:bg-surface-container/60',
-                  onRowClick && 'cursor-pointer'
+                  onRowClick && 'cursor-pointer',
+                  isSelected && 'bg-active/15 hover:bg-active/20 ring-1 ring-inset ring-active/40'
                 )}
               >
                 {columns.map((col) => (
@@ -146,21 +152,30 @@ export const DataTable = ({
                   </td>
                 ))}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       {/* Mobile Card List View (< 768px) */}
       <div className="grid grid-cols-1 gap-3 md:hidden">
-        {pagedData.map((row, idx) =>
-          mobileCardRender ? (
-            <div key={resolveKey(row, idx)}>{mobileCardRender(row)}</div>
+        {pagedData.map((row, idx) => {
+          const key = resolveKey(row, idx);
+          const isSelected = selectedRowKey != null && key === selectedRowKey;
+          return mobileCardRender ? (
+            <div key={key}>{mobileCardRender(row)}</div>
           ) : (
             <div
-              key={resolveKey(row, idx)}
+              key={key}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className="rounded-2xl border border-white/10 bg-surface-low p-4 space-y-2.5"
+              className={cn(
+                'rounded-2xl border p-4 space-y-2.5 transition-colors',
+                onRowClick && 'cursor-pointer',
+                isSelected
+                  ? 'border-active/60 bg-active/15 ring-1 ring-active/30'
+                  : 'border-white/10 bg-surface-low'
+              )}
             >
               {columns.map((col) => (
                 <div key={col.key} className="flex items-start justify-between gap-3 text-xs">
@@ -171,8 +186,8 @@ export const DataTable = ({
                 </div>
               ))}
             </div>
-          )
-        )}
+          );
+        })}
       </div>
 
       {/* Pagination Bar */}

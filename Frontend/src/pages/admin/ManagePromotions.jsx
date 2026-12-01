@@ -8,6 +8,8 @@ import { FormModal } from '../../components/admin/FormModal';
 import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
+import { PromotionForm } from '../../components/admin/PromotionForm';
+import { PromotionDetailPanel } from '../../components/admin/PromotionDetailPanel';
 import { DateTimeInput } from '../../components/DateInput';
 import adminApi from '../../api/adminApi';
 import { getApiErrorMessage } from '../../services/adminAxiosClient';
@@ -17,22 +19,66 @@ import {
   addDaysISO,
   formatCurrencyVND,
   formatDateTimeVN,
+  formatDateVN,
   getTodayISO,
 } from '../../utils/adminFormatters';
-import { validatePromotionForm } from '../../utils/adminValidators';
+import {
+  validatePromotionRuleForm,
+  validateVoucherForm,
+} from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
 
-const PROMO_FIELD_LABELS = {
-  Code: 'Mã khuyến mãi',
-  PromotionName: 'Tên chương trình',
-  DiscountValue: 'Giá trị giảm',
-  MaxDiscountAmount: 'Giảm tối đa',
-  MinOrderAmount: 'Đơn tối thiểu',
-  StartDate: 'Bắt đầu',
-  EndDate: 'Kết thúc',
-  UsageLimit: 'Tổng lượt',
-  UsagePerCustomer: 'Lượt/Khách',
+const VOUCHER_FIELD_LABELS = {
+  Code: 'Mã voucher',
+  PromotionId: 'Chương trình khuyến mãi',
+  MaxUses: 'Số lượt sử dụng tối đa',
+  MaxUsesPerCustomer: 'Giới hạn lượt/khách',
+  ExpiresAt: 'Thời hạn sử dụng',
 };
+
+const DAY_OF_WEEK_OPTIONS = [
+  { value: '', label: 'Tất cả các ngày' },
+  { value: '1', label: 'Thứ 2' },
+  { value: '2', label: 'Thứ 3' },
+  { value: '3', label: 'Thứ 4' },
+  { value: '4', label: 'Thứ 5' },
+  { value: '5', label: 'Thứ 6' },
+  { value: '6', label: 'Thứ 7' },
+  { value: '7', label: 'Chủ nhật' },
+];
+
+function formatDayOfWeek(dow) {
+  const found = DAY_OF_WEEK_OPTIONS.find((d) => d.value === String(dow ?? ''));
+  return found ? found.label : '';
+}
+
+function formatRuleSummary(rule) {
+  const parts = [];
+  if (rule.discountType === 'PERCENT') {
+    parts.push(`Giảm ${rule.discountValue}%`);
+    if (rule.maxDiscount) parts.push(`tối đa ${formatCurrencyVND(rule.maxDiscount)}`);
+  } else if (rule.discountType === 'FIXED_PRICE') {
+    parts.push(`Đồng giá ${formatCurrencyVND(rule.discountValue)}/vé`);
+  } else {
+    parts.push(`Giảm ${formatCurrencyVND(rule.discountValue)}`);
+  }
+
+  if (rule.minTickets) parts.push(`≥ ${rule.minTickets} vé`);
+  if (rule.minOrderAmount) parts.push(`đơn ≥ ${formatCurrencyVND(rule.minOrderAmount)}`);
+  if (rule.dayOfWeek) parts.push(formatDayOfWeek(rule.dayOfWeek));
+  if (rule.startTime && rule.endTime) {
+    parts.push(`${String(rule.startTime).slice(0, 5)}–${String(rule.endTime).slice(0, 5)}`);
+  }
+  return parts.join(' · ');
+}
+
+function toLocalDateTimeInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export const ManagePromotions = () => {
   const { role } = useAdminAuth();
@@ -41,65 +87,125 @@ export const ManagePromotions = () => {
   const canManage = role === 'ADMIN';
   const today = getTodayISO();
 
+  const [activeTab, setActiveTab] = useState('PROMOTIONS'); // 'PROMOTIONS' | 'VOUCHERS'
   const [promotions, setPromotions] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [typeFilter, setTypeFilter] = useState('ALL');
+  // Filters
+  const [promoSearch, setPromoSearch] = useState('');
+  const [promoStatusFilter, setPromoStatusFilter] = useState('ALL');
+  const [promoScheduleFilter, setPromoScheduleFilter] = useState('ALL');
+  const [promoDiscountTypeFilter, setPromoDiscountTypeFilter] = useState('ALL');
+  const [promoStackableFilter, setPromoStackableFilter] = useState('ALL');
+  const [promoVoucherFilter, setPromoVoucherFilter] = useState('ALL');
+  const [voucherSearch, setVoucherSearch] = useState('');
+  const [voucherStatusFilter, setVoucherStatusFilter] = useState('ALL');
+  const [voucherPromoFilter, setVoucherPromoFilter] = useState('ALL');
 
-  const [formOpen, setFormOpen] = useState(false);
+  // Promotion Form Modal
+  const [promoModalOpen, setPromoModalOpen] = useState(false);
   const [editingPromo, setEditingPromo] = useState(null);
-  const [formValues, setFormValues] = useState({
-    Code: '',
-    PromotionName: '',
-    Description: '',
+  const [promoSaving, setPromoSaving] = useState(false);
+
+  // Master-Detail Selection & Inline Rules State
+  const [selectedPromoId, setSelectedPromoId] = useState(null);
+  const [ruleFormOpen, setRuleFormOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState(null);
+  const [ruleForm, setRuleForm] = useState({
     DiscountType: 'PERCENT',
     DiscountValue: '15',
-    MinOrderAmount: '150000',
-    MaxDiscountAmount: '40000',
-    StartDate: `${today}T00:00`,
-    EndDate: `${addDaysISO(today, 14)}T23:59`,
-    UsageLimit: '100',
-    UsagePerCustomer: '1',
-    Status: 'ACTIVE',
+    MaxDiscount: '50000',
+    MinTickets: '',
+    MinOrderAmount: '',
+    DayOfWeek: '',
+    StartTime: '',
+    EndTime: '',
   });
-  const [touched, setTouched] = useState({});
-  const [errors, setErrors] = useState({});
-  const [submitCount, setSubmitCount] = useState(0);
-  const [toggleTarget, setToggleTarget] = useState(null);
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const isStaff = role === 'STAFF';
+  const [ruleTouched, setRuleTouched] = useState({});
+  const [ruleErrors, setRuleErrors] = useState({});
+  const [ruleSubmitCount, setRuleSubmitCount] = useState(0);
 
-  const loadPromotions = async () => {
+  // Voucher Form Modal
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
+  const [editingVoucher, setEditingVoucher] = useState(null);
+  const [voucherForm, setVoucherForm] = useState({
+    Code: '',
+    PromotionId: '',
+    MaxUses: '100',
+    MaxUsesPerCustomer: '',
+    ExpiresAt: `${addDaysISO(today, 30)}T23:59`,
+    IsActive: true,
+  });
+  const [voucherTouched, setVoucherTouched] = useState({});
+  const [voucherErrors, setVoucherErrors] = useState({});
+  const [voucherSubmitCount, setVoucherSubmitCount] = useState(0);
+
+  // Usage History Modal
+  const [usageModalVoucher, setUsageModalVoucher] = useState(null);
+  const [usages, setUsages] = useState([]);
+  const [usagesLoading, setUsagesLoading] = useState(false);
+
+  // Confirm Dialogs
+  const [togglePromoTarget, setTogglePromoTarget] = useState(null);
+  const [deletePromoTarget, setDeletePromoTarget] = useState(null);
+  const [deleteRuleTarget, setDeleteRuleTarget] = useState(null);
+  const [toggleVoucherTarget, setToggleVoucherTarget] = useState(null);
+  const [deleteVoucherTarget, setDeleteVoucherTarget] = useState(null);
+
+  const loadData = async () => {
     try {
-      const res = await adminApi.getPromotions({ page: 1, pageSize: 100 });
-      const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+      const [promoRes, voucherRes] = await Promise.all([
+        adminApi.getPromotions({ page: 1, pageSize: 100 }),
+        adminApi.getVouchers({ page: 1, pageSize: 100 }),
+      ]);
+
+      const promoItems = Array.isArray(promoRes?.items) ? promoRes.items : Array.isArray(promoRes) ? promoRes : [];
       setPromotions(
-        items.map((p) => {
-          const endIso = p.endDate ? String(p.endDate).slice(0, 16) : '';
-          const isExpired = Boolean(p.endDate && new Date(p.endDate) < new Date());
-          const rawStatus = String(p.status || '').toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE';
+        promoItems.map((p) => {
+          const endStr = p.endDate ? String(p.endDate).slice(0, 10) : '';
+          const isExpired = Boolean(endStr && endStr < today);
           return {
             PromotionID: p.promotionId,
-            Code: p.code || '',
-            PromotionName: p.promotionName || '',
-            Description: p.description || '',
-            DiscountType: String(p.discountType || '').toUpperCase() === 'FIXED' ? 'FIXED' : 'PERCENT',
-            DiscountValue: Number(p.discountValue || 0),
-            MinOrderAmount: p.minOrderAmount != null ? Number(p.minOrderAmount) : 0,
-            MaxDiscountAmount: p.maxDiscountAmount != null ? Number(p.maxDiscountAmount) : null,
-            StartDate: p.startDate ? String(p.startDate).slice(0, 16) : '',
-            EndDate: endIso,
-            UsageLimit: p.usageLimit ?? null,
-            UsagePerCustomer: p.usagePerCustomer ?? null,
-            Status: isExpired ? 'EXPIRED_PROMO' : rawStatus,
-            usedCount: 0,
+            Name: p.name || '',
+            StartDate: p.startDate ? String(p.startDate).slice(0, 10) : '',
+            EndDate: endStr,
+            IsActive: Boolean(p.isActive),
+            IsStackable: Boolean(p.isStackable),
+            Status: isExpired ? 'EXPIRED_PROMO' : p.isActive ? 'ACTIVE' : 'INACTIVE',
+            Rules: Array.isArray(p.rules) ? p.rules : [],
+            Vouchers: Array.isArray(p.vouchers) ? p.vouchers : [],
+            VoucherCount: Number(p.voucherCount ?? p.vouchers?.length ?? 0),
+            TotalUsedCount: Number(p.totalUsedCount ?? 0),
+          };
+        })
+      );
+
+      const voucherItems = Array.isArray(voucherRes?.items) ? voucherRes.items : Array.isArray(voucherRes) ? voucherRes : [];
+      const nowMs = Date.now();
+      setVouchers(
+        voucherItems.map((v) => {
+          const expMs = v.expiresAt ? new Date(v.expiresAt).getTime() : 0;
+          const isExpired = Boolean(expMs && expMs < nowMs);
+          const isDepleted = Number(v.usedCount || 0) >= Number(v.maxUses || 0);
+          return {
+            VoucherID: v.voucherId,
+            Code: v.code || '',
+            PromotionID: v.promotionId,
+            PromotionName: v.promotionName || '',
+            PromotionIsActive: Boolean(v.promotionIsActive),
+            MaxUses: Number(v.maxUses || 0),
+            MaxUsesPerCustomer: v.maxUsesPerCustomer != null ? Number(v.maxUsesPerCustomer) : null,
+            UsedCount: Number(v.usedCount || 0),
+            ExpiresAt: v.expiresAt || '',
+            IsActive: Boolean(v.isActive),
+            Status: isExpired || isDepleted ? 'EXPIRED_PROMO' : v.isActive ? 'ACTIVE' : 'INACTIVE',
+            Rules: Array.isArray(v.rules) ? v.rules : [],
           };
         })
       );
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể tải danh sách khuyến mãi.'));
+      toastError(getApiErrorMessage(err, 'Không thể tải dữ liệu khuyến mãi và voucher.'));
     } finally {
       setLoading(false);
     }
@@ -107,645 +213,1048 @@ export const ManagePromotions = () => {
 
   useEffect(() => {
     const id = setTimeout(() => {
-      loadPromotions();
+      loadData();
     }, 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const enrichedPromotions = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const filteredPromotions = useMemo(() => {
+    const q = promoSearch.trim().toLowerCase();
     return promotions.filter((p) => {
-      if (statusFilter !== 'ALL' && p.Status !== statusFilter) return false;
-      if (typeFilter !== 'ALL' && p.DiscountType !== typeFilter) return false;
+      if (promoStatusFilter !== 'ALL' && p.Status !== promoStatusFilter) return false;
+
+      if (promoScheduleFilter === 'UPCOMING' && !(p.StartDate && p.StartDate > today)) return false;
       if (
-        q &&
-        !String(p.Code).toLowerCase().includes(q) &&
-        !String(p.PromotionName).toLowerCase().includes(q)
+        promoScheduleFilter === 'ONGOING' &&
+        ((p.StartDate && p.StartDate > today) || (p.EndDate && p.EndDate < today))
       ) {
+        return false;
+      }
+      if (promoScheduleFilter === 'ENDED' && !(p.EndDate && p.EndDate < today)) return false;
+
+      if (
+        promoDiscountTypeFilter !== 'ALL' &&
+        !p.Rules.some((r) => String(r.discountType || '').toUpperCase() === promoDiscountTypeFilter)
+      ) {
+        return false;
+      }
+
+      if (promoStackableFilter === 'STACKABLE' && !p.IsStackable) return false;
+      if (promoStackableFilter === 'NON_STACKABLE' && p.IsStackable) return false;
+
+      if (promoVoucherFilter === 'HAS_VOUCHER' && p.VoucherCount <= 0) return false;
+      if (promoVoucherFilter === 'NO_VOUCHER' && p.VoucherCount > 0) return false;
+
+      if (q && !p.Name.toLowerCase().includes(q) && !p.Vouchers.some((v) => String(v.code || '').toLowerCase().includes(q))) {
         return false;
       }
       return true;
     });
-  }, [promotions, search, statusFilter, typeFilter]);
+  }, [
+    promotions,
+    promoSearch,
+    promoStatusFilter,
+    promoScheduleFilter,
+    promoDiscountTypeFilter,
+    promoStackableFilter,
+    promoVoucherFilter,
+    today,
+  ]);
 
-  const openCreateModal = () => {
+  const activeSelectedPromoId = useMemo(
+    () =>
+      selectedPromoId != null &&
+      filteredPromotions.some((p) => p.PromotionID === selectedPromoId)
+        ? selectedPromoId
+        : null,
+    [filteredPromotions, selectedPromoId]
+  );
+
+  const selectedPromotion = useMemo(
+    () => filteredPromotions.find((p) => p.PromotionID === activeSelectedPromoId) || null,
+    [filteredPromotions, activeSelectedPromoId]
+  );
+
+  const filteredVouchers = useMemo(() => {
+    const q = voucherSearch.trim().toLowerCase();
+    return vouchers.filter((v) => {
+      if (voucherStatusFilter !== 'ALL' && v.Status !== voucherStatusFilter) return false;
+      if (voucherPromoFilter !== 'ALL' && String(v.PromotionID) !== voucherPromoFilter) return false;
+      if (q && !v.Code.toLowerCase().includes(q) && !v.PromotionName.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [vouchers, voucherSearch, voucherStatusFilter, voucherPromoFilter]);
+
+  // ==================== PROMOTION HANDLERS ====================
+
+  const openCreatePromoModal = () => {
     setEditingPromo(null);
-    setFormValues({
-      Code: '',
-      PromotionName: '',
-      Description: '',
-      DiscountType: 'PERCENT',
-      DiscountValue: '15',
-      MinOrderAmount: '150000',
-      MaxDiscountAmount: '40000',
-      StartDate: `${today}T00:00`,
-      EndDate: `${addDaysISO(today, 14)}T23:59`,
-      UsageLimit: '100',
-      UsagePerCustomer: '1',
-      Status: 'ACTIVE',
-    });
-    setTouched({});
-    setErrors({});
-    setSubmitCount(0);
-    setFormOpen(true);
+    setPromoModalOpen(true);
   };
 
-  const openEditModal = (promo) => {
+  const openEditPromoModal = (promo) => {
     setEditingPromo(promo);
-    setFormValues({
-      Code: promo.Code,
-      PromotionName: promo.PromotionName,
-      Description: promo.Description || '',
-      DiscountType: promo.DiscountType,
-      DiscountValue: String(promo.DiscountValue ?? ''),
-      MinOrderAmount: String(promo.MinOrderAmount ?? '0'),
-      MaxDiscountAmount:
-        promo.DiscountType === 'FIXED'
-          ? String(promo.DiscountValue ?? '')
-          : promo.MaxDiscountAmount !== null && promo.MaxDiscountAmount !== undefined
-            ? String(promo.MaxDiscountAmount)
-            : '',
-      StartDate: String(promo.StartDate || '').slice(0, 16),
-      EndDate: String(promo.EndDate || '').slice(0, 16),
-      UsageLimit: promo.UsageLimit !== null && promo.UsageLimit !== undefined ? String(promo.UsageLimit) : '',
-      UsagePerCustomer:
-        promo.UsagePerCustomer !== null && promo.UsagePerCustomer !== undefined
-          ? String(promo.UsagePerCustomer)
-          : '',
-      Status: promo.Status || 'ACTIVE',
-    });
-    setTouched({});
-    setErrors({});
-    setSubmitCount(0);
-    setFormOpen(true);
+    setPromoModalOpen(true);
   };
 
-  const handleFieldChange = (name, value) => {
-    const next = { ...formValues, [name]: value };
-    if (name === 'DiscountType' && value === 'FIXED') {
-      next.MaxDiscountAmount = next.DiscountValue;
-    } else if (name === 'DiscountValue' && next.DiscountType === 'FIXED') {
-      next.MaxDiscountAmount = value;
-    }
-    setFormValues(next);
-  };
-
-  const handleFieldBlur = (name) => {
-    setTouched((p) => ({ ...p, [name]: true }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const allTouched = Object.keys(PROMO_FIELD_LABELS).reduce(
-      (acc, k) => ({ ...acc, [k]: true }),
-      {}
-    );
-    setTouched(allTouched);
-    const errs = validatePromotionForm(formValues, promotions, editingPromo?.PromotionID || null);
-    setErrors(errs);
-    setSubmitCount((c) => c + 1);
-    if (Object.keys(errs).length > 0) return;
-
-    const payload = {
-      code: formValues.Code.trim().toUpperCase(),
-      promotionName: formValues.PromotionName.trim(),
-      description: formValues.Description?.trim() || null,
-      discountType: formValues.DiscountType === 'FIXED' ? 'Fixed' : 'Percent',
-      discountValue: Number(formValues.DiscountValue),
-      minOrderAmount: formValues.MinOrderAmount !== '' ? Number(formValues.MinOrderAmount) : null,
-      maxDiscountAmount:
-        formValues.DiscountType === 'FIXED'
-          ? Number(formValues.DiscountValue)
-          : formValues.MaxDiscountAmount !== ''
-            ? Number(formValues.MaxDiscountAmount)
-            : null,
-      startDate: new Date(formValues.StartDate).toISOString(),
-      endDate: new Date(formValues.EndDate).toISOString(),
-      usageLimit: formValues.UsageLimit !== '' ? Number(formValues.UsageLimit) : null,
-      usagePerCustomer:
-        formValues.UsagePerCustomer !== '' ? Number(formValues.UsagePerCustomer) : null,
-      status: formValues.Status === 'ACTIVE' ? 'Active' : 'Inactive',
-    };
-
+  const handlePromoSubmit = async (payload) => {
+    setPromoSaving(true);
     try {
       if (editingPromo) {
         await adminApi.updatePromotion(editingPromo.PromotionID, payload);
-        success('Cập nhật khuyến mãi thành công.');
+        success('Cập nhật chương trình khuyến mãi thành công.');
       } else {
         await adminApi.createPromotion(payload);
         success('Tạo chương trình khuyến mãi thành công.');
       }
-      setFormOpen(false);
-      await loadPromotions();
+      setPromoModalOpen(false);
+      await loadData();
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể lưu khuyến mãi.'));
+      toastError(getApiErrorMessage(err, 'Không thể lưu chương trình khuyến mãi.'));
+    } finally {
+      setPromoSaving(false);
     }
   };
 
-  const handleConfirmToggle = async () => {
-    if (!toggleTarget) return;
-    const nextStatus = toggleTarget.Status === 'ACTIVE' ? 'Inactive' : 'Active';
+  const handleConfirmTogglePromo = async () => {
+    if (!togglePromoTarget) return;
+    const nextActive = !togglePromoTarget.IsActive;
     try {
-      await adminApi.updatePromotionStatus(toggleTarget.PromotionID, nextStatus);
-      success(`Đã ${nextStatus === 'Active' ? 'kích hoạt' : 'tạm dừng'} mã "${toggleTarget.Code}".`);
-      await loadPromotions();
+      await adminApi.updatePromotionStatus(togglePromoTarget.PromotionID, nextActive);
+      success(`Đã ${nextActive ? 'kích hoạt' : 'tạm dừng'} chương trình "${togglePromoTarget.Name}".`);
+      await loadData();
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể thay đổi trạng thái khuyến mãi.'));
+      toastError(getApiErrorMessage(err, 'Không thể thay đổi trạng thái chương trình.'));
     } finally {
-      setToggleTarget(null);
+      setTogglePromoTarget(null);
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+  const handleConfirmDeletePromo = async () => {
+    if (!deletePromoTarget) return;
     try {
-      await adminApi.deletePromotion(deleteTarget.PromotionID);
-      success(`Đã xóa khuyến mãi "${deleteTarget.Code}".`);
-      await loadPromotions();
+      await adminApi.deletePromotion(deletePromoTarget.PromotionID);
+      success(`Đã xóa chương trình "${deletePromoTarget.Name}".`);
+      await loadData();
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể xóa khuyến mãi (có thể đã phát sinh đơn sử dụng).'));
+      toastError(getApiErrorMessage(err, 'Không thể xóa chương trình khuyến mãi.'));
     } finally {
-      setDeleteTarget(null);
+      setDeletePromoTarget(null);
+    }
+  };
+
+  // ==================== RULE HANDLERS ====================
+
+  const resetRuleForm = () => {
+    setEditingRule(null);
+    setRuleForm({
+      DiscountType: 'PERCENT',
+      DiscountValue: '15',
+      MaxDiscount: '50000',
+      MinTickets: '',
+      MinOrderAmount: '',
+      DayOfWeek: '',
+      StartTime: '',
+      EndTime: '',
+    });
+    setRuleTouched({});
+    setRuleErrors({});
+    setRuleSubmitCount(0);
+  };
+
+  const handleSelectPromo = (promo) => {
+    setSelectedPromoId(promo.PromotionID);
+    resetRuleForm();
+    setRuleFormOpen(false);
+  };
+
+  const openAddRuleForm = () => {
+    resetRuleForm();
+    setRuleFormOpen(true);
+  };
+
+  const cancelRuleForm = () => {
+    resetRuleForm();
+    setRuleFormOpen(false);
+  };
+
+  const startEditRule = (rule) => {
+    setEditingRule(rule);
+    setRuleForm({
+      DiscountType: rule.discountType || 'PERCENT',
+      DiscountValue: String(rule.discountValue ?? ''),
+      MaxDiscount: rule.maxDiscount != null ? String(rule.maxDiscount) : '',
+      MinTickets: rule.minTickets != null ? String(rule.minTickets) : '',
+      MinOrderAmount: rule.minOrderAmount != null ? String(rule.minOrderAmount) : '',
+      DayOfWeek: rule.dayOfWeek != null ? String(rule.dayOfWeek) : '',
+      StartTime: rule.startTime ? String(rule.startTime).slice(0, 5) : '',
+      EndTime: rule.endTime ? String(rule.endTime).slice(0, 5) : '',
+    });
+    setRuleTouched({});
+    setRuleErrors({});
+    setRuleSubmitCount(0);
+    setRuleFormOpen(true);
+  };
+
+  const handleRuleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedPromotion) return;
+    setRuleTouched({
+      DiscountType: true,
+      DiscountValue: true,
+      MaxDiscount: true,
+      MinTickets: true,
+      MinOrderAmount: true,
+      DayOfWeek: true,
+      StartTime: true,
+      EndTime: true,
+    });
+    const errs = validatePromotionRuleForm(ruleForm);
+    setRuleErrors(errs);
+    setRuleSubmitCount((c) => c + 1);
+    if (Object.keys(errs).length > 0) return;
+
+    const payload = {
+      discountType: ruleForm.DiscountType,
+      discountValue: Number(ruleForm.DiscountValue),
+      maxDiscount: ruleForm.MaxDiscount !== '' ? Number(ruleForm.MaxDiscount) : null,
+      minTickets: ruleForm.MinTickets !== '' ? Number(ruleForm.MinTickets) : null,
+      minOrderAmount: ruleForm.MinOrderAmount !== '' ? Number(ruleForm.MinOrderAmount) : null,
+      dayOfWeek: ruleForm.DayOfWeek !== '' ? Number(ruleForm.DayOfWeek) : null,
+      startTime: ruleForm.StartTime ? `${ruleForm.StartTime}:00` : null,
+      endTime: ruleForm.EndTime ? `${ruleForm.EndTime}:00` : null,
+    };
+
+    try {
+      if (editingRule) {
+        await adminApi.updatePromotionRule(selectedPromotion.PromotionID, editingRule.ruleId, payload);
+        success('Cập nhật điều kiện khuyến mãi thành công.');
+      } else {
+        await adminApi.addPromotionRule(selectedPromotion.PromotionID, payload);
+        success('Thêm điều kiện khuyến mãi thành công.');
+      }
+      resetRuleForm();
+      setRuleFormOpen(false);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu điều kiện khuyến mãi.'));
+    }
+  };
+
+  const handleConfirmDeleteRule = async () => {
+    if (!deleteRuleTarget || !selectedPromotion) return;
+    try {
+      await adminApi.deletePromotionRule(selectedPromotion.PromotionID, deleteRuleTarget.ruleId);
+      success('Đã xóa điều kiện khuyến mãi.');
+      if (editingRule?.ruleId === deleteRuleTarget.ruleId) {
+        resetRuleForm();
+        setRuleFormOpen(false);
+      }
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể xóa điều kiện khuyến mãi.'));
+    } finally {
+      setDeleteRuleTarget(null);
+    }
+  };
+
+  // ==================== VOUCHER HANDLERS ====================
+
+  const openCreateVoucherModal = (defaultPromotionId = '') => {
+    setEditingVoucher(null);
+    setVoucherForm({
+      Code: '',
+      PromotionId: defaultPromotionId ? String(defaultPromotionId) : String(promotions[0]?.PromotionID || ''),
+      MaxUses: '100',
+      MaxUsesPerCustomer: '',
+      ExpiresAt: `${addDaysISO(today, 30)}T23:59`,
+      IsActive: true,
+    });
+    setVoucherTouched({});
+    setVoucherErrors({});
+    setVoucherSubmitCount(0);
+    setVoucherModalOpen(true);
+  };
+
+  const openEditVoucherModal = (voucher) => {
+    setEditingVoucher(voucher);
+    setVoucherForm({
+      Code: voucher.Code,
+      PromotionId: String(voucher.PromotionID),
+      MaxUses: String(voucher.MaxUses),
+      MaxUsesPerCustomer: voucher.MaxUsesPerCustomer != null ? String(voucher.MaxUsesPerCustomer) : '',
+      ExpiresAt: toLocalDateTimeInput(voucher.ExpiresAt),
+      IsActive: voucher.IsActive,
+    });
+    setVoucherTouched({});
+    setVoucherErrors({});
+    setVoucherSubmitCount(0);
+    setVoucherModalOpen(true);
+  };
+
+  const handleVoucherSubmit = async (e) => {
+    e.preventDefault();
+    setVoucherTouched({ Code: true, PromotionId: true, MaxUses: true, MaxUsesPerCustomer: true, ExpiresAt: true });
+    const errs = validateVoucherForm(voucherForm, vouchers, editingVoucher?.VoucherID || null);
+    setVoucherErrors(errs);
+    setVoucherSubmitCount((c) => c + 1);
+    if (Object.keys(errs).length > 0) return;
+
+    const payload = {
+      code: voucherForm.Code.trim().toUpperCase(),
+      promotionId: Number(voucherForm.PromotionId),
+      maxUses: Number(voucherForm.MaxUses),
+      maxUsesPerCustomer: voucherForm.MaxUsesPerCustomer !== '' ? Number(voucherForm.MaxUsesPerCustomer) : null,
+      expiresAt: new Date(voucherForm.ExpiresAt).toISOString(),
+      isActive: Boolean(voucherForm.IsActive),
+    };
+
+    try {
+      if (editingVoucher) {
+        await adminApi.updateVoucher(editingVoucher.VoucherID, payload);
+        success('Cập nhật voucher thành công.');
+      } else {
+        await adminApi.createVoucher(payload);
+        success('Tạo mã voucher thành công.');
+      }
+      setVoucherModalOpen(false);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể lưu voucher.'));
+    }
+  };
+
+  const handleConfirmToggleVoucher = async () => {
+    if (!toggleVoucherTarget) return;
+    const nextActive = !toggleVoucherTarget.IsActive;
+    try {
+      await adminApi.updateVoucherStatus(toggleVoucherTarget.VoucherID, nextActive);
+      success(`Đã ${nextActive ? 'kích hoạt' : 'tạm dừng'} voucher "${toggleVoucherTarget.Code}".`);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể thay đổi trạng thái voucher.'));
+    } finally {
+      setToggleVoucherTarget(null);
+    }
+  };
+
+  const handleConfirmDeleteVoucher = async () => {
+    if (!deleteVoucherTarget) return;
+    try {
+      await adminApi.deleteVoucher(deleteVoucherTarget.VoucherID);
+      success(`Đã xóa voucher "${deleteVoucherTarget.Code}".`);
+      await loadData();
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể xóa voucher.'));
+    } finally {
+      setDeleteVoucherTarget(null);
+    }
+  };
+
+  const openUsageHistoryModal = async (voucher) => {
+    setUsageModalVoucher(voucher);
+    setUsages([]);
+    setUsagesLoading(true);
+    try {
+      const data = await adminApi.getVoucherUsages(voucher.VoucherID);
+      setUsages(Array.isArray(data) ? data : []);
+    } catch (err) {
+      toastError(getApiErrorMessage(err, 'Không thể tải lịch sử sử dụng voucher.'));
+    } finally {
+      setUsagesLoading(false);
     }
   };
 
   const handleCopyCode = async (code) => {
     try {
       await navigator.clipboard.writeText(code);
-      success(`Đã sao chép mã "${code}" để áp dụng tại quầy POS.`);
+      success(`Đã sao chép mã voucher "${code}".`);
     } catch {
-      success(`Mã khuyến mãi: ${code}`);
+      success(`Mã voucher: ${code}`);
     }
   };
 
   return (
     <AdminLayout
-      title="Quản lý & Tra cứu Khuyến mãi"
+      title="Quản lý Khuyến mãi & Voucher"
       subtitle={
         canManage
-          ? 'Cấu hình mã giảm giá, hạn mức áp dụng và bật/tắt chương trình khuyến mãi'
-          : 'Chế độ Chỉ đọc: Tra cứu nhanh điều kiện mã khuyến mãi để tư vấn khách hàng tại quầy'
+          ? 'Cấu hình chương trình khuyến mãi, điều kiện giảm giá (Rules) và phát hành mã Voucher'
+          : 'Chế độ Chỉ đọc: Tra cứu chương trình khuyến mãi, điều kiện áp dụng và mã Voucher'
       }
     >
+      {/* Tabs + Primary Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs text-slate-400">
-          Tổng số chương trình: <strong className="text-white">{loading ? '...' : promotions.length}</strong>
+        <div className="inline-flex rounded-xl border border-white/10 bg-surface-container p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('PROMOTIONS')}
+            className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              activeTab === 'PROMOTIONS'
+                ? 'bg-active text-on-active shadow-glow-nav hover:bg-active-hover'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Chương trình & Điều kiện ({loading ? '...' : promotions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('VOUCHERS')}
+            className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              activeTab === 'VOUCHERS'
+                ? 'bg-active text-on-active shadow-glow-nav hover:bg-active-hover'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Mã Voucher ({loading ? '...' : vouchers.length})
+          </button>
         </div>
 
         <PermissionGate allowedRoles={['ADMIN']}>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              add
-            </span>
-            <span>Tạo khuyến mãi</span>
-          </button>
+          {activeTab === 'PROMOTIONS' ? (
+            <button
+              type="button"
+              onClick={openCreatePromoModal}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span>Tạo chương trình</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openCreateVoucherModal()}
+              disabled={promotions.length === 0}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">confirmation_number</span>
+              <span>Phát hành Voucher</span>
+            </button>
+          )}
         </PermissionGate>
       </div>
 
       {!canManage && (
         <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200 flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-sky-300" aria-hidden="true">
-            visibility
-          </span>
+          <span className="material-symbols-outlined text-[18px] text-sky-300" aria-hidden="true">visibility</span>
           <span>
-            Vai trò của bạn đang xem danh sách Khuyến mãi ở chế độ <strong>Chỉ đọc (Read-only)</strong>. Chỉ Quản trị viên mới có quyền thêm, sửa, xóa hoặc bật/tắt khuyến mãi.
+            Vai trò của bạn đang xem ở chế độ <strong>Chỉ đọc (Read-only)</strong>. Chỉ Quản trị viên mới có quyền thêm, sửa, xóa chương trình, điều kiện và voucher.
           </span>
         </div>
       )}
 
-      {!isStaff && (
-        <FilterBar
-          searchValue={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Tìm theo mã code, tên chương trình"
-          activeCount={(search ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0) + (typeFilter !== 'ALL' ? 1 : 0)}
-          onReset={() => {
-            setSearch('');
-            setStatusFilter('ALL');
-            setTypeFilter('ALL');
-          }}
-        >
-          <select
-            aria-label="Lọc loại giảm giá"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className={`${adminInputClasses()} w-auto py-2 text-xs`}
+      {/* ==================== TAB 1: PROMOTIONS ==================== */}
+      {activeTab === 'PROMOTIONS' && (
+        <>
+          <FilterBar
+            searchValue={promoSearch}
+            onSearchChange={setPromoSearch}
+            searchPlaceholder="Tìm theo tên chương trình hoặc mã voucher..."
+            activeCount={
+              (promoSearch ? 1 : 0) +
+              (promoStatusFilter !== 'ALL' ? 1 : 0) +
+              (promoScheduleFilter !== 'ALL' ? 1 : 0) +
+              (promoDiscountTypeFilter !== 'ALL' ? 1 : 0) +
+              (promoStackableFilter !== 'ALL' ? 1 : 0) +
+              (promoVoucherFilter !== 'ALL' ? 1 : 0)
+            }
+            onReset={() => {
+              setPromoSearch('');
+              setPromoStatusFilter('ALL');
+              setPromoScheduleFilter('ALL');
+              setPromoDiscountTypeFilter('ALL');
+              setPromoStackableFilter('ALL');
+              setPromoVoucherFilter('ALL');
+            }}
           >
-            <option value="ALL">Tất cả loại giảm</option>
-            <option value="PERCENT">Phần trăm (%)</option>
-            <option value="FIXED">Số tiền cố định (VNĐ)</option>
-          </select>
+            <select
+              aria-label="Lọc trạng thái chương trình"
+              value={promoStatusFilter}
+              onChange={(e) => setPromoStatusFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Trạng thái: Tất cả</option>
+              <option value="ACTIVE">Đang hoạt động</option>
+              <option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="EXPIRED_PROMO">Đã hết hạn</option>
+            </select>
 
-          <select
-            aria-label="Lọc trạng thái khuyến mãi"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={`${adminInputClasses()} w-auto py-2 text-xs`}
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="ACTIVE">Đang hoạt động</option>
-            <option value="INACTIVE">Tạm dừng</option>
-            <option value="EXPIRED">Đã hết hạn</option>
-          </select>
-        </FilterBar>
+            <select
+              aria-label="Lọc thời gian áp dụng"
+              value={promoScheduleFilter}
+              onChange={(e) => setPromoScheduleFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Thời gian: Tất cả</option>
+              <option value="UPCOMING">Sắp diễn ra</option>
+              <option value="ONGOING">Đang diễn ra</option>
+              <option value="ENDED">Đã kết thúc</option>
+            </select>
+
+            <select
+              aria-label="Lọc loại giảm giá"
+              value={promoDiscountTypeFilter}
+              onChange={(e) => setPromoDiscountTypeFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Loại giảm: Tất cả</option>
+              <option value="PERCENT">Giảm theo %</option>
+              <option value="FIXED">Giảm tiền</option>
+              <option value="FIXED_PRICE">Giá vé cố định</option>
+            </select>
+
+            <select
+              aria-label="Lọc cộng dồn"
+              value={promoStackableFilter}
+              onChange={(e) => setPromoStackableFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Cộng dồn: Tất cả</option>
+              <option value="STACKABLE">Cho phép</option>
+              <option value="NON_STACKABLE">Không cho phép</option>
+            </select>
+
+            <select
+              aria-label="Lọc voucher"
+              value={promoVoucherFilter}
+              onChange={(e) => setPromoVoucherFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Voucher: Tất cả</option>
+              <option value="HAS_VOUCHER">Có Voucher</option>
+              <option value="NO_VOUCHER">Không có Voucher</option>
+            </select>
+          </FilterBar>
+
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[45fr_55fr]">
+            <div className="min-w-0">
+              <DataTable
+                rowKey="PromotionID"
+                data={filteredPromotions}
+                selectedRowKey={activeSelectedPromoId}
+                onRowClick={handleSelectPromo}
+                columns={[
+                  {
+                    key: 'Name',
+                    label: 'Chương trình',
+                    sortable: true,
+                    render: (row) => (
+                      <div className="min-w-0 max-w-[200px]">
+                        <p className="font-semibold text-white truncate" title={row.Name}>{row.Name}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                          {row.Rules.length} điều kiện · {row.VoucherCount} mã ({row.TotalUsedCount} lượt)
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'StartDate',
+                    label: 'Thời gian',
+                    render: (row) => (
+                      <div className="text-xs whitespace-nowrap tabular-nums space-y-0.5">
+                        <p className="text-white">{formatDateVN(row.StartDate)}</p>
+                        <p className="text-slate-400">→ {formatDateVN(row.EndDate)}</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'Status',
+                    label: 'Trạng thái',
+                    render: (row) => <StatusBadge status={row.Status} size="xs" />,
+                  },
+                  {
+                    key: 'actions',
+                    label: 'Thao tác',
+                    align: 'right',
+                    render: (row) => (
+                      <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <PermissionGate allowedRoles={['ADMIN']}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditPromoModal(row);
+                            }}
+                            title="Chỉnh sửa chương trình"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-sky-300 hover:bg-surface-high transition-colors cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+                          </button>
+                          {row.Status !== 'EXPIRED_PROMO' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setTogglePromoTarget(row);
+                              }}
+                              title={row.IsActive ? 'Tạm dừng' : 'Kích hoạt'}
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container hover:bg-surface-high transition-colors cursor-pointer ${
+                                row.IsActive ? 'text-amber-300' : 'text-emerald-300'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                {row.IsActive ? 'pause_circle' : 'play_circle'}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeletePromoTarget(row);
+                            }}
+                            title="Xóa chương trình"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30 text-red-300 hover:bg-red-900/40 transition-colors cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
+                          </button>
+                        </PermissionGate>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="min-w-0 xl:sticky xl:top-4">
+              <PromotionDetailPanel
+                promotion={selectedPromotion}
+                canManage={canManage}
+                onEditPromo={openEditPromoModal}
+                onTogglePromo={(promo) => setTogglePromoTarget(promo)}
+                onDeletePromo={(promo) => setDeletePromoTarget(promo)}
+                ruleFormOpen={ruleFormOpen}
+                editingRule={editingRule}
+                ruleForm={ruleForm}
+                setRuleForm={setRuleForm}
+                ruleErrors={ruleErrors}
+                ruleTouched={ruleTouched}
+                setRuleTouched={setRuleTouched}
+                ruleSubmitCount={ruleSubmitCount}
+                onOpenAddRule={openAddRuleForm}
+                onStartEditRule={startEditRule}
+                onCancelRuleForm={cancelRuleForm}
+                onSubmitRule={handleRuleSubmit}
+                onDeleteRule={(rule) => setDeleteRuleTarget(rule)}
+              />
+            </div>
+          </div>
+        </>
       )}
 
-      <DataTable
-        rowKey="PromotionID"
-        data={enrichedPromotions}
-        columns={[
-          {
-            key: 'Code',
-            label: 'Mã Code',
-            sortable: true,
-            headerClassName: 'px-2.5 2xl:px-4',
-            cellClassName: 'px-2.5 2xl:px-4',
-            render: (row) => (
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-lg border border-secondary/40 bg-amber-500/10 px-2 py-1 font-mono text-xs font-bold text-secondary whitespace-nowrap">
-                  {row.Code}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopyCode(row.Code)}
-                  title="Sao chép mã"
-                  className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                    content_copy
-                  </span>
-                </button>
-              </div>
-            ),
-          },
-          {
-            key: 'PromotionName',
-            label: 'Tên chương trình',
-            headerClassName: 'px-2.5 2xl:px-4',
-            cellClassName: 'px-2.5 2xl:px-4',
-            render: (row) => (
-              <div className="max-w-[175px] 2xl:max-w-[260px]">
-                <p className="font-semibold text-white truncate" title={row.PromotionName}>
-                  {row.PromotionName}
-                </p>
-              </div>
-            ),
-          },
-          {
-            key: 'DiscountValue',
-            label: 'Mức giảm',
-            align: 'right',
-            headerClassName: 'px-2.5 2xl:px-4',
-            cellClassName: 'px-2.5 2xl:px-4',
-            render: (row) => (
-              <span className="font-headline font-bold text-emerald-300 whitespace-nowrap">
-                {row.DiscountType === 'PERCENT'
-                  ? `${row.DiscountValue}%`
-                  : formatCurrencyVND(row.DiscountValue)}
-              </span>
-            ),
-          },
-          {
-            key: 'EndDate',
-            label: 'Hiệu lực',
-            headerClassName: 'px-2.5 2xl:px-4',
-            cellClassName: 'px-2.5 2xl:px-4',
-            render: (row) => {
-              const renderDateTime = (raw) => {
-                const formatted = formatDateTimeVN(raw);
-                const [datePart, timePart] = String(formatted).split(' ');
-                if (!timePart) {
-                  return <span className="font-medium text-white tabular-nums">{formatted}</span>;
-                }
-                return (
-                  <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    <span className="font-medium text-white">{datePart}</span>
-                    <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
-                      {timePart}
-                    </span>
-                  </span>
-                );
-              };
+      {/* ==================== TAB 2: VOUCHERS ==================== */}
+      {activeTab === 'VOUCHERS' && (
+        <>
+          <FilterBar
+            searchValue={voucherSearch}
+            onSearchChange={setVoucherSearch}
+            searchPlaceholder="Tìm theo mã voucher hoặc tên chương trình..."
+            activeCount={
+              (voucherSearch ? 1 : 0) +
+              (voucherStatusFilter !== 'ALL' ? 1 : 0) +
+              (voucherPromoFilter !== 'ALL' ? 1 : 0)
+            }
+            onReset={() => {
+              setVoucherSearch('');
+              setVoucherStatusFilter('ALL');
+              setVoucherPromoFilter('ALL');
+            }}
+          >
+            <select
+              aria-label="Lọc theo chương trình"
+              value={voucherPromoFilter}
+              onChange={(e) => setVoucherPromoFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Tất cả chương trình</option>
+              {promotions.map((p) => (
+                <option key={p.PromotionID} value={String(p.PromotionID)}>
+                  {p.Name}
+                </option>
+              ))}
+            </select>
 
-              return (
-                <div className="space-y-1 text-xs whitespace-nowrap">
-                  <p className="flex items-center gap-1.5">
-                    <span className="w-7 font-bold text-slate-300">Từ:</span>
-                    {renderDateTime(row.StartDate)}
-                  </p>
-                  <p className="flex items-center gap-1.5">
-                    <span className="w-7 font-bold text-slate-300">Đến:</span>
-                    {renderDateTime(row.EndDate)}
-                  </p>
-                </div>
-              );
-            },
-          },
-          {
-            key: 'usedCount',
-            label: 'Lượt dùng',
-            align: 'center',
-            headerClassName: 'px-2 2xl:px-4',
-            cellClassName: 'px-2 2xl:px-4',
-            render: (row) => (
-              <span className="font-headline font-semibold text-xs whitespace-nowrap">
-                {row.usedCount} / {row.UsageLimit || '∞'}
-              </span>
-            ),
-          },
-          {
-            key: 'Status',
-            label: 'Trạng thái',
-            headerClassName: 'px-2.5 2xl:px-4',
-            cellClassName: 'px-2.5 2xl:px-4',
-            render: (row) => <StatusBadge status={row.Status} size="xs" />,
-          },
-          {
-            key: 'actions',
-            label: 'Thao tác',
-            align: 'right',
-            headerClassName: 'px-2.5 2xl:px-4',
-            cellClassName: 'px-2.5 2xl:px-4',
-            render: (row) => (
-              <PermissionGate
-                allowedRoles={['ADMIN']}
-                fallback={<span className="text-[11px] text-slate-500">Chỉ đọc</span>}
-              >
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(row)}
-                    title="Chỉnh sửa"
-                    className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      edit
+            <select
+              aria-label="Lọc trạng thái voucher"
+              value={voucherStatusFilter}
+              onChange={(e) => setVoucherStatusFilter(e.target.value)}
+              className={`${adminInputClasses()} w-auto py-2 text-xs`}
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="ACTIVE">Đang hoạt động</option>
+              <option value="INACTIVE">Tạm dừng</option>
+              <option value="EXPIRED_PROMO">Hết hạn / Hết lượt</option>
+            </select>
+          </FilterBar>
+
+          <DataTable
+            rowKey="VoucherID"
+            data={filteredVouchers}
+            columns={[
+              {
+                key: 'Code',
+                label: 'Mã Voucher',
+                sortable: true,
+                render: (row) => (
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-lg border border-secondary/40 bg-amber-500/10 px-2 py-1 font-mono text-xs font-bold text-secondary whitespace-nowrap">
+                      {row.Code}
                     </span>
-                  </button>
-                  {row.Status !== 'EXPIRED_PROMO' && row.Status !== 'EXPIRED' && (
                     <button
                       type="button"
-                      onClick={() => setToggleTarget(row)}
-                      title={row.Status === 'ACTIVE' ? 'Tạm dừng mã' : 'Kích hoạt mã'}
-                      aria-label={row.Status === 'ACTIVE' ? 'Tạm dừng mã' : 'Kích hoạt mã'}
-                      className={`rounded-lg border border-white/10 bg-surface-container p-1.5 hover:bg-surface-high cursor-pointer ${
-                        row.Status === 'ACTIVE' ? 'text-amber-300' : 'text-emerald-300'
-                      }`}
+                      onClick={() => handleCopyCode(row.Code)}
+                      title="Sao chép mã"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        {row.Status === 'ACTIVE' ? 'pause_circle' : 'play_circle'}
-                      </span>
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(row)}
-                    title="Xóa khuyến mãi"
-                    className="rounded-lg border border-red-500/25 bg-red-950/30 p-1.5 text-red-300 hover:bg-red-900/40 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      delete
+                  </div>
+                ),
+              },
+              {
+                key: 'PromotionName',
+                label: 'Chương trình khuyến mãi',
+                render: (row) => (
+                  <div className="max-w-[240px]">
+                    <p className="font-semibold text-white truncate" title={row.PromotionName}>
+                      {row.PromotionName}
+                    </p>
+                    {row.Rules[0] && (
+                      <p className="text-[11px] text-emerald-300 truncate">{formatRuleSummary(row.Rules[0])}</p>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: 'UsedCount',
+                label: 'Lượt sử dụng',
+                align: 'center',
+                render: (row) => (
+                  <div className="text-xs whitespace-nowrap tabular-nums">
+                    <span className="font-headline font-semibold">
+                      <strong className={row.UsedCount >= row.MaxUses ? 'text-red-300' : 'text-white'}>
+                        {row.UsedCount}
+                      </strong>{' '}
+                      / {row.MaxUses}
                     </span>
-                  </button>
-                </div>
-              </PermissionGate>
-            ),
-          },
-        ]}
-      />
+                    {row.MaxUsesPerCustomer != null && (
+                      <p className="text-[11px] text-slate-400">Tối đa {row.MaxUsesPerCustomer}/khách</p>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: 'ExpiresAt',
+                label: 'Hạn sử dụng',
+                render: (row) => (
+                  <span className="text-xs text-white tabular-nums whitespace-nowrap">
+                    {formatDateTimeVN(row.ExpiresAt)}
+                  </span>
+                ),
+              },
+              {
+                key: 'Status',
+                label: 'Trạng thái',
+                render: (row) => <StatusBadge status={row.Status} size="xs" />,
+              },
+              {
+                key: 'actions',
+                label: 'Thao tác',
+                align: 'right',
+                render: (row) => (
+                  <div className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => openUsageHistoryModal(row)}
+                      title="Xem lịch sử sử dụng"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-slate-200 hover:bg-surface-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">history</span>
+                    </button>
+                    <PermissionGate allowedRoles={['ADMIN']}>
+                      <button
+                        type="button"
+                        onClick={() => openEditVoucherModal(row)}
+                        title="Chỉnh sửa voucher"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-sky-300 hover:bg-surface-high transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setToggleVoucherTarget(row)}
+                        title={row.IsActive ? 'Tạm dừng voucher' : 'Kích hoạt voucher'}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container hover:bg-surface-high transition-colors cursor-pointer ${
+                          row.IsActive ? 'text-amber-300' : 'text-emerald-300'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          {row.IsActive ? 'pause_circle' : 'play_circle'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteVoucherTarget(row)}
+                        title="Xóa voucher"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30 text-red-300 hover:bg-red-900/40 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
+                      </button>
+                    </PermissionGate>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </>
+      )}
 
-      {/* Form Modal */}
+      {/* ==================== MODAL: CREATE/EDIT PROMOTION (UNIFIED TEMPLATE FORM) ==================== */}
       <FormModal
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
-        title={editingPromo ? `Sửa Khuyến mãi: ${editingPromo.Code}` : 'Tạo Khuyến mãi Mới'}
+        isOpen={promoModalOpen}
+        onClose={() => {
+          if (!promoSaving) setPromoModalOpen(false);
+        }}
+        size="xl"
+        title={editingPromo ? `Sửa chương trình: ${editingPromo.Name}` : 'Tạo Chương trình Khuyến mãi'}
+        subtitle="Thiết lập thông tin chương trình, các điều kiện giảm giá (PromotionRule) và mã Voucher"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setFormOpen(false)}
+              disabled={promoSaving}
+              onClick={() => setPromoModalOpen(false)}
+              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface disabled:opacity-50 cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              form="promotion-unified-form"
+              disabled={promoSaving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary disabled:opacity-60 cursor-pointer"
+            >
+              {promoSaving && (
+                <span className="size-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden="true" />
+              )}
+              <span>{promoSaving ? 'Đang lưu...' : editingPromo ? 'Lưu thay đổi' : 'Lưu chương trình'}</span>
+            </button>
+          </>
+        }
+      >
+        <PromotionForm
+          key={editingPromo ? `edit-${editingPromo.PromotionID}` : 'create-new'}
+          formId="promotion-unified-form"
+          editingPromo={editingPromo}
+          existingVouchers={vouchers}
+          submitting={promoSaving}
+          onSubmit={handlePromoSubmit}
+        />
+      </FormModal>
+
+      {/* ==================== MODAL: CREATE/EDIT VOUCHER ==================== */}
+      <FormModal
+        isOpen={voucherModalOpen}
+        onClose={() => setVoucherModalOpen(false)}
+        title={editingVoucher ? `Sửa Voucher: ${editingVoucher.Code}` : 'Phát hành Mã Voucher Mới'}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setVoucherModalOpen(false)}
               className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
-              form="promo-crud-form"
+              form="voucher-crud-form"
               className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
             >
-              {editingPromo ? 'Lưu thay đổi' : 'Tạo khuyến mãi'}
+              {editingVoucher ? 'Lưu thay đổi' : 'Tạo Voucher'}
             </button>
           </>
         }
       >
-        <form id="promo-crud-form" onSubmit={handleSubmit} noValidate className="space-y-4">
-          <ErrorSummary
-            errors={errors}
-            fieldLabels={PROMO_FIELD_LABELS}
-            submitCount={submitCount}
-          />
+        <form id="voucher-crud-form" onSubmit={handleVoucherSubmit} noValidate className="space-y-4">
+          <ErrorSummary errors={voucherErrors} fieldLabels={VOUCHER_FIELD_LABELS} submitCount={voucherSubmitCount} />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField id="Code" label="Mã Code" required error={touched.Code ? errors.Code : ''}>
+            <FormField id="VoucherCode" label="Mã Voucher" required error={voucherTouched.Code ? voucherErrors.Code : ''}>
               <input
-                id="Code"
+                id="VoucherCode"
                 type="text"
-                value={formValues.Code}
-                onChange={(e) => handleFieldChange('Code', e.target.value.toUpperCase())}
-                onBlur={() => handleFieldBlur('Code')}
+                maxLength={30}
+                value={voucherForm.Code}
+                onChange={(e) => setVoucherForm((p) => ({ ...p, Code: e.target.value.toUpperCase() }))}
+                onBlur={() => setVoucherTouched((p) => ({ ...p, Code: true }))}
                 placeholder="VD: VIBE30K"
-                className={`${adminInputClasses(Boolean(touched.Code && errors.Code))} uppercase font-mono`}
+                className={`${adminInputClasses(Boolean(voucherTouched.Code && voucherErrors.Code))} uppercase font-mono`}
               />
             </FormField>
 
             <FormField
-              id="PromotionName"
-              label="Tên chương trình"
+              id="VoucherPromotionId"
+              label="Chương trình khuyến mãi"
               required
-              error={touched.PromotionName ? errors.PromotionName : ''}
+              error={voucherTouched.PromotionId ? voucherErrors.PromotionId : ''}
             >
-              <input
-                id="PromotionName"
-                type="text"
-                placeholder="VD: Giảm 30K cuối tuần"
-                value={formValues.PromotionName}
-                onChange={(e) => handleFieldChange('PromotionName', e.target.value)}
-                onBlur={() => handleFieldBlur('PromotionName')}
-                className={adminInputClasses(Boolean(touched.PromotionName && errors.PromotionName))}
-              />
-            </FormField>
-
-            <FormField id="DiscountType" label="Loại giảm giá" required>
               <select
-                id="DiscountType"
-                value={formValues.DiscountType}
-                onChange={(e) => handleFieldChange('DiscountType', e.target.value)}
-                className={adminInputClasses()}
+                id="VoucherPromotionId"
+                value={voucherForm.PromotionId}
+                onChange={(e) => setVoucherForm((p) => ({ ...p, PromotionId: e.target.value }))}
+                onBlur={() => setVoucherTouched((p) => ({ ...p, PromotionId: true }))}
+                className={adminInputClasses(Boolean(voucherTouched.PromotionId && voucherErrors.PromotionId))}
               >
-                <option value="PERCENT">Theo Phần trăm (%)</option>
-                <option value="FIXED">Số tiền cố định (VNĐ)</option>
+                <option value="">-- Chọn chương trình --</option>
+                {promotions.map((p) => (
+                  <option key={p.PromotionID} value={String(p.PromotionID)}>
+                    {p.Name}
+                  </option>
+                ))}
               </select>
             </FormField>
 
-            <FormField
-              id="DiscountValue"
-              label={formValues.DiscountType === 'PERCENT' ? 'Phần trăm giảm (%)' : 'Số tiền giảm (VNĐ)'}
-              required
-              error={touched.DiscountValue ? errors.DiscountValue : ''}
-            >
+            <FormField id="VoucherMaxUses" label="Số lượt sử dụng tối đa" required error={voucherTouched.MaxUses ? voucherErrors.MaxUses : ''}>
               <input
-                id="DiscountValue"
+                id="VoucherMaxUses"
                 type="number"
-                value={formValues.DiscountValue}
-                onChange={(e) => handleFieldChange('DiscountValue', e.target.value)}
-                onBlur={() => handleFieldBlur('DiscountValue')}
-                className={adminInputClasses(Boolean(touched.DiscountValue && errors.DiscountValue))}
+                min={editingVoucher?.UsedCount || 1}
+                value={voucherForm.MaxUses}
+                onChange={(e) => setVoucherForm((p) => ({ ...p, MaxUses: e.target.value }))}
+                onBlur={() => setVoucherTouched((p) => ({ ...p, MaxUses: true }))}
+                className={adminInputClasses(Boolean(voucherTouched.MaxUses && voucherErrors.MaxUses))}
               />
             </FormField>
 
             <FormField
-              id="MinOrderAmount"
-              label="Đơn tối thiểu (VNĐ)"
-              error={touched.MinOrderAmount ? errors.MinOrderAmount : ''}
+              id="VoucherMaxUsesPerCustomer"
+              label="Giới hạn lượt / khách hàng"
+              error={voucherTouched.MaxUsesPerCustomer ? voucherErrors.MaxUsesPerCustomer : ''}
             >
               <input
-                id="MinOrderAmount"
+                id="VoucherMaxUsesPerCustomer"
                 type="number"
-                value={formValues.MinOrderAmount}
-                onChange={(e) => handleFieldChange('MinOrderAmount', e.target.value)}
-                onBlur={() => handleFieldBlur('MinOrderAmount')}
-                className={adminInputClasses(Boolean(touched.MinOrderAmount && errors.MinOrderAmount))}
+                min={1}
+                placeholder="Không giới hạn"
+                value={voucherForm.MaxUsesPerCustomer}
+                onChange={(e) => setVoucherForm((p) => ({ ...p, MaxUsesPerCustomer: e.target.value }))}
+                onBlur={() => setVoucherTouched((p) => ({ ...p, MaxUsesPerCustomer: true }))}
+                className={adminInputClasses(Boolean(voucherTouched.MaxUsesPerCustomer && voucherErrors.MaxUsesPerCustomer))}
               />
             </FormField>
 
-            <FormField
-              id="MaxDiscountAmount"
-              label="Giảm tối đa (VNĐ)"
-              required={formValues.DiscountType === 'PERCENT'}
-              error={touched.MaxDiscountAmount ? errors.MaxDiscountAmount : ''}
-            >
-              <input
-                id="MaxDiscountAmount"
-                type="number"
-                disabled={formValues.DiscountType !== 'PERCENT'}
-                value={
-                  formValues.DiscountType === 'FIXED'
-                    ? formValues.DiscountValue
-                    : formValues.MaxDiscountAmount
-                }
-                onChange={(e) => handleFieldChange('MaxDiscountAmount', e.target.value)}
-                onBlur={() => handleFieldBlur('MaxDiscountAmount')}
-                className={adminInputClasses(
-                  Boolean(touched.MaxDiscountAmount && errors.MaxDiscountAmount),
-                  formValues.DiscountType !== 'PERCENT'
-                )}
-              />
-            </FormField>
-
-            <FormField
-              id="StartDate"
-              label="Thời gian bắt đầu"
-              required
-              error={touched.StartDate ? errors.StartDate : ''}
-            >
+            <FormField id="VoucherExpiresAt" label="Thời hạn sử dụng" required error={voucherTouched.ExpiresAt ? voucherErrors.ExpiresAt : ''}>
               <DateTimeInput
-                id="StartDate"
-                value={formValues.StartDate}
-                onChange={(e) => handleFieldChange('StartDate', e.target.value)}
-                onBlur={() => handleFieldBlur('StartDate')}
-                className={adminInputClasses(Boolean(touched.StartDate && errors.StartDate))}
-              />
-            </FormField>
-
-            <FormField
-              id="EndDate"
-              label="Thời gian kết thúc"
-              required
-              error={touched.EndDate ? errors.EndDate : ''}
-            >
-              <DateTimeInput
-                id="EndDate"
-                value={formValues.EndDate}
-                onChange={(e) => handleFieldChange('EndDate', e.target.value)}
-                onBlur={() => handleFieldBlur('EndDate')}
-                className={adminInputClasses(Boolean(touched.EndDate && errors.EndDate))}
-              />
-            </FormField>
-
-            <FormField
-              id="UsageLimit"
-              label="Tổng lượt dùng tối đa"
-              error={touched.UsageLimit ? errors.UsageLimit : ''}
-            >
-              <input
-                id="UsageLimit"
-                type="number"
-                value={formValues.UsageLimit}
-                onChange={(e) => handleFieldChange('UsageLimit', e.target.value)}
-                onBlur={() => handleFieldBlur('UsageLimit')}
-                className={adminInputClasses(Boolean(touched.UsageLimit && errors.UsageLimit))}
-              />
-            </FormField>
-
-            <FormField
-              id="UsagePerCustomer"
-              label="Số lượt mỗi khách"
-              error={touched.UsagePerCustomer ? errors.UsagePerCustomer : ''}
-            >
-              <input
-                id="UsagePerCustomer"
-                type="number"
-                value={formValues.UsagePerCustomer}
-                onChange={(e) => handleFieldChange('UsagePerCustomer', e.target.value)}
-                onBlur={() => handleFieldBlur('UsagePerCustomer')}
-                className={adminInputClasses(
-                  Boolean(touched.UsagePerCustomer && errors.UsagePerCustomer)
-                )}
-              />
-            </FormField>
-
-            <FormField id="Description" label="Thể lệ mô tả" className="sm:col-span-2">
-              <textarea
-                id="Description"
-                rows={2}
-                value={formValues.Description}
-                onChange={(e) => handleFieldChange('Description', e.target.value)}
-                className={adminInputClasses()}
+                id="VoucherExpiresAt"
+                value={voucherForm.ExpiresAt}
+                onChange={(e) => setVoucherForm((p) => ({ ...p, ExpiresAt: e.target.value }))}
+                onBlur={() => setVoucherTouched((p) => ({ ...p, ExpiresAt: true }))}
+                className={adminInputClasses(Boolean(voucherTouched.ExpiresAt && voucherErrors.ExpiresAt))}
               />
             </FormField>
           </div>
+
+          <label className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-surface-container px-3.5 py-2.5 text-xs text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={voucherForm.IsActive}
+              onChange={(e) => setVoucherForm((p) => ({ ...p, IsActive: e.target.checked }))}
+              className="size-4 accent-primary"
+            />
+            <span>Kích hoạt voucher (IsActive)</span>
+          </label>
         </form>
       </FormModal>
 
+      {/* ==================== MODAL: VOUCHER USAGE HISTORY ==================== */}
+      <FormModal
+        isOpen={Boolean(usageModalVoucher)}
+        onClose={() => setUsageModalVoucher(null)}
+        title={`Lịch sử sử dụng Voucher: ${usageModalVoucher?.Code || ''}`}
+        footer={
+          <button
+            type="button"
+            onClick={() => setUsageModalVoucher(null)}
+            className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+          >
+            Đóng
+          </button>
+        }
+      >
+        {usagesLoading ? (
+          <p className="py-6 text-center text-xs text-slate-400">Đang tải lịch sử sử dụng...</p>
+        ) : usages.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-400">Voucher này chưa có lượt sử dụng nào.</p>
+        ) : (
+          <div className="max-h-80 overflow-y-auto divide-y divide-white/10">
+            {usages.map((u) => (
+              <div key={u.usageId} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-semibold text-white">
+                    {u.customerName || (u.customerId ? `Khách hàng #${u.customerId}` : 'Khách vãng lai (POS)')}
+                    {u.customerPhone ? ` (${u.customerPhone})` : ''}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Đơn #{u.bookingId} · {formatDateTimeVN(u.usedAt)}
+                  </p>
+                </div>
+                <span className="font-bold text-emerald-300 whitespace-nowrap">
+                  -{formatCurrencyVND(u.discountAmount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </FormModal>
+
+      {/* ==================== CONFIRM DIALOGS ==================== */}
       <ConfirmDialog
-        isOpen={Boolean(toggleTarget)}
-        onClose={() => setToggleTarget(null)}
-        onConfirm={handleConfirmToggle}
+        isOpen={Boolean(togglePromoTarget)}
+        onClose={() => setTogglePromoTarget(null)}
+        onConfirm={handleConfirmTogglePromo}
         variant="warning"
-        title={
-          toggleTarget?.Status === 'ACTIVE'
-            ? 'Xác nhận tạm dừng mã khuyến mãi'
-            : 'Xác nhận kích hoạt mã khuyến mãi'
-        }
-        message={
-          toggleTarget?.Status === 'ACTIVE'
-            ? `Tạm dừng mã "${toggleTarget?.Code}" sẽ chặn áp dụng cho các đơn đặt vé mới (không ảnh hưởng đến các đơn đã thanh toán trước đó).`
-            : `Kích hoạt lại mã "${toggleTarget?.Code}" để sử dụng tại quầy POS và Online?`
-        }
+        title={togglePromoTarget?.IsActive ? 'Tạm dừng chương trình' : 'Kích hoạt chương trình'}
+        message={`Xác nhận ${togglePromoTarget?.IsActive ? 'tạm dừng' : 'kích hoạt'} chương trình "${togglePromoTarget?.Name}"?`}
       />
 
       <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
+        isOpen={Boolean(deletePromoTarget)}
+        onClose={() => setDeletePromoTarget(null)}
+        onConfirm={handleConfirmDeletePromo}
         variant="danger"
-        title="Xác nhận xóa khuyến mãi"
-        message={`Xóa vĩnh viễn mã khuyến mãi "${deleteTarget?.Code}"? Chỉ có thể xóa khi chưa có đơn đặt vé nào sử dụng mã này.`}
+        title="Xác nhận xóa chương trình"
+        message={`Xóa vĩnh viễn chương trình "${deletePromoTarget?.Name}" cùng các điều kiện và voucher chưa dùng?`}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteRuleTarget)}
+        onClose={() => setDeleteRuleTarget(null)}
+        onConfirm={handleConfirmDeleteRule}
+        variant="danger"
+        title="Xác nhận xóa điều kiện"
+        message="Xóa điều kiện giảm giá này khỏi chương trình khuyến mãi?"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(toggleVoucherTarget)}
+        onClose={() => setToggleVoucherTarget(null)}
+        onConfirm={handleConfirmToggleVoucher}
+        variant="warning"
+        title={toggleVoucherTarget?.IsActive ? 'Tạm dừng voucher' : 'Kích hoạt voucher'}
+        message={`Xác nhận ${toggleVoucherTarget?.IsActive ? 'tạm dừng' : 'kích hoạt'} mã voucher "${toggleVoucherTarget?.Code}"?`}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteVoucherTarget)}
+        onClose={() => setDeleteVoucherTarget(null)}
+        onConfirm={handleConfirmDeleteVoucher}
+        variant="danger"
+        title="Xác nhận xóa voucher"
+        message={`Xóa vĩnh viễn mã voucher "${deleteVoucherTarget?.Code}"? Chỉ xóa được khi chưa có lượt sử dụng.`}
       />
     </AdminLayout>
   );
