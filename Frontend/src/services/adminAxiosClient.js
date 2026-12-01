@@ -3,6 +3,28 @@ import axios from 'axios';
 export const ADMIN_TOKEN_KEY = 'vibe_cinema_admin_access_token';
 export const ADMIN_USER_KEY = 'vibe_cinema_admin_user';
 export const ADMIN_AUTH_UNAUTHORIZED_EVENT = 'adminAuthUnauthorized';
+const ADMIN_AUTH_REDIRECT_ALERT_KEY = 'vibe_cinema_admin_auth_redirect_alert';
+
+export function saveAdminAuthRedirectAlert(alert) {
+  if (typeof window === 'undefined' || !alert?.message) return;
+  try {
+    sessionStorage.setItem(ADMIN_AUTH_REDIRECT_ALERT_KEY, JSON.stringify(alert));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function consumeAdminAuthRedirectAlert() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(ADMIN_AUTH_REDIRECT_ALERT_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(ADMIN_AUTH_REDIRECT_ALERT_KEY);
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 
 const baseURL =
   import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5231/api';
@@ -91,8 +113,23 @@ adminAxiosClient.interceptors.response.use(
 
     if (status === 401 && !isPublicLoginRequest(requestUrl)) {
       clearAdminAuthStorage();
+      const serverData =
+        error.response?.data && typeof error.response.data === 'object'
+          ? error.response.data
+          : null;
+      const alertPayload = {
+        type: serverData?.code === 'ACCOUNT_LOCKED' ? 'ACCOUNT_LOCKED' : 'SESSION_EXPIRED',
+        message:
+          serverData?.message ||
+          'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.',
+      };
+      saveAdminAuthRedirectAlert(alertPayload);
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(ADMIN_AUTH_UNAUTHORIZED_EVENT));
+        window.dispatchEvent(
+          new CustomEvent(ADMIN_AUTH_UNAUTHORIZED_EVENT, {
+            detail: alertPayload,
+          })
+        );
       }
     }
 

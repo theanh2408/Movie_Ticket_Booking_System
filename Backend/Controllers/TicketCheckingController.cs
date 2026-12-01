@@ -73,14 +73,7 @@ public class TicketCheckingController : ControllerBase
         return Ok(new
         {
             success = true,
-            data = new
-            {
-                bookingId = qr.Booking.BookingId,
-                qrStatus = qr.Status,
-                printStatus = TicketStatus.Used,
-                printedAt = DateTime.UtcNow,
-                tickets = qr.Booking.Tickets.Select(ToTicketResponse).ToList()
-            },
+            data = ToScanResponse(qr, DateTime.UtcNow),
             message = "Đã xác nhận in vé thành công."
         });
     }
@@ -90,8 +83,9 @@ public class TicketCheckingController : ControllerBase
         var normalizedToken = ExtractQrToken(token);
         if (string.IsNullOrWhiteSpace(normalizedToken)) return null;
         return await _context.BookingQRs
+            .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Seat)
             .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Showtime!).ThenInclude(s => s.Movie)
-            .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Showtime!).ThenInclude(s => s.Room)
+            .Include(q => q.Booking!).ThenInclude(b => b.Tickets).ThenInclude(t => t.ShowtimeSeat!).ThenInclude(s => s.Showtime!).ThenInclude(s => s.Room!).ThenInclude(r => r.Cinema)
             .Include(q => q.Booking!).ThenInclude(b => b.Payments)
             .Include(q => q.Booking!).ThenInclude(b => b.Customer!).ThenInclude(c => c.User)
             .FirstOrDefaultAsync(q => q.Token == normalizedToken, cancellationToken);
@@ -166,35 +160,61 @@ public class TicketCheckingController : ControllerBase
         return null;
     }
 
-    private static object ToScanResponse(BookingQR qr) => new
+    private static object ToScanResponse(BookingQR qr, DateTime? printedAt = null)
     {
-        bookingId = qr.Booking!.BookingId,
-        qrStatus = qr.Status,
-        customer = new
-        {
-            customerId = qr.Booking.CustomerId,
-            fullName = qr.Booking.Customer?.User?.FullName,
-            phone = qr.Booking.Customer?.User?.Phone,
-            email = qr.Booking.Customer?.User?.Email
-        },
-        totalAmount = qr.Booking.TotalAmount,
-        printStatus = qr.Booking.Tickets.All(t =>
-            string.Equals(t.Status, TicketStatus.Used, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(t.Status, "PRINTED", StringComparison.OrdinalIgnoreCase))
-            ? TicketStatus.Used
-            : TicketStatus.Unused,
-        tickets = qr.Booking.Tickets.Select(ToTicketResponse).ToList()
-    };
+        var firstShowtime = qr.Booking!.Tickets
+            .Select(t => t.ShowtimeSeat?.Showtime)
+            .FirstOrDefault(s => s != null);
 
-    private static object ToTicketResponse(Ticket ticket) => new
+        return new
+        {
+            bookingId = qr.Booking.BookingId,
+            qrStatus = qr.Status,
+            printedAt,
+            customerName = qr.Booking.Customer?.User?.FullName,
+            customerPhone = qr.Booking.Customer?.User?.Phone,
+            customerEmail = qr.Booking.Customer?.User?.Email,
+            customer = new
+            {
+                customerId = qr.Booking.CustomerId,
+                fullName = qr.Booking.Customer?.User?.FullName,
+                phone = qr.Booking.Customer?.User?.Phone,
+                email = qr.Booking.Customer?.User?.Email
+            },
+            movieTitle = firstShowtime?.Movie?.Title,
+            showDate = firstShowtime?.Date,
+            startTime = firstShowtime?.StartHour,
+            roomName = firstShowtime?.Room?.RoomName,
+            cinemaName = firstShowtime?.Room?.Cinema?.CinemaName,
+            totalAmount = qr.Booking.TotalAmount,
+            printStatus = qr.Booking.Tickets.All(t =>
+                string.Equals(t.Status, TicketStatus.Used, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t.Status, "PRINTED", StringComparison.OrdinalIgnoreCase))
+                ? TicketStatus.Used
+                : TicketStatus.Unused,
+            tickets = qr.Booking.Tickets.Select(ToTicketResponse).ToList()
+        };
+    }
+
+    private static object ToTicketResponse(Ticket ticket)
     {
-        ticketId = ticket.TicketId,
-        barcode = ticket.Barcode,
-        status = ticket.Status,
-        price = ticket.Price,
-        seatId = ticket.ShowtimeSeat?.SeatId,
-        showtimeId = ticket.ShowtimeSeat?.ShowtimeId,
-        movieId = ticket.ShowtimeSeat?.Showtime?.MovieId,
-        movieTitle = ticket.ShowtimeSeat?.Showtime?.Movie?.Title
-    };
+        var seat = ticket.ShowtimeSeat?.Seat;
+        var seatCode = seat != null ? $"{seat.Row}{seat.Column}" : null;
+
+        return new
+        {
+            ticketId = ticket.TicketId,
+            barcode = ticket.Barcode,
+            status = ticket.Status,
+            price = ticket.Price,
+            seatId = ticket.ShowtimeSeat?.SeatId,
+            seatCode,
+            showtimeId = ticket.ShowtimeSeat?.ShowtimeId,
+            movieId = ticket.ShowtimeSeat?.Showtime?.MovieId,
+            movieTitle = ticket.ShowtimeSeat?.Showtime?.Movie?.Title,
+            roomName = ticket.ShowtimeSeat?.Showtime?.Room?.RoomName,
+            showDate = ticket.ShowtimeSeat?.Showtime?.Date,
+            startTime = ticket.ShowtimeSeat?.Showtime?.StartHour
+        };
+    }
 }

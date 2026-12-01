@@ -13,12 +13,13 @@ import adminApi from '../../api/adminApi';
 import { getApiErrorMessage } from '../../services/adminAxiosClient';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
 import { useToast } from '../../context/toastContextValue';
-import { formatDateVN, getYoutubeEmbedUrl } from '../../utils/adminFormatters';
+import { formatDateVN } from '../../utils/adminFormatters';
 import {
   ALLOWED_AGE_RATINGS,
   validateMovieForm,
 } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
+import { resolveMediaUrl, resolveTrailerMedia } from '../../utils/mediaUrl';
 
 function normalizeMovieStatus(status) {
   const s = String(status || '').replace(/[-_]/g, '').toUpperCase();
@@ -32,8 +33,12 @@ const EMPTY_MOVIE_FORM = {
   Title: '',
   Description: '',
   Duration: '120',
+  posterMode: 'url',
   PosterURL: '',
+  PosterFile: null,
+  trailerMode: 'url',
   TrailerURL: '',
+  TrailerFile: null,
   AgeRating: 'C13',
   ReleaseDate: '',
   GenreIDs: [],
@@ -50,7 +55,7 @@ const MOVIE_FIELD_LABELS = {
 };
 
 const PosterThumb = ({ src, alt, className = 'h-14 w-10 rounded-lg object-cover border border-white/10 shrink-0' }) => {
-  const cleanSrc = String(src || '').trim();
+  const cleanSrc = resolveMediaUrl(src);
   if (!cleanSrc) {
     return (
       <div
@@ -213,8 +218,12 @@ export const ManageMovies = () => {
       Title: movie.Title,
       Description: movie.Description || '',
       Duration: String(movie.Duration || 120),
+      posterMode: 'url',
       PosterURL: movie.PosterURL || '',
+      PosterFile: null,
+      trailerMode: 'url',
       TrailerURL: movie.TrailerURL || '',
+      TrailerFile: null,
       AgeRating: movie.AgeRating || 'C13',
       ReleaseDate: movie.ReleaseDate || '',
       GenreIDs: movie.GenreIDs || [],
@@ -260,8 +269,16 @@ export const ManageMovies = () => {
     fd.append('Title', formValues.Title.trim());
     fd.append('Description', formValues.Description || '');
     fd.append('Duration', String(Number(formValues.Duration)));
-    fd.append('PosterUrl', formValues.PosterURL.trim());
-    fd.append('TrailerUrl', formValues.TrailerURL.trim());
+    if (formValues.posterMode === 'file' && formValues.PosterFile) {
+      fd.append('PosterFile', formValues.PosterFile);
+    } else {
+      fd.append('PosterUrl', formValues.PosterURL.trim());
+    }
+    if (formValues.trailerMode === 'file' && formValues.TrailerFile) {
+      fd.append('TrailerFile', formValues.TrailerFile);
+    } else {
+      fd.append('TrailerUrl', formValues.TrailerURL.trim());
+    }
     fd.append('AgeRating', formValues.AgeRating);
     if (formValues.ReleaseDate) fd.append('ReleaseDate', formValues.ReleaseDate);
     for (const gid of formValues.GenreIDs || []) {
@@ -387,7 +404,29 @@ export const ManageMovies = () => {
     }
   };
 
-  const embedUrl = trailerMovie ? getYoutubeEmbedUrl(trailerMovie.TrailerURL) : null;
+  const posterPreviewUrl = useMemo(
+    () => (formValues.PosterFile ? URL.createObjectURL(formValues.PosterFile) : ''),
+    [formValues.PosterFile]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
+    };
+  }, [posterPreviewUrl]);
+
+  const trailerPreviewUrl = useMemo(
+    () => (formValues.TrailerFile ? URL.createObjectURL(formValues.TrailerFile) : ''),
+    [formValues.TrailerFile]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (trailerPreviewUrl) URL.revokeObjectURL(trailerPreviewUrl);
+    };
+  }, [trailerPreviewUrl]);
+
+  const trailerMedia = trailerMovie ? resolveTrailerMedia(trailerMovie.TrailerURL) : null;
 
   return (
     <AdminLayout
@@ -865,36 +904,184 @@ export const ManageMovies = () => {
 
             <FormField
               id="PosterURL"
-              label="Đường dẫn ảnh Poster"
+              label="Ảnh Poster"
               required
               error={touched.PosterURL ? errors.PosterURL : ''}
             >
-              <input
-                id="PosterURL"
-                type="url"
-                value={formValues.PosterURL}
-                onChange={(e) => handleFieldChange('PosterURL', e.target.value)}
-                onBlur={() => handleFieldBlur('PosterURL')}
-                placeholder="https://image.tmdb.org/t/p/w500/..."
-                className={adminInputClasses(Boolean(touched.PosterURL && errors.PosterURL))}
-              />
+              <div className="space-y-2.5">
+                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormValues((prev) => ({ ...prev, posterMode: 'url', PosterFile: null }));
+                      setTouched((prev) => ({ ...prev, PosterURL: false }));
+                    }}
+                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                      formValues.posterMode === 'url'
+                        ? 'bg-primary text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Nhập link URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormValues((prev) => ({ ...prev, posterMode: 'file' }));
+                      setTouched((prev) => ({ ...prev, PosterURL: false }));
+                    }}
+                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                      formValues.posterMode === 'file'
+                        ? 'bg-primary text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Tải file từ máy
+                  </button>
+                </div>
+
+                {formValues.posterMode === 'url' ? (
+                  <input
+                    id="PosterURL"
+                    type="url"
+                    value={formValues.PosterURL}
+                    onChange={(e) => handleFieldChange('PosterURL', e.target.value)}
+                    onBlur={() => handleFieldBlur('PosterURL')}
+                    placeholder="https://image.tmdb.org/t/p/w500/..."
+                    className={adminInputClasses(Boolean(touched.PosterURL && errors.PosterURL))}
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="PosterFile"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/20 bg-surface px-3.5 py-2.5 text-xs text-slate-300 hover:border-secondary/60 cursor-pointer transition-colors"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">
+                          upload_file
+                        </span>
+                        <span className="truncate">
+                          {formValues.PosterFile
+                            ? `${formValues.PosterFile.name} (${(formValues.PosterFile.size / (1024 * 1024)).toFixed(2)} MB)`
+                            : 'Chọn ảnh Poster (.jpg, .png, .webp - tối đa 5MB)'}
+                        </span>
+                      </span>
+                      <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
+                        Chọn file
+                      </span>
+                    </label>
+                    <input
+                      id="PosterFile"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        handleFieldChange('PosterFile', file);
+                        setTouched((prev) => ({ ...prev, PosterURL: true }));
+                      }}
+                    />
+                    {posterPreviewUrl && (
+                      <img
+                        src={posterPreviewUrl}
+                        alt="Xem trước Poster"
+                        className="h-24 w-16 rounded-lg object-cover border border-white/15"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
             </FormField>
 
             <FormField
               id="TrailerURL"
-              label="Đường dẫn Trailer"
+              label="Video Trailer"
               required
               error={touched.TrailerURL ? errors.TrailerURL : ''}
             >
-              <input
-                id="TrailerURL"
-                type="url"
-                value={formValues.TrailerURL}
-                onChange={(e) => handleFieldChange('TrailerURL', e.target.value)}
-                onBlur={() => handleFieldBlur('TrailerURL')}
-                placeholder="https://www.youtube.com/watch?v=..."
-                className={adminInputClasses(Boolean(touched.TrailerURL && errors.TrailerURL))}
-              />
+              <div className="space-y-2.5">
+                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormValues((prev) => ({ ...prev, trailerMode: 'url', TrailerFile: null }));
+                      setTouched((prev) => ({ ...prev, TrailerURL: false }));
+                    }}
+                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                      formValues.trailerMode === 'url'
+                        ? 'bg-primary text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Nhập link URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormValues((prev) => ({ ...prev, trailerMode: 'file' }));
+                      setTouched((prev) => ({ ...prev, TrailerURL: false }));
+                    }}
+                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                      formValues.trailerMode === 'file'
+                        ? 'bg-primary text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Tải file từ máy
+                  </button>
+                </div>
+
+                {formValues.trailerMode === 'url' ? (
+                  <input
+                    id="TrailerURL"
+                    type="url"
+                    value={formValues.TrailerURL}
+                    onChange={(e) => handleFieldChange('TrailerURL', e.target.value)}
+                    onBlur={() => handleFieldBlur('TrailerURL')}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className={adminInputClasses(Boolean(touched.TrailerURL && errors.TrailerURL))}
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="TrailerFile"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/20 bg-surface px-3.5 py-2.5 text-xs text-slate-300 hover:border-secondary/60 cursor-pointer transition-colors"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">
+                          video_file
+                        </span>
+                        <span className="truncate">
+                          {formValues.TrailerFile
+                            ? `${formValues.TrailerFile.name} (${(formValues.TrailerFile.size / (1024 * 1024)).toFixed(2)} MB)`
+                            : 'Chọn video Trailer (.mp4, .webm, .mov - tối đa 100MB)'}
+                        </span>
+                      </span>
+                      <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
+                        Chọn file
+                      </span>
+                    </label>
+                    <input
+                      id="TrailerFile"
+                      type="file"
+                      accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        handleFieldChange('TrailerFile', file);
+                        setTouched((prev) => ({ ...prev, TrailerURL: true }));
+                      }}
+                    />
+                    {trailerPreviewUrl && (
+                      <video
+                        src={trailerPreviewUrl}
+                        controls
+                        className="h-28 w-full rounded-lg border border-white/15 bg-black object-contain"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
             </FormField>
 
             <FormField
@@ -983,11 +1170,21 @@ export const ManageMovies = () => {
       >
         {trailerMovie && (
           <div className="space-y-3">
-            {embedUrl ? (
+            {trailerMedia?.type === 'video' ? (
+              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+                <video
+                  key={trailerMedia.src}
+                  src={trailerMedia.src}
+                  controls
+                  playsInline
+                  className="size-full bg-black"
+                />
+              </div>
+            ) : trailerMedia?.type === 'iframe' ? (
               <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <iframe
                   title={`Trailer ${trailerMovie.Title}`}
-                  src={embedUrl}
+                  src={trailerMedia.src}
                   className="size-full"
                   allowFullScreen
                 />
@@ -998,7 +1195,7 @@ export const ManageMovies = () => {
                   Không thể nhúng trực tiếp định dạng liên kết này trong khung preview.
                 </p>
                 <a
-                  href={trailerMovie.TrailerURL}
+                  href={resolveMediaUrl(trailerMovie.TrailerURL)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 text-secondary underline font-semibold"

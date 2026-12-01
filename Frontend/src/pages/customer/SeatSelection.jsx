@@ -369,7 +369,9 @@ export const SeatSelection = () => {
     if (totalAvailableSeats > ORPHAN_RULE_WAIVE_AVAILABLE_AT_MOST) {
       const { orphans } = findOrphanSeats(seatCells, seatIds);
       if (orphans.length > 0) {
-        window.alert(formatOrphanAlertMessage(orphans));
+        const orphanMessage = formatOrphanAlertMessage(orphans);
+        setWarningMessage(orphanMessage);
+        toast.warning(orphanMessage, 'Quy tắc chọn ghế');
         return;
       }
     }
@@ -445,14 +447,15 @@ export const SeatSelection = () => {
         : [];
       const conflictedSeatIds = err?.data?.conflictedSeatIds;
 
-      // 422 ORPHAN_SEAT (sơ đồ phía client đã cũ): hiện alert theo orphanSeats, làm mới sơ đồ, giữ nguyên lựa chọn
+      // 422 ORPHAN_SEAT (sơ đồ phía client đã cũ): hiện thông báo theo orphanSeats, làm mới sơ đồ, giữ nguyên lựa chọn
       if (errStatus === 422 || errCode === 'ORPHAN_SEAT') {
         const orphanMessage =
           serverOrphans.length > 0
             ? formatOrphanAlertMessage(serverOrphans)
             : err?.message || 'Không được để trống ghế lẻ.';
         const refreshPromise = refetch();
-        window.alert(orphanMessage);
+        setWarningMessage(orphanMessage);
+        toast.warning(orphanMessage, 'Quy tắc chọn ghế');
         await refreshPromise;
         return;
       }
@@ -539,11 +542,24 @@ export const SeatSelection = () => {
               </div>
             )}
 
-            {/* Cảnh báo chọn ghế (409 conflict / quá số ghế tối đa / ghế đã bị chọn) */}
+            {/* Cảnh báo chọn ghế (409 conflict / quá số ghế tối đa / ghế lẻ / ghế đã bị chọn) */}
             {warningMessage && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>{warningMessage}</span>
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{warningMessage}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWarningMessage('')}
+                  className="text-amber-700 hover:text-amber-900 cursor-pointer shrink-0"
+                  aria-label="Đóng cảnh báo"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             )}
 

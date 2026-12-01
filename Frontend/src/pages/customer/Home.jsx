@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { MainLayout } from '../../layouts/MainLayout';
 import { MovieCardGrid } from '../../components/MovieCardGrid';
+import { GenreFilterDropdown } from '../../components/GenreFilterDropdown';
 import { useMovies } from '../../hooks/useMovies';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useCinema } from '../../context/cinemaContextValue';
@@ -9,7 +10,7 @@ import { cn } from '../../lib/cn';
 export const Home = () => {
   const { selectedCinemaId, loading: loadingCinemas } = useCinema();
   const [statusTab, setStatusTab] = useState('now-showing'); // 'now-showing' | 'coming-soon'
-  const [selectedGenreId, setSelectedGenreId] = useState(null);
+  const [selectedGenreIds, setSelectedGenreIds] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('duration');
 
@@ -20,6 +21,8 @@ export const Home = () => {
   const {
     items: movies,
     genres,
+    genresLoading,
+    genresError,
     loading,
     error,
     refetch,
@@ -28,8 +31,16 @@ export const Home = () => {
     cinemaId: statusTab === 'now-showing' ? selectedCinemaId : null,
     skip: statusTab === 'now-showing' && loadingCinemas && !selectedCinemaId,
     search: debouncedSearch,
-    genreId: selectedGenreId,
+    genreIds: selectedGenreIds,
   });
+
+  const selectedGenres = useMemo(
+    () =>
+      selectedGenreIds
+        .map((id) => genres.find((g) => g.genreId === id))
+        .filter(Boolean),
+    [genres, selectedGenreIds]
+  );
 
   const isSearchPending =
     searchQuery.trim() !== '' && (loading || searchQuery !== debouncedSearch);
@@ -80,83 +91,98 @@ export const Home = () => {
                 </button>
               </div>
 
-              {/* Search Bar */}
-              <div className="flex-1 max-w-lg relative">
-                <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-[18px]">
-                  search
-                </span>
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-white border border-gray-300 text-gray-900 placeholder:text-gray-500 text-xs sm:text-sm pl-10 pr-16 py-2.5 rounded-xl focus:border-[#005198] focus:ring-2 focus:ring-[#005198]/20 outline-none transition-all"
-                  placeholder="Tìm theo tên phim..."
-                  type="text"
-                />
-                {isSearchPending && (
-                  <span
-                    aria-label="Đang tìm kiếm"
-                    className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 size-4 rounded-full border-2 border-[#005198] border-t-transparent animate-spin"
+              {/* Search & Filter Controls */}
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-1 lg:justify-end">
+                {/* Search Bar */}
+                <div className="flex-1 min-w-[180px] max-w-md relative">
+                  <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-[18px]">
+                    search
+                  </span>
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-white border border-gray-300 text-gray-900 placeholder:text-gray-500 text-xs sm:text-sm pl-10 pr-16 py-2.5 rounded-xl focus:border-[#005198] focus:ring-2 focus:ring-[#005198]/20 outline-none transition-all"
+                    placeholder="Tìm theo tên phim..."
+                    type="text"
                   />
-                )}
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-900 cursor-pointer"
-                    aria-label="Xóa từ khóa tìm kiếm"
-                    type="button"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">clear</span>
-                  </button>
-                )}
-              </div>
+                  {isSearchPending && (
+                    <span
+                      aria-label="Đang tìm kiếm"
+                      className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 size-4 rounded-full border-2 border-[#005198] border-t-transparent animate-spin"
+                    />
+                  )}
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-900 cursor-pointer"
+                      aria-label="Xóa từ khóa tìm kiếm"
+                      type="button"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">clear</span>
+                    </button>
+                  )}
+                </div>
 
-              {/* Sorter */}
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-gray-900 font-medium text-xs hidden sm:inline">Sắp xếp:</span>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-white border border-gray-300 text-gray-900 text-xs font-medium focus:border-[#005198] focus:ring-2 focus:ring-[#005198]/20 outline-none cursor-pointer"
+                {/* Multi-select Genre Dropdown */}
+                <GenreFilterDropdown
+                  genres={genres}
+                  selectedGenreIds={selectedGenreIds}
+                  onApply={setSelectedGenreIds}
+                  loading={genresLoading}
+                  error={genresError}
+                />
+
+                {/* Sorter */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-gray-900 font-medium text-xs hidden xl:inline">Sắp xếp:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="px-3 py-2.5 rounded-xl bg-white border border-gray-300 text-gray-900 text-xs font-medium focus:border-[#005198] focus:ring-2 focus:ring-[#005198]/20 outline-none cursor-pointer"
+                  >
+                    <option value="duration">Thời lượng dài nhất</option>
+                    <option value="title">Tên phim A-Z</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Selected Genre Chips */}
+            {selectedGenres.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <span className="text-xs font-medium text-gray-600">Đang lọc:</span>
+                {selectedGenres.map((genre) => {
+                  const genreLabel = genre.genreName || genre.name;
+                  return (
+                    <span
+                      key={genre.genreId}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#005198]/10 border border-[#005198]/25 text-[#005198] text-xs font-semibold"
+                    >
+                      <span>{genreLabel}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedGenreIds((prev) =>
+                            prev.filter((id) => id !== genre.genreId)
+                          )
+                        }
+                        aria-label={`Bỏ lọc thể loại ${genreLabel}`}
+                        className="inline-flex items-center justify-center rounded-full hover:bg-[#005198]/15 p-0.5 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">close</span>
+                      </button>
+                    </span>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setSelectedGenreIds([])}
+                  className="text-xs font-semibold text-gray-600 hover:text-[#005198] underline cursor-pointer ml-1"
                 >
-                  <option value="duration">Thời lượng dài nhất</option>
-                  <option value="title">Tên phim A-Z</option>
-                </select>
+                  Xóa tất cả
+                </button>
               </div>
-            </div>
-
-            {/* Genre Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-              <button
-                onClick={() => setSelectedGenreId(null)}
-                className={cn(
-                  'shrink-0 px-3.5 py-1.5 rounded-full text-xs cursor-pointer whitespace-nowrap',
-                  selectedGenreId === null
-                    ? 'bg-[#005198] text-white font-semibold shadow-sm'
-                    : 'bg-slate-500 hover:bg-[#337ABF] text-white font-medium transition-colors'
-                )}
-                type="button"
-              >
-                Tất cả thể loại
-              </button>
-              {genres.map((genre) => {
-                const isActive = selectedGenreId === genre.genreId;
-                return (
-                  <button
-                    key={genre.genreId}
-                    onClick={() => setSelectedGenreId(genre.genreId)}
-                    className={cn(
-                      'shrink-0 px-3.5 py-1.5 rounded-full text-xs cursor-pointer whitespace-nowrap',
-                      isActive
-                        ? 'bg-[#005198] text-white font-semibold shadow-sm'
-                        : 'bg-slate-500 hover:bg-[#337ABF] text-white font-medium transition-colors'
-                    )}
-                    type="button"
-                  >
-                    {genre.genreName || genre.name}
-                  </button>
-                );
-              })}
-            </div>
+            )}
           </div>
         </section>
 
@@ -185,11 +211,11 @@ export const Home = () => {
                 emptyTitle="Không tìm thấy phim phù hợp"
                 emptyDescription="Vui lòng thử tìm kiếm với từ khóa khác hoặc chuyển sang thể loại khác."
                 emptyAction={
-                  (selectedGenreId !== null || searchQuery.trim() !== '') && (
+                  (selectedGenreIds.length > 0 || searchQuery.trim() !== '') && (
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedGenreId(null);
+                        setSelectedGenreIds([]);
                         setSearchQuery('');
                       }}
                       className="px-4 py-2 rounded-lg bg-[#005198] hover:bg-[#003D73] text-xs font-semibold text-white transition-colors cursor-pointer"

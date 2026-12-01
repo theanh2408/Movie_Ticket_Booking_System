@@ -84,11 +84,16 @@ axiosClient.interceptors.response.use(
         const currentSearch = window.location.search || '';
         const returnUrl = `${currentPath}${currentSearch}`;
         const bookingData = resolveCurrentBookingData(currentPath);
+        const serverData =
+          error.response?.data && typeof error.response.data === 'object'
+            ? error.response.data
+            : null;
 
         const redirectPayload = {
           returnUrl,
           bookingData,
-          message: SESSION_EXPIRED_MESSAGE,
+          code: serverData?.code,
+          message: serverData?.message || SESSION_EXPIRED_MESSAGE,
         };
 
         saveAuthRedirectState(redirectPayload);

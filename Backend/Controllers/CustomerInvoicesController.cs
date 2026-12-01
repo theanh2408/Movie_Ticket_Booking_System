@@ -45,6 +45,9 @@ public class CustomerInvoicesController : ControllerBase
                 i.Booking != null &&
                 i.Booking.CustomerId == authenticatedCustomerId.Value)
             .Include(i => i.Booking!)
+                .ThenInclude(b => b.Customer!)
+                    .ThenInclude(c => c.User)
+            .Include(i => i.Booking!)
                 .ThenInclude(b => b.Payments)
             .Include(i => i.Booking!)
                 .ThenInclude(b => b.BookingQRs)
@@ -306,6 +309,10 @@ public class CustomerInvoicesController : ControllerBase
             TransactionNo = transactionNo,
             PaymentStatus = paymentStatus,
             Note = BuildPaymentNote(paymentStatus, paymentMethod, transactionNo),
+
+            CustomerName = booking.Customer?.User?.FullName?.Trim(),
+            CustomerPhone = booking.Customer?.User?.Phone?.Trim(),
+            CustomerEmail = booking.Customer?.User?.Email?.Trim(),
 
             Movie = movieDto,
             Showtime = showtimeDto,

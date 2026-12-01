@@ -8,7 +8,6 @@ import { useToast } from '../../../context/toastContextValue';
 export const QrCheckInSection = () => {
   const { success, warning, error: toastError } = useToast();
 
-  const [qrInput, setQrInput] = useState('');
   const [qrResult, setQrResult] = useState(null);
   const [qrScanning, setQrScanning] = useState(false);
   const [qrPrinting, setQrPrinting] = useState(false);
@@ -16,13 +15,9 @@ export const QrCheckInSection = () => {
 
   const handleScanQr = async (e, overrideToken) => {
     if (e?.preventDefault) e.preventDefault();
-    const rawToken = typeof overrideToken === 'string' ? overrideToken : qrInput;
-    const token = extractQrToken(rawToken);
-    if (typeof overrideToken === 'string') {
-      setQrInput(token);
-    }
+    const token = extractQrToken(overrideToken);
     if (!token) {
-      warning('Vui lòng nhập hoặc quét mã QR.', 'Kiểm tra QR');
+      warning('Không đọc được mã QR hợp lệ.', 'Kiểm tra QR');
       return;
     }
     setQrScanning(true);
@@ -30,21 +25,38 @@ export const QrCheckInSection = () => {
     try {
       const res = await adminApi.scanQr(token);
       const data = res?.data || res;
+      const firstTicket = (data.tickets || [])[0];
       const mapped = {
         ok: true,
         message: res?.message || 'Xác thực QR thành công.',
         data: {
           qr: { Token: token, Status: data.qrStatus || 'Active' },
           booking: { BookingID: data.bookingId, TotalAmount: data.totalAmount ?? 0 },
-          movie: { Title: data.movieTitle || '—' },
+          movie: { Title: data.movieTitle || firstTicket?.movieTitle || '—' },
           showtime: {
-            Date: data.showDate ? String(data.showDate).slice(0, 10) : '',
-            Start_hour: data.startTime ? String(data.startTime).slice(0, 5) : '',
+            Date: data.showDate
+              ? String(data.showDate).slice(0, 10)
+              : firstTicket?.showDate
+                ? String(firstTicket.showDate).slice(0, 10)
+                : '',
+            Start_hour: data.startTime
+              ? String(data.startTime).slice(0, 5)
+              : firstTicket?.startTime
+                ? String(firstTicket.startTime).slice(0, 5)
+                : '',
+            RoomName: data.roomName || firstTicket?.roomName || '',
+            CinemaName: data.cinemaName || '',
           },
-          customerAccount: { FullName: data.customerName || 'Khách hàng' },
+          customerAccount: {
+            FullName: data.customerName || data.customer?.fullName || 'Khách hàng',
+            Phone: data.customerPhone || data.customer?.phone || '',
+            Email: data.customerEmail || data.customer?.email || '',
+          },
           tickets: (data.tickets || []).map((t) => ({
             TicketID: t.ticketId,
             seatLabel: t.seatCode || '—',
+            Barcode: t.barcode || '',
+            Price: t.price ?? 0,
             Status: t.status,
           })),
         },
@@ -96,15 +108,12 @@ export const QrCheckInSection = () => {
   };
 
   const handleResetQr = () => {
-    setQrInput('');
     setQrResult(null);
     setQrPrintStatus(null);
   };
 
   return (
     <QrCheckInTab
-      qrInput={qrInput}
-      onQrInputChange={setQrInput}
       onScanQr={handleScanQr}
       qrResult={qrResult}
       qrScanning={qrScanning}

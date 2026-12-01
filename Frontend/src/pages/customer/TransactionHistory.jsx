@@ -6,10 +6,22 @@ import {
   RefreshCw,
   AlertCircle,
   Loader2,
+  Printer,
 } from 'lucide-react';
 import { MainLayout } from '../../layouts/MainLayout';
 import bookingApi from '../../api/bookingApi';
+import authApi from '../../api/authApi';
+import { useToast } from '../../context/toastContextValue';
+import { InvoicePrintPreview } from '../../components/admin/InvoicePrintPreview';
+import { buildCustomerInvoicePrintBundle } from '../../utils/invoicePrintBundle';
+import {
+  USER_KEY,
+  LEGACY_USER_KEY,
+  getAuthToken,
+  decodeJwtPayload,
+} from '../../utils/auth';
 import { cn } from '../../lib/cn';
+import '../../styles/invoicePrint.css';
 
 const TOKEN_KEY = import.meta.env?.VITE_AUTH_TOKEN_KEY || 'vibe_cinema_access_token';
 
@@ -90,6 +102,10 @@ const normalizeTransactionItem = (item) => {
   const statusInfo = resolveTransactionStatusBadge(item);
   const seats = Array.isArray(item?.seats) ? item.seats.filter(Boolean) : [];
 
+  const invoiceStatus = String(item?.invoiceStatus || 'Issued').trim().toLowerCase();
+  const bookingStatus = String(item?.bookingStatus || 'Confirmed').trim().toLowerCase();
+  const paymentStatus = String(item?.paymentStatus || 'Pending').trim().toLowerCase();
+
   return {
     invoiceId: item.invoiceId,
     invoiceCode: item.invoiceCode || `HD${String(item.invoiceId).padStart(6, '0')}`,
@@ -101,6 +117,10 @@ const normalizeTransactionItem = (item) => {
     startTime: item.startTime || '',
     totalPrice: Number(item.totalPrice ?? 0),
     paymentStatus: item.paymentStatus || 'Pending',
+    canPrint:
+      paymentStatus === 'success' &&
+      invoiceStatus !== 'cancelled' &&
+      bookingStatus !== 'cancelled',
     statusLabel: statusInfo.label,
     statusBadgeClass: statusInfo.badgeClass,
     cinemaName: item.cinemaName || '',
@@ -110,15 +130,36 @@ const normalizeTransactionItem = (item) => {
   };
 };
 
+function resolveCachedCustomerId() {
+  for (const key of [USER_KEY, LEGACY_USER_KEY]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const user = JSON.parse(raw);
+        const cid = Number(user?.customerId ?? user?.CustomerID);
+        if (Number.isInteger(cid) && cid > 0) return cid;
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
+  const payload = decodeJwtPayload(getAuthToken());
+  const claimId = Number(payload?.customerId ?? payload?.CustomerID);
+  return Number.isInteger(claimId) && claimId > 0 ? claimId : null;
+}
+
 /**
  * Component bảng Lịch Sử Giao Dịch tái sử dụng được ở trang độc lập (/transactions).
  * Nút "Xem Chi Tiết" điều hướng sang trang chi tiết hóa đơn (/invoices/:invoiceId).
  */
 export const TransactionHistorySection = ({ className = '' }) => {
+  const { error: toastError } = useToast();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [printingInvoiceId, setPrintingInvoiceId] = useState(null);
+  const [printBundle, setPrintBundle] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -165,6 +206,37 @@ export const TransactionHistorySection = ({ className = '' }) => {
 
   const handleRetry = () => {
     setRefreshTick((t) => t + 1);
+  };
+
+  const handlePrintInvoice = async (item) => {
+    if (!item?.canPrint || printingInvoiceId) return;
+    setPrintingInvoiceId(item.invoiceId);
+    try {
+      let customerId = resolveCachedCustomerId();
+      if (!customerId) {
+        const profileRes = await authApi.getProfile();
+        const profile = profileRes?.data || profileRes;
+        customerId = Number(profile?.customerId ?? profile?.CustomerID);
+      }
+      if (!Number.isInteger(customerId) || customerId <= 0) {
+        toastError('Không xác định được thông tin khách hàng. Vui lòng đăng nhập lại.');
+        return;
+      }
+
+      const detailRes = await bookingApi.getInvoiceDetail(customerId, item.invoiceId);
+      const detail = detailRes?.data || detailRes;
+      const bundle = buildCustomerInvoicePrintBundle(detail);
+      if (!bundle) {
+        toastError('Không thể tải dữ liệu hóa đơn để in.');
+        return;
+      }
+      setPrintBundle(bundle);
+    } catch (err) {
+      if (err?.status === 401) return;
+      toastError(err?.message || 'Không thể tải hóa đơn để in. Vui lòng thử lại.');
+    } finally {
+      setPrintingInvoiceId(null);
+    }
   };
 
   return (
@@ -298,12 +370,29 @@ export const TransactionHistorySection = ({ className = '' }) => {
 
                     {/* 7. HÀNH ĐỘNG */}
                     <td className="py-4 px-5 text-center whitespace-nowrap">
-                      <Link
-                        to={`/invoices/${item.invoiceId}`}
-                        className="inline-flex items-center justify-center bg-[#005198] hover:bg-[#337ABF] text-white rounded-lg px-4 py-2 text-sm font-medium active:scale-[0.98] transition-all shadow-xs"
-                      >
-                        Xem Chi Tiết
-                      </Link>
+                      <div className="inline-flex items-center justify-center gap-2">
+                        <Link
+                          to={`/invoices/${item.invoiceId}`}
+                          className="inline-flex items-center justify-center bg-[#005198] hover:bg-[#337ABF] text-white rounded-lg px-3.5 py-2 text-sm font-medium active:scale-[0.98] transition-all shadow-xs"
+                        >
+                          Xem Chi Tiết
+                        </Link>
+                        {item.canPrint && (
+                          <button
+                            type="button"
+                            onClick={() => handlePrintInvoice(item)}
+                            disabled={printingInvoiceId === item.invoiceId}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white hover:bg-[#F5F9FD] text-gray-800 px-3 py-2 text-sm font-medium active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+                          >
+                            {printingInvoiceId === item.invoiceId ? (
+                              <Loader2 className="size-4 animate-spin text-[#005198]" />
+                            ) : (
+                              <Printer className="size-4 text-[#005198]" />
+                            )}
+                            <span>In hóa đơn</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -312,6 +401,13 @@ export const TransactionHistorySection = ({ className = '' }) => {
           </div>
         )}
       </div>
+
+      <InvoicePrintPreview
+        isOpen={Boolean(printBundle)}
+        onClose={() => setPrintBundle(null)}
+        bundle={printBundle}
+        subtitle="Bản in hóa đơn điện tử — VIBE CINEMA"
+      />
     </section>
   );
 };

@@ -157,11 +157,39 @@ builder.Services
                 var tokenCinema = principal?.FindFirst("cinemaId")?.Value;
 
                 if (state == null
-                    || !string.Equals(state.Status, AccountStatus.Active, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(state.Role, tokenRole, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(state.Status, AccountStatus.Active, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.HttpContext.Items["AuthFailureCode"] = "ACCOUNT_LOCKED";
+                    context.HttpContext.Items["AuthFailureMessage"] =
+                        "Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động. Vui lòng liên hệ quản trị viên.";
+                    context.Fail("Tài khoản đã bị khóa hoặc ngừng hoạt động.");
+                    return;
+                }
+
+                if (!string.Equals(state.Role, tokenRole, StringComparison.OrdinalIgnoreCase)
                     || tokenCinema != state.CinemaId?.ToString())
                 {
+                    context.HttpContext.Items["AuthFailureCode"] = "SESSION_INVALID";
+                    context.HttpContext.Items["AuthFailureMessage"] =
+                        "Phiên đăng nhập không còn hiệu lực, vui lòng đăng nhập lại.";
                     context.Fail("Phiên đăng nhập không còn hiệu lực, vui lòng đăng nhập lại");
+                }
+            },
+            OnChallenge = async context =>
+            {
+                if (context.HttpContext.Items.TryGetValue("AuthFailureMessage", out var msgObj)
+                    && msgObj is string msg)
+                {
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    context.Response.ContentType = "application/json; charset=utf-8";
+                    var code = context.HttpContext.Items["AuthFailureCode"] as string ?? "UNAUTHORIZED";
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        success = false,
+                        code,
+                        message = msg
+                    });
                 }
             }
         };

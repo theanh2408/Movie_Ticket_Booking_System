@@ -6,6 +6,7 @@ import {
   getAdminToken,
   getApiErrorMessage,
   loadStoredAdminUser,
+  saveAdminAuthRedirectAlert,
   saveAdminAuthStorage,
 } from '../services/adminAxiosClient';
 import { AdminAuthContext } from './adminAuthContextValue';
@@ -58,6 +59,12 @@ export const AdminAuthProvider = ({ children }) => {
       const profile = await adminApi.getProfile();
       const normalized = normalizeAdminUser(profile);
       if (!normalized || normalized.Role === 'CUSTOMER' || normalized.accountStatus === 'LOCKED') {
+        if (normalized?.accountStatus === 'LOCKED') {
+          saveAdminAuthRedirectAlert({
+            type: 'ACCOUNT_LOCKED',
+            message: 'Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động. Vui lòng liên hệ quản trị viên.',
+          });
+        }
         clearAdminAuthStorage();
         setCurrentUser(null);
         return null;
@@ -159,6 +166,15 @@ export const AdminAuthProvider = ({ children }) => {
       return { ok: true, user: hydrated, defaultRoute };
     } catch (err) {
       const status = err?.status;
+      if (err?.code === 'ACCOUNT_LOCKED') {
+        return {
+          ok: false,
+          code: 'ACCOUNT_LOCKED',
+          message:
+            err.message ||
+            'Tài khoản này đang bị khóa. Vui lòng liên hệ Quản lý rạp hoặc Admin.',
+        };
+      }
       if (status === 401) {
         return {
           ok: false,

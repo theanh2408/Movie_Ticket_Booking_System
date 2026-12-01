@@ -15,6 +15,8 @@ export const normalizeMovieStatus = (status) => {
 export const useMovies = (filters = {}) => {
   const [items, setItems] = useState([]);
   const [genres, setGenres] = useState([]);
+  const [genresLoading, setGenresLoading] = useState(true);
+  const [genresError, setGenresError] = useState(null);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [internalPage, setInternalPage] = useState(filters.page || 1);
@@ -28,6 +30,11 @@ export const useMovies = (filters = {}) => {
   const activeStatus = filters.status !== undefined ? filters.status : internalStatus;
   const activeSearch = filters.search !== undefined ? filters.search : internalSearch;
   const activeGenreId = filters.genreId !== undefined ? filters.genreId : internalGenreId;
+  const activeGenreIdsKey = Array.isArray(filters.genreIds)
+    ? [...new Set(filters.genreIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))]
+        .sort((a, b) => a - b)
+        .join(',')
+    : '';
   const activeCinemaId = filters.cinemaId !== undefined ? filters.cinemaId : null;
   const activeOnlyWithShowtimes = Boolean(filters.onlyWithShowtimes);
   const skipFetch = Boolean(filters.skip);
@@ -82,6 +89,8 @@ export const useMovies = (filters = {}) => {
     const controller = new AbortController();
     let cancelled = false;
     const loadGenres = async () => {
+      setGenresLoading(true);
+      setGenresError(null);
       try {
         const res = await movieApi.getGenres({ signal: controller.signal });
         if (!cancelled && !controller.signal.aborted && res && res.data) {
@@ -98,6 +107,11 @@ export const useMovies = (filters = {}) => {
           return;
         }
         console.error('Lỗi khi tải danh sách thể loại:', err);
+        setGenresError(err?.message || 'Không thể tải danh sách thể loại.');
+      } finally {
+        if (!cancelled && !controller.signal.aborted) {
+          setGenresLoading(false);
+        }
       }
     };
     loadGenres();
@@ -132,7 +146,9 @@ export const useMovies = (filters = {}) => {
           params.name = activeSearch.trim();
         }
 
-        if (activeGenreId) {
+        if (activeGenreIdsKey) {
+          params.genreIds = activeGenreIdsKey;
+        } else if (activeGenreId) {
           params.genreId = activeGenreId;
         }
 
@@ -195,6 +211,7 @@ export const useMovies = (filters = {}) => {
     activePageSize,
     activeSearch,
     activeGenreId,
+    activeGenreIdsKey,
     activeStatus,
     activeCinemaId,
     activeOnlyWithShowtimes,
@@ -213,6 +230,8 @@ export const useMovies = (filters = {}) => {
   return {
     items,
     genres,
+    genresLoading,
+    genresError,
     totalItems,
     totalPages,
     page: activePage,

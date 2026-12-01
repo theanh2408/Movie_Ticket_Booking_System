@@ -87,7 +87,18 @@ public class AuthController : ControllerBase
                 {
                     success = false,
                     data = (object?)null,
-                    message = "Invalid email or password"
+                    message = "Email hoặc mật khẩu không chính xác."
+                });
+            }
+
+            if (result.Value.IsLocked)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    success = false,
+                    code = "ACCOUNT_LOCKED",
+                    data = (object?)null,
+                    message = "Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động. Vui lòng liên hệ quản trị viên."
                 });
             }
 

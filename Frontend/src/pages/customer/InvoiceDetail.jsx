@@ -40,6 +40,8 @@ import { InvoiceStatusBadge } from '../../components/invoice/InvoiceStatusBadge'
 import { resolveInvoiceVisualState } from '../../utils/invoiceStatus';
 import { InvoiceQrCard } from '../../components/invoice/InvoiceQrCard';
 import { InvoiceCancelDialog } from '../../components/invoice/InvoiceCancelDialog';
+import { InvoicePrintPreview } from '../../components/admin/InvoicePrintPreview';
+import { buildCustomerInvoicePrintBundle } from '../../utils/invoicePrintBundle';
 import '../../styles/invoicePrint.css';
 
 const POLLING_INTERVAL_MS = 7000;
@@ -235,6 +237,7 @@ export const InvoiceDetail = () => {
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState(() =>
     location.state?.fromCheckout
       ? 'Đặt vé và thanh toán thành công! Mã QR vé của bạn đã sẵn sàng sử dụng tại rạp.'
@@ -246,6 +249,11 @@ export const InvoiceDetail = () => {
 
   const visualState = useMemo(
     () => resolveInvoiceVisualState(invoice),
+    [invoice]
+  );
+
+  const printBundle = useMemo(
+    () => buildCustomerInvoicePrintBundle(invoice),
     [invoice]
   );
 
@@ -479,10 +487,10 @@ export const InvoiceDetail = () => {
     }
   };
 
-  // Xử lý in hóa đơn & mã QR
+  // Xử lý mở bản xem trước & in hóa đơn (dùng chung mẫu hóa đơn Admin)
   const handlePrint = () => {
-    if (!visualState.canPrint) return;
-    window.print();
+    if (!visualState.canPrint || !printBundle) return;
+    setPrintPreviewOpen(true);
   };
 
   // Xử lý xác nhận hủy vé (gọi lại API hủy hiện có)
@@ -1074,7 +1082,7 @@ export const InvoiceDetail = () => {
                           className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F5F9FD] text-[#111827] text-sm font-semibold transition-colors cursor-pointer"
                         >
                           <Printer className="size-4 text-[#005198]" />
-                          <span>In</span>
+                          <span>In hóa đơn</span>
                         </button>
                       )}
                     </div>
@@ -1099,6 +1107,13 @@ export const InvoiceDetail = () => {
           }
         }}
         onConfirm={handleConfirmCancel}
+      />
+      {/* Mẫu xem trước & in hóa đơn dùng chung với Admin */}
+      <InvoicePrintPreview
+        isOpen={printPreviewOpen}
+        onClose={() => setPrintPreviewOpen(false)}
+        bundle={printBundle}
+        subtitle="Bản in hóa đơn điện tử — VIBE CINEMA"
       />
     </MainLayout>
   );

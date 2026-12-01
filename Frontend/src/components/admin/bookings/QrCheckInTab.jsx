@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   Film,
-  Keyboard,
   Loader2,
   Printer,
   QrCode,
@@ -16,7 +15,6 @@ import {
   ScanLine,
   Ticket,
   User,
-  X,
 } from 'lucide-react';
 import { StatusBadge } from '../StatusBadge';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -54,10 +52,10 @@ const CAMERA_STATUS_META = {
 function mapCameraErrorMessage(err) {
   const errName = err?.name || '';
   if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-    return 'Quyền truy cập camera bị từ chối. Vui lòng cấp quyền camera trên trình duyệt hoặc chuyển sang nhập thủ công.';
+    return 'Quyền truy cập camera bị từ chối. Vui lòng cấp quyền camera trên trình duyệt và thử lại.';
   }
   if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
-    return 'Không tìm thấy thiết bị camera nào trên máy. Vui lòng kiểm tra kết nối hoặc nhập QR Token thủ công.';
+    return 'Không tìm thấy thiết bị camera nào trên máy. Vui lòng kiểm tra kết nối camera.';
   }
   if (errName === 'NotReadableError' || errName === 'TrackStartError') {
     return 'Camera đang được ứng dụng khác sử dụng hoặc không thể đọc luồng video. Vui lòng đóng ứng dụng khác và thử lại.';
@@ -65,12 +63,10 @@ function mapCameraErrorMessage(err) {
   if (errName === 'OverconstrainedError' || errName === 'ConstraintNotSatisfiedError') {
     return 'Thiết bị camera đã chọn không đáp ứng yêu cầu hoặc vừa bị ngắt kết nối. Vui lòng chọn camera khác.';
   }
-  return err?.message || 'Không thể khởi tạo camera. Vui lòng thử lại hoặc nhập thủ công.';
+  return err?.message || 'Không thể khởi tạo camera. Vui lòng kiểm tra thiết bị và thử lại.';
 }
 
 export const QrCheckInTab = ({
-  qrInput = '',
-  onQrInputChange,
   onScanQr,
   qrResult = null,
   qrScanning = false,
@@ -79,7 +75,6 @@ export const QrCheckInTab = ({
   onConfirmQrPrint,
   onResetQr,
 }) => {
-  const [inputMode, setInputMode] = useState('camera'); // 'camera' | 'manual'
   const [cameraState, setCameraState] = useState('ready'); // 'initializing' | 'ready' | 'scanning' | 'error'
   const [cameraError, setCameraError] = useState('');
   const [devices, setDevices] = useState([]);
@@ -175,7 +170,7 @@ export const QrCheckInTab = ({
       if (!navigator?.mediaDevices?.getUserMedia) {
         setCameraState('error');
         setCameraError(
-          'Trình duyệt hoặc kết nối hiện tại không hỗ trợ truy cập Camera. Vui lòng chuyển sang chế độ nhập QR Token thủ công.'
+          'Trình duyệt hoặc kết nối hiện tại không hỗ trợ truy cập Camera.'
         );
         return;
       }
@@ -268,14 +263,6 @@ export const QrCheckInTab = ({
     }
   };
 
-  const handleSwitchMode = (mode) => {
-    setInputMode(mode);
-    if (mode === 'manual' && (cameraState === 'scanning' || cameraState === 'initializing')) {
-      stopCamera();
-      setCameraState('ready');
-    }
-  };
-
   const statusMeta = CAMERA_STATUS_META[cameraState] || CAMERA_STATUS_META.ready;
   const isCameraBusy = cameraState === 'scanning' || cameraState === 'initializing';
   const booking = qrResult?.data?.booking;
@@ -306,7 +293,7 @@ export const QrCheckInTab = ({
                   Quét &amp; Xác thực BookingQR
                 </h2>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Quét bằng camera quầy vé hoặc nhập mã QR Token thủ công
+                  Quét mã QR từ điện thoại hoặc email của khách hàng bằng camera quầy vé
                 </p>
               </div>
             </div>
@@ -322,46 +309,7 @@ export const QrCheckInTab = ({
             </span>
           </div>
 
-          {/* Mode Switcher */}
-          <div
-            role="tablist"
-            aria-label="Chế độ quét mã QR"
-            className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-[#0B0E17] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={inputMode === 'camera'}
-              onClick={() => handleSwitchMode('camera')}
-              className={cn(
-                'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-all cursor-pointer admin-focus-ring',
-                inputMode === 'camera'
-                  ? 'bg-[#3B82F6] text-white shadow-[0_0_14px_rgba(59,130,246,0.35)]'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-              )}
-            >
-              <Camera className="size-3.5" aria-hidden="true" />
-              <span>Quét bằng Camera</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={inputMode === 'manual'}
-              onClick={() => handleSwitchMode('manual')}
-              className={cn(
-                'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-all cursor-pointer admin-focus-ring',
-                inputMode === 'manual'
-                  ? 'bg-[#3B82F6] text-white shadow-[0_0_14px_rgba(59,130,246,0.35)]'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-              )}
-            >
-              <Keyboard className="size-3.5" aria-hidden="true" />
-              <span>Nhập QR Token</span>
-            </button>
-          </div>
-
-          {inputMode === 'camera' ? (
-            <div className="space-y-3">
+          <div className="space-y-3">
               {/* Camera Controls */}
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
@@ -476,74 +424,16 @@ export const QrCheckInTab = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleSwitchMode('manual')}
+                      onClick={() => startCamera()}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500 transition-colors cursor-pointer"
                     >
-                      <Keyboard className="size-3.5" aria-hidden="true" />
-                      <span>Chuyển sang nhập thủ công</span>
+                      <RotateCcw className="size-3.5" aria-hidden="true" />
+                      <span>Thử bật lại Camera</span>
                     </button>
                   </div>
                 )}
               </div>
             </div>
-          ) : (
-            /* Manual Token Input Mode */
-            <form onSubmit={(e) => onScanQr(e)} className="space-y-3">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="qr-manual-token"
-                  className="block text-xs font-semibold text-slate-200"
-                >
-                  Mã QR Token
-                </label>
-                <div className="relative">
-                  <QrCode
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="qr-manual-token"
-                    type="text"
-                    value={qrInput}
-                    onChange={(e) => onQrInputChange(e.target.value)}
-                    placeholder="Nhập mã QR Token (VD: BOOKING-QR-ACTIVE-1001)"
-                    className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-9 pr-9 py-2.5 text-xs font-mono text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40 transition-colors"
-                  />
-                  {qrInput && (
-                    <button
-                      type="button"
-                      onClick={() => onQrInputChange('')}
-                      aria-label="Xóa mã QR đã nhập"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Dùng khi camera không khả dụng hoặc nhân viên nhập trực tiếp mã từ thiết bị đầu đọc cầm tay.
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={qrScanning}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-2.5 text-xs font-bold text-white shadow-[0_0_16px_rgba(59,130,246,0.35)] hover:bg-blue-500 transition-colors disabled:opacity-50 cursor-pointer admin-focus-ring"
-              >
-                {qrScanning ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    <span>Đang kiểm tra QR...</span>
-                  </>
-                ) : (
-                  <>
-                    <ScanLine className="size-4" aria-hidden="true" />
-                    <span>Kiểm tra QR</span>
-                  </>
-                )}
-              </button>
-            </form>
-          )}
         </section>
 
         {/* RIGHT COLUMN: VALIDATION RESULT & PRINT ACTIONS */}
@@ -587,7 +477,7 @@ export const QrCheckInTab = ({
               <div className="space-y-1">
                 <p className="text-sm font-bold text-white">Chưa có dữ liệu xác thực</p>
                 <p className="text-xs text-slate-300 max-w-sm mx-auto">
-                  Quét mã BookingQR ở khung bên trái hoặc chuyển sang nhập QR Token thủ công để kiểm tra vé.
+                  Bật camera ở khung bên trái và đưa mã BookingQR của khách hàng vào khung quét để kiểm tra vé.
                 </p>
               </div>
               <div className="mx-auto max-w-sm rounded-xl border border-slate-800 bg-[#131826] p-3 text-left text-[11px] text-slate-300 space-y-1.5">
@@ -670,14 +560,19 @@ export const QrCheckInTab = ({
                         <p className="font-semibold text-white truncate">
                           {customerInfo?.FullName || 'Khách hàng'}
                         </p>
+                        {(customerInfo?.Phone || customerInfo?.Email) && (
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {[customerInfo?.Phone, customerInfo?.Email].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex items-start gap-2">
                       <Calendar className="size-3.5 text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[11px] text-slate-400">Suất chiếu</p>
-                        <p className="font-semibold text-slate-200 inline-flex items-center gap-1.5">
+                        <p className="font-semibold text-slate-200 inline-flex flex-wrap items-center gap-1.5">
                           <span>{showtimeInfo?.Date ? formatDateVN(showtimeInfo.Date) : '—'}</span>
                           {showtimeInfo?.Start_hour && (
                             <>
@@ -689,6 +584,11 @@ export const QrCheckInTab = ({
                             </>
                           )}
                         </p>
+                        {(showtimeInfo?.RoomName || showtimeInfo?.CinemaName) && (
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {[showtimeInfo?.RoomName, showtimeInfo?.CinemaName].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                     </div>
 

@@ -170,7 +170,8 @@ public class AuthService
     public async Task<(
         string Token,
         object User,
-        int ExpiresIn
+        int ExpiresIn,
+        bool IsLocked
     )?> LoginAsync(LoginRequest request)
     {
         await using var connection =
@@ -203,13 +204,6 @@ public class AuthService
             return null;
         }
 
-        var accountStatus = reader["Status"] as string ?? string.Empty;
-
-        if (!string.Equals(accountStatus, AccountStatus.Active, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
         var passwordHash = reader["PasswordHash"] as string;
 
         if (string.IsNullOrEmpty(passwordHash) ||
@@ -217,6 +211,13 @@ public class AuthService
                 request.Password, passwordHash))
         {
             return null;
+        }
+
+        var accountStatus = reader["Status"] as string ?? string.Empty;
+
+        if (!string.Equals(accountStatus, AccountStatus.Active, StringComparison.OrdinalIgnoreCase))
+        {
+            return (string.Empty, new { }, 0, true);
         }
 
         var userId = Convert.ToInt32(reader["UserID"]);
@@ -292,7 +293,8 @@ public class AuthService
         return (
             new JwtSecurityTokenHandler().WriteToken(token),
             user,
-            expiresMinutes * 60
+            expiresMinutes * 60,
+            false
         );
     }
 

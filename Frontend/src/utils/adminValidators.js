@@ -23,6 +23,17 @@ export function isValidUrlOrUploadPath(value) {
   }
 }
 
+const POSTER_ALLOWED_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
+const TRAILER_ALLOWED_EXTS = ['.mp4', '.webm', '.mov'];
+const MAX_POSTER_BYTES = 5 * 1024 * 1024;
+const MAX_TRAILER_BYTES = 100 * 1024 * 1024;
+
+function getFileExt(fileName) {
+  const name = String(fileName || '').trim().toLowerCase();
+  const dotIdx = name.lastIndexOf('.');
+  return dotIdx >= 0 ? name.slice(dotIdx) : '';
+}
+
 export function validateMovieForm(values) {
   const errors = {};
   const title = String(values.Title || '').trim();
@@ -47,11 +58,29 @@ export function validateMovieForm(values) {
     errors.ReleaseDate = 'Vui lòng chọn ngày khởi chiếu.';
   }
 
-  if (!isValidUrlOrUploadPath(values.PosterURL)) {
+  if (values.posterMode === 'file') {
+    const file = values.PosterFile;
+    if (!file) {
+      errors.PosterURL = 'Vui lòng chọn file ảnh Poster từ thiết bị.';
+    } else if (!POSTER_ALLOWED_EXTS.includes(getFileExt(file.name))) {
+      errors.PosterURL = 'Ảnh Poster chỉ hỗ trợ định dạng .jpg, .jpeg, .png, .webp.';
+    } else if (file.size > MAX_POSTER_BYTES) {
+      errors.PosterURL = 'Dung lượng ảnh Poster không được vượt quá 5MB.';
+    }
+  } else if (!isValidUrlOrUploadPath(values.PosterURL)) {
     errors.PosterURL = 'PosterURL phải là đường dẫn http(s):// hợp lệ hoặc /uploads/...';
   }
 
-  if (!isValidUrlOrUploadPath(values.TrailerURL)) {
+  if (values.trailerMode === 'file') {
+    const file = values.TrailerFile;
+    if (!file) {
+      errors.TrailerURL = 'Vui lòng chọn file video Trailer từ thiết bị.';
+    } else if (!TRAILER_ALLOWED_EXTS.includes(getFileExt(file.name))) {
+      errors.TrailerURL = 'Video Trailer chỉ hỗ trợ định dạng .mp4, .webm, .mov.';
+    } else if (file.size > MAX_TRAILER_BYTES) {
+      errors.TrailerURL = 'Dung lượng video Trailer không được vượt quá 100MB.';
+    }
+  } else if (!isValidUrlOrUploadPath(values.TrailerURL)) {
     errors.TrailerURL = 'TrailerURL phải là đường dẫn http(s):// hợp lệ hoặc /uploads/...';
   }
 

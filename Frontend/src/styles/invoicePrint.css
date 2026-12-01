@@ -72,4 +72,38 @@
   .invoice-print-seats-mobile {
     display: none !important;
   }
+
+  /* Khi mở InvoicePrintPreview (dùng chung mẫu hóa đơn Admin) ở phía Khách hàng: chỉ in .admin-print-area */
+  body:has(.admin-print-area) #root *:not(:has(.admin-print-area)):not(.admin-print-area):not(.admin-print-area *) {
+    display: none !important;
+  }
+
+  body:has(.admin-print-area) #root *:has(.admin-print-area) {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body:has(.admin-print-area) .admin-print-area {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+  }
 }

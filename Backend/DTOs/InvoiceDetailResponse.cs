@@ -21,6 +21,10 @@ public sealed class InvoiceDetailResponse
     public string? PaymentStatus { get; set; }
     public string Note { get; set; } = string.Empty;
 
+    public string? CustomerName { get; set; }
+    public string? CustomerPhone { get; set; }
+    public string? CustomerEmail { get; set; }
+
     public InvoiceMovieDto? Movie { get; set; }
     public InvoiceShowtimeDto? Showtime { get; set; }
     public List<InvoiceSeatItemDto> Seats { get; set; } = new();

@@ -61,6 +61,7 @@ public class CustomerMoviesController : ControllerBase
         [FromQuery] string? search,
         [FromQuery] string? status,
         [FromQuery] int? genreId,
+        [FromQuery] string? genreIds,
         [FromQuery] int? cinemaId,
         [FromQuery] bool onlyWithShowtimes = false,
         CancellationToken cancellationToken = default)
@@ -111,8 +112,21 @@ public class CustomerMoviesController : ControllerBase
             }
         }
 
-        if (genreId.HasValue)
-            query = query.Where(m => m.Genres.Any(g => g.GenreId == genreId.Value));
+        var selectedGenreIds = new HashSet<int>();
+        if (genreId.HasValue && genreId.Value > 0)
+            selectedGenreIds.Add(genreId.Value);
+
+        if (!string.IsNullOrWhiteSpace(genreIds))
+        {
+            foreach (var part in genreIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out var parsedGenreId) && parsedGenreId > 0)
+                    selectedGenreIds.Add(parsedGenreId);
+            }
+        }
+
+        if (selectedGenreIds.Count > 0)
+            query = query.Where(m => m.Genres.Any(g => selectedGenreIds.Contains(g.GenreId)));
 
         var (_, cutoffDate, cutoffTime) = VietnamTime.GetBookingCutoff(_bookingOptions.BookingCutoffMinutes);
 

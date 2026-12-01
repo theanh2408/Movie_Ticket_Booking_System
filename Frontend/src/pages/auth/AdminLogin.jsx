@@ -6,6 +6,7 @@ import { FormField } from '../../components/admin/FormField';
 import { ErrorSummary } from '../../components/admin/ErrorSummary';
 import { useAdminAuth } from '../../context/adminAuthContextValue';
 import { useToast } from '../../context/toastContextValue';
+import { consumeAdminAuthRedirectAlert } from '../../services/adminAxiosClient';
 import { isValidEmail } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
 import '../../styles/admin.css';
@@ -22,7 +23,9 @@ export const AdminLogin = () => {
   const [rememberMe, setRememberMe] = useState(true);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitCount, setSubmitCount] = useState(0);
-  const [authAlert, setAuthAlert] = useState(null);
+  const [authAlert, setAuthAlert] = useState(
+    () => location.state?.authAlert || consumeAdminAuthRedirectAlert() || null
+  );
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {

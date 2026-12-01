@@ -59,6 +59,41 @@ describe('adminValidators', () => {
     expect(invalid.GenreIDs).toBeTruthy();
   });
 
+  it('validateMovieForm validates file mode for PosterFile and TrailerFile', () => {
+    const base = {
+      Title: 'Inception',
+      Duration: 148,
+      AgeRating: 'C13',
+      ReleaseDate: '2026-12-01',
+      GenreIDs: [1],
+      posterMode: 'file',
+      trailerMode: 'file',
+    };
+
+    const missingFiles = validateMovieForm({
+      ...base,
+      PosterFile: null,
+      TrailerFile: null,
+    });
+    expect(missingFiles.PosterURL).toBeTruthy();
+    expect(missingFiles.TrailerURL).toBeTruthy();
+
+    const invalidFiles = validateMovieForm({
+      ...base,
+      PosterFile: { name: 'poster.gif', size: 1024 },
+      TrailerFile: { name: 'trailer.avi', size: 1024 },
+    });
+    expect(invalidFiles.PosterURL).toBeTruthy();
+    expect(invalidFiles.TrailerURL).toBeTruthy();
+
+    const validFiles = validateMovieForm({
+      ...base,
+      PosterFile: { name: 'poster.webp', size: 2 * 1024 * 1024 },
+      TrailerFile: { name: 'trailer.mp4', size: 20 * 1024 * 1024 },
+    });
+    expect(validFiles).toEqual({});
+  });
+
   it('validateShowtimeForm detects overlapping showtimes including 15-minute room cleanup buffer', () => {
     const futureDate = '2099-12-25';
     const movies = [{ MovieID: 1, Title: 'Phim A', Duration: 120, Status: 'NOW_SHOWING', ReleaseDate: '2026-01-01' }];

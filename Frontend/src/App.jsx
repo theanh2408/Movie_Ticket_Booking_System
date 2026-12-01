@@ -18,6 +18,7 @@ import {
 } from './utils/auth';
 
 // Auth Pages
+import { ScrollToTop } from './components/ScrollToTop';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 
@@ -129,6 +130,7 @@ const AuthRedirectListener = () => {
 function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AuthRedirectListener />
       <Routes>
         {/* Customer & Public Routes */}

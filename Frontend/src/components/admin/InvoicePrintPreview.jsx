@@ -8,7 +8,12 @@ import {
   formatTimeShort,
 } from '../../utils/adminFormatters';
 
-export const InvoicePrintPreview = ({ isOpen, onClose, bundle }) => {
+export const InvoicePrintPreview = ({
+  isOpen,
+  onClose,
+  bundle,
+  subtitle = 'Bản in chuẩn hóa tại quầy (POS) — Dữ liệu mô phỏng MVP',
+}) => {
   if (!isOpen || !bundle) return null;
 
   const {
@@ -28,7 +33,7 @@ export const InvoicePrintPreview = ({ isOpen, onClose, bundle }) => {
       isOpen={isOpen}
       onClose={onClose}
       title="Xem trước Hóa đơn & Vé xem phim"
-      subtitle="Bản in chuẩn hóa tại quầy (POS) — Dữ liệu mô phỏng MVP"
+      subtitle={subtitle}
       size="lg"
       footer={
         <>
