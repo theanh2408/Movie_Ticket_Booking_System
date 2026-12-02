@@ -13,8 +13,32 @@ namespace Backend.Controllers;
 public class PromotionsController : ControllerBase
 {
     private readonly IPromotionService _service;
+    private readonly IFileStorageService _fileStorageService;
 
-    public PromotionsController(IPromotionService service) => _service = service;
+    public PromotionsController(IPromotionService service, IFileStorageService fileStorageService)
+    {
+        _service = service;
+        _fileStorageService = fileStorageService;
+    }
+
+    /// <summary>Tải lên ảnh banner cho chương trình khuyến mãi (tối đa 5MB, .jpg/.jpeg/.png/.webp)</summary>
+    [HttpPost("banner")]
+    [Authorize(Roles = AppRoles.AdminOnly)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadBanner(IFormFile file, CancellationToken ct = default)
+    {
+        try
+        {
+            var bannerUrl = await _fileStorageService.SavePromotionBannerAsync(file, ct);
+            return Ok(new { bannerUrl });
+        }
+        catch (ArgumentException ex)
+        {
+            throw new BadRequestException(ex.Message);
+        }
+    }
 
     [HttpGet]
     [Authorize(Roles = AppRoles.AdminManagerStaff)]

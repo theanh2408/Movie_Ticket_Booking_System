@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FormField } from './FormField';
 import { ErrorSummary } from './ErrorSummary';
 import { DateInput, DateTimeInput } from '../DateInput';
+import adminApi from '../../api/adminApi';
+import { getApiErrorMessage } from '../../services/adminAxiosClient';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 import {
   addDaysISO,
   formatCurrencyVND,
@@ -142,11 +145,39 @@ export const PromotionForm = ({
   // Section A: Promotion Info
   const [promo, setPromo] = useState(() => ({
     Name: editingPromo?.Name || '',
+    Description: editingPromo?.Description || '',
+    BannerUrl: editingPromo?.BannerUrl || '',
     StartDate: editingPromo?.StartDate || today,
     EndDate: editingPromo?.EndDate || defaultEnd,
     IsActive: editingPromo ? Boolean(editingPromo.IsActive) : true,
     IsStackable: editingPromo ? Boolean(editingPromo.IsStackable) : false,
   }));
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [bannerUploadError, setBannerUploadError] = useState('');
+  const bannerFileInputRef = useRef(null);
+
+  const handleBannerFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBannerUploadError('');
+    setUploadingBanner(true);
+    try {
+      const res = await adminApi.uploadPromotionBanner(file);
+      const uploadedUrl = res?.bannerUrl || res?.data?.bannerUrl || '';
+      if (uploadedUrl) {
+        setPromo((p) => ({ ...p, BannerUrl: uploadedUrl }));
+      } else {
+        setBannerUploadError('Không nhận được đường dẫn ảnh từ máy chủ.');
+      }
+    } catch (err) {
+      setBannerUploadError(getApiErrorMessage(err, 'Không thể tải ảnh banner lên máy chủ.'));
+    } finally {
+      setUploadingBanner(false);
+      if (bannerFileInputRef.current) {
+        bannerFileInputRef.current.value = '';
+      }
+    }
+  };
 
   // Section B: Promotion Rules
   const [rules, setRules] = useState(() => {
@@ -274,6 +305,8 @@ export const PromotionForm = ({
 
     const payload = {
       name: promo.Name.trim(),
+      description: promo.Description.trim() || null,
+      bannerUrl: promo.BannerUrl.trim() || null,
       startDate: promo.StartDate,
       endDate: promo.EndDate,
       isActive: Boolean(promo.IsActive),
@@ -341,6 +374,91 @@ export const PromotionForm = ({
               placeholder="VD: Giảm theo giá trị đơn cuối tuần"
               className={adminInputClasses(Boolean(touched.Name && errors.Name), submitting)}
             />
+          </FormField>
+
+          <FormField
+            id="PromoDescription"
+            label="Mô tả chi tiết"
+            hint={`${promo.Description.length}/2000 ký tự — hiển thị cho khách hàng tại trang Khuyến mãi`}
+            className="sm:col-span-2"
+          >
+            <textarea
+              id="PromoDescription"
+              rows={3}
+              maxLength={2000}
+              disabled={submitting}
+              value={promo.Description}
+              onChange={(e) => setPromo((p) => ({ ...p, Description: e.target.value }))}
+              placeholder="Mô tả chi tiết nội dung, lợi ích và lưu ý của chương trình khuyến mãi..."
+              className={`${adminInputClasses(false, submitting)} resize-y min-h-[80px]`}
+            />
+          </FormField>
+
+          <FormField
+            id="PromoBannerUrl"
+            label="Ảnh banner chương trình"
+            hint="Tải ảnh trực tiếp (.jpg, .png, .webp, tối đa 5MB) hoặc dán đường dẫn URL"
+            error={bannerUploadError}
+            className="sm:col-span-2"
+          >
+            <div className="space-y-2.5">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="PromoBannerUrl"
+                  type="text"
+                  maxLength={500}
+                  disabled={submitting || uploadingBanner}
+                  value={promo.BannerUrl}
+                  onChange={(e) => {
+                    setBannerUploadError('');
+                    setPromo((p) => ({ ...p, BannerUrl: e.target.value }));
+                  }}
+                  placeholder="https://... hoặc tải ảnh từ máy tính"
+                  className={`flex-1 ${adminInputClasses(Boolean(bannerUploadError), submitting || uploadingBanner)}`}
+                />
+                <input
+                  ref={bannerFileInputRef}
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  onChange={handleBannerFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={submitting || uploadingBanner}
+                  onClick={() => bannerFileInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-surface-high hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    upload
+                  </span>
+                  <span>{uploadingBanner ? 'Đang tải lên...' : 'Tải ảnh lên'}</span>
+                </button>
+                {promo.BannerUrl && (
+                  <button
+                    type="button"
+                    disabled={submitting || uploadingBanner}
+                    onClick={() => {
+                      setBannerUploadError('');
+                      setPromo((p) => ({ ...p, BannerUrl: '' }));
+                    }}
+                    className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-surface px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    Xóa ảnh
+                  </button>
+                )}
+              </div>
+
+              {promo.BannerUrl && (
+                <div className="relative h-32 w-full overflow-hidden rounded-xl border border-white/10 bg-surface">
+                  <img
+                    src={resolveMediaUrl(promo.BannerUrl)}
+                    alt="Xem trước banner khuyến mãi"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
           </FormField>
 
           <FormField

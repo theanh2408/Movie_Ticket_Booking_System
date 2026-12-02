@@ -26,6 +26,8 @@ public class PaymentAttemptResponse
 
     public string? PromoCode { get; set; }
 
+    public List<string> PromoCodes { get; set; } = new();
+
     public int? InvoiceId { get; set; }
 
     public DateTime ExpiresAt { get; set; }

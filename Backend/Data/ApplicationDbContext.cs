@@ -271,6 +271,8 @@ public partial class ApplicationDbContext : DbContext
             entity.HasKey(e => e.PromotionId).HasName("PK_Promotion");
             entity.Property(e => e.PromotionId).HasColumnName("PromotionID");
             entity.Property(e => e.Name).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Description).HasMaxLength(2000);
+            entity.Property(e => e.BannerUrl).HasMaxLength(500);
             entity.Property(e => e.StartDate).HasColumnType("date");
             entity.Property(e => e.EndDate).HasColumnType("date");
             entity.Property(e => e.IsActive).HasDefaultValue(true);

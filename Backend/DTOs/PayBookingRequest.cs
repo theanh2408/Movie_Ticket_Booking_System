@@ -9,6 +9,9 @@ public class PayBookingRequest
 
     public string? PromoCode { get; set; }
 
+    /// <summary>Danh sách mã voucher áp dụng cộng dồn (nếu dùng nhiều mã).</summary>
+    public List<string>? PromoCodes { get; set; }
+
     /// <summary>
     /// Kết quả thanh toán mô phỏng: "Success" (mặc định) hoặc "Failed".
     /// </summary>

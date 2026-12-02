@@ -111,6 +111,13 @@ const adminApi = {
   getPromotion: (id) => adminAxiosClient.get(`/promotions/${id}`),
   createPromotion: (data) => adminAxiosClient.post('/promotions', data),
   updatePromotion: (id, data) => adminAxiosClient.put(`/promotions/${id}`, data),
+  uploadPromotionBanner: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return adminAxiosClient.post('/promotions/banner', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
   deletePromotion: (id) => adminAxiosClient.delete(`/promotions/${id}`),
   updatePromotionStatus: (id, isActive) =>
     adminAxiosClient.patch(`/promotions/${id}/status`, { isActive }),

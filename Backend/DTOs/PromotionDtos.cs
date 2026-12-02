@@ -69,6 +69,12 @@ public class PromotionUpsertDto
     [Required(ErrorMessage = "Tên chương trình không được để trống"), StringLength(200)]
     public string Name { get; set; } = string.Empty;
 
+    [StringLength(2000, ErrorMessage = "Mô tả tối đa 2000 ký tự")]
+    public string? Description { get; set; }
+
+    [StringLength(500, ErrorMessage = "Đường dẫn banner tối đa 500 ký tự")]
+    public string? BannerUrl { get; set; }
+
     [Required(ErrorMessage = "Ngày bắt đầu không được để trống")]
     public DateOnly StartDate { get; set; }
 
@@ -96,6 +102,8 @@ public class PromotionResponseDto
 {
     public int PromotionId { get; set; }
     public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? BannerUrl { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
     public bool IsActive { get; set; }

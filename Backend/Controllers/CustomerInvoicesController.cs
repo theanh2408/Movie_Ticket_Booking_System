@@ -204,26 +204,23 @@ public class CustomerInvoicesController : ControllerBase
         var paymentDateUtc = EnsureUtc(displayPayment?.PaymentDate);
         var createDateUtc = EnsureUtc(invoice.CreateDate ?? booking.CreatedDate);
 
-        // Voucher / Khuyến mãi đã áp dụng (VoucherUsage -> Voucher -> Promotion)
-        var appliedVoucherUsage = booking.VoucherUsages
-            .OrderByDescending(u => u.UsedAt)
-            .ThenByDescending(u => u.UsageId)
-            .FirstOrDefault();
-
-        InvoicePromotionDto? promotionDto = null;
-        if (appliedVoucherUsage?.Voucher != null && !string.IsNullOrWhiteSpace(appliedVoucherUsage.Voucher.Code))
-        {
-            promotionDto = new InvoicePromotionDto
+        // Voucher / Khuyến mãi đã áp dụng (hỗ trợ 1 hoặc nhiều mã cộng dồn IsStackable)
+        var appliedPromotions = booking.VoucherUsages
+            .OrderBy(u => u.UsageId)
+            .Where(u => u.Voucher != null && !string.IsNullOrWhiteSpace(u.Voucher.Code))
+            .Select(u => new InvoicePromotionDto
             {
-                Code = appliedVoucherUsage.Voucher.Code.Trim(),
-                PromotionName = appliedVoucherUsage.Voucher.Promotion?.Name?.Trim(),
-                DiscountAmount = appliedVoucherUsage.DiscountAmount
-            };
-        }
+                Code = u.Voucher!.Code.Trim(),
+                PromotionName = u.Voucher.Promotion?.Name?.Trim(),
+                DiscountAmount = u.DiscountAmount
+            })
+            .ToList();
+
+        InvoicePromotionDto? promotionDto = appliedPromotions.FirstOrDefault();
 
         var seatsSum = seatItems.Sum(s => s.Price);
         var subTotal = booking.SubTotal ?? seatsSum;
-        var discountAmount = booking.DiscountAmount ?? promotionDto?.DiscountAmount ?? 0m;
+        var discountAmount = booking.DiscountAmount ?? (appliedPromotions.Count > 0 ? appliedPromotions.Sum(p => p.DiscountAmount) : 0m);
         var totalAmount = booking.TotalAmount ?? invoice.TotalPrice ?? Math.Max(0m, subTotal - discountAmount);
         var totalPrice = invoice.TotalPrice ?? totalAmount;
 
@@ -311,6 +308,7 @@ public class CustomerInvoicesController : ControllerBase
             DiscountAmount = discountAmount,
             TotalAmount = totalAmount,
             Promotion = promotionDto,
+            Promotions = appliedPromotions,
 
             PaymentMethod = paymentMethod,
             PaymentDate = paymentDateUtc,

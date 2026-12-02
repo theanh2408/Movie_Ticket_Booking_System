@@ -17,11 +17,99 @@ public class CustomerBillingController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly ISeatHoldService _seatHoldService;
+    private readonly IPromotionService _promotionService;
 
-    public CustomerBillingController(ApplicationDbContext context, ISeatHoldService seatHoldService)
+    public CustomerBillingController(
+        ApplicationDbContext context,
+        ISeatHoldService seatHoldService,
+        IPromotionService promotionService)
     {
         _context = context;
         _seatHoldService = seatHoldService;
+        _promotionService = promotionService;
+    }
+
+    // Danh sách voucher công khai để khách hàng chọn tại Checkout (chỉ đọc, KHÔNG ghi DB)
+    [HttpGet("{bookingId:int}/vouchers")]
+    public async Task<IActionResult> GetAvailableVouchers(
+        int customerId,
+        int bookingId,
+        [FromQuery] string? selectedCodes,
+        CancellationToken cancellationToken)
+    {
+        if (!await OwnsCustomerAsync(customerId, cancellationToken))
+            return NotFound(new { success = false, message = "Không tìm thấy khách hàng." });
+
+        await _seatHoldService.ExpireStaleBookingsAsync(DateTime.UtcNow, cancellationToken);
+
+        var booking = await _context.Bookings
+            .AsNoTracking()
+            .Include(b => b.Tickets)
+                .ThenInclude(t => t.ShowtimeSeat)
+                    .ThenInclude(ss => ss!.Showtime)
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId && b.CustomerId == customerId, cancellationToken);
+
+        if (booking == null)
+            return NotFound(new { success = false, message = "Không tìm thấy đơn đặt vé." });
+
+        if (!string.Equals(booking.Status, BookingStatus.Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new
+            {
+                success = false,
+                data = new
+                {
+                    bookingId,
+                    status = booking.Status,
+                    shouldReturnToSeats = !string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) &&
+                                          !string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase)
+                },
+                message = "Đơn đặt vé không còn ở trạng thái chờ thanh toán. Vui lòng quay lại chọn ghế."
+            });
+        }
+
+        if (booking.ExpiredAt <= DateTime.UtcNow)
+        {
+            return Conflict(new
+            {
+                success = false,
+                data = new
+                {
+                    bookingId,
+                    status = BookingStatus.Expired,
+                    shouldReturnToSeats = true
+                },
+                message = "Đơn đặt vé đã hết thời gian giữ ghế. Vui lòng quay lại chọn ghế."
+            });
+        }
+
+        var subtotal = booking.SubTotal ?? booking.TotalAmount ?? 0m;
+        var ticketCount = Math.Max(1, booking.Tickets.Count);
+        var firstShowtime = booking.Tickets.Select(t => t.ShowtimeSeat?.Showtime).FirstOrDefault(s => s != null);
+
+        var parsedSelectedCodes = string.IsNullOrWhiteSpace(selectedCodes)
+            ? Array.Empty<string>()
+            : selectedCodes
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        var vouchers = await _promotionService.GetAvailableVouchersForBookingAsync(
+            subtotal,
+            ticketCount,
+            firstShowtime?.Date,
+            firstShowtime?.StartHour,
+            customerId,
+            bookingId,
+            parsedSelectedCodes,
+            cancellationToken);
+
+        return Ok(new
+        {
+            success = true,
+            data = vouchers,
+            message = "Lấy danh sách voucher khả dụng thành công."
+        });
     }
 
     // Luồng C (Bước 3): Xem thử mã voucher — chỉ validate & trả số tiền giảm, KHÔNG ghi VoucherUsage, KHÔNG sửa Booking
@@ -80,9 +168,13 @@ public class CustomerBillingController : ControllerBase
         var ticketCount = Math.Max(1, booking.Tickets.Count);
         var firstShowtime = booking.Tickets.Select(t => t.ShowtimeSeat?.Showtime).FirstOrDefault(s => s != null);
 
-        var check = await PromotionService.ValidateVoucherAsync(
+        var requestedCodes = request?.Codes is { Count: > 0 }
+            ? request.Codes
+            : (!string.IsNullOrWhiteSpace(request?.Code) ? new List<string> { request!.Code! } : new List<string>());
+
+        var check = await PromotionService.ValidateVouchersAsync(
             _context,
-            request?.Code,
+            requestedCodes,
             subtotal,
             ticketCount,
             firstShowtime?.Date,
@@ -98,22 +190,37 @@ public class CustomerBillingController : ControllerBase
                 : BadRequest(new { success = false, message = check.ErrorMessage });
         }
 
+        var primary = check.Items[0];
+        var appliedVouchers = check.Items.Select(item => new
+        {
+            voucherId = item.Voucher.VoucherId,
+            promotionId = item.Promotion.PromotionId,
+            promotionName = item.Promotion.Name,
+            code = item.Voucher.Code,
+            isStackable = item.Promotion.IsStackable,
+            discountAmount = item.DiscountAmount
+        }).ToList();
+
         return Ok(new
         {
             success = true,
             data = new
             {
                 bookingId,
-                voucherId = check.Voucher!.VoucherId,
-                promotionId = check.Promotion!.PromotionId,
-                promotionName = check.Promotion.Name,
-                code = check.Voucher.Code,
+                voucherId = primary.Voucher.VoucherId,
+                promotionId = primary.Promotion.PromotionId,
+                promotionName = primary.Promotion.Name,
+                code = primary.Voucher.Code,
+                codes = check.Items.Select(i => i.Voucher.Code).ToList(),
+                appliedVouchers,
                 subTotal = subtotal,
-                discountAmount = check.DiscountAmount,
+                discountAmount = check.TotalDiscountAmount,
                 totalAmount = check.FinalAmount,
                 expiresAt = booking.ExpiredAt
             },
-            message = "Mã voucher hợp lệ."
+            message = check.Items.Count > 1
+                ? $"Đã áp dụng cộng dồn {check.Items.Count} mã voucher hợp lệ."
+                : "Mã voucher hợp lệ."
         });
     }
 

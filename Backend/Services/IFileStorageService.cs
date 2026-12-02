@@ -21,6 +21,11 @@ public interface IFileStorageService
     Task<string> SaveTrailerAsync(IFormFile file, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Lưu ảnh banner chương trình khuyến mãi vào thư mục wwwroot/uploads/promotions
+    /// </summary>
+    Task<string> SavePromotionBannerAsync(IFormFile file, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Xóa file vật lý khỏi server nếu là file cục bộ (/uploads/...)
     /// Bỏ qua nếu là đường dẫn ngoài (http/https).
     /// </summary>

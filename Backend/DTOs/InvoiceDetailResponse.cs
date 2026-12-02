@@ -14,6 +14,7 @@ public sealed class InvoiceDetailResponse
     public decimal DiscountAmount { get; set; }
     public decimal TotalAmount { get; set; }
     public InvoicePromotionDto? Promotion { get; set; }
+    public List<InvoicePromotionDto> Promotions { get; set; } = new();
 
     public string? PaymentMethod { get; set; }
     public DateTime? PaymentDate { get; set; }

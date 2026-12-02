@@ -528,7 +528,13 @@ export const InvoiceDetail = () => {
 
   const seats = Array.isArray(invoice?.seats) ? invoice.seats : [];
   const hasDiscount = Number(invoice?.discountAmount || 0) > 0;
-  const promoCode = invoice?.promotion?.code || '';
+  const promoCodes =
+    Array.isArray(invoice?.promotions) && invoice.promotions.length > 0
+      ? invoice.promotions.map((p) => p?.code).filter(Boolean)
+      : invoice?.promotion?.code
+      ? [invoice.promotion.code]
+      : [];
+  const promoCode = promoCodes.join(', ');
 
   return (
     <MainLayout

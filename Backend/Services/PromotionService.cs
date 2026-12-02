@@ -18,6 +18,20 @@ public sealed record VoucherValidationResult(
     decimal DiscountAmount,
     decimal FinalAmount);
 
+public sealed record AppliedVoucherValidationItem(
+    Voucher Voucher,
+    Promotion Promotion,
+    PromotionRule MatchedRule,
+    decimal DiscountAmount);
+
+public sealed record MultiVoucherValidationResult(
+    bool IsValid,
+    int StatusCode,
+    string? ErrorMessage,
+    List<AppliedVoucherValidationItem> Items,
+    decimal TotalDiscountAmount,
+    decimal FinalAmount);
+
 public interface IPromotionService
 {
     // Promotions
@@ -44,6 +58,25 @@ public interface IPromotionService
 
     // Validation (preview / POS)
     Task<ApplyPromotionResultDto> ApplyAsync(ApplyPromotionDto dto, CancellationToken ct = default);
+
+    // Public & Customer Read-Only APIs
+    Task<PagedResult<CustomerPromotionDto>> SearchPublicPromotionsAsync(
+        string? keyword,
+        string? status,
+        PageQuery paging,
+        CancellationToken ct = default);
+
+    Task<CustomerPromotionDto> GetPublicPromotionAsync(int id, CancellationToken ct = default);
+
+    Task<List<CheckoutAvailableVoucherDto>> GetAvailableVouchersForBookingAsync(
+        decimal subtotal,
+        int ticketCount,
+        DateOnly? showDate,
+        TimeOnly? showStartTime,
+        int customerId,
+        int bookingId,
+        IReadOnlyCollection<string>? selectedCodes = null,
+        CancellationToken ct = default);
 
     // Atomic redemption inside an active database transaction
     Task<VoucherUsage> RedeemVoucherAtomicallyAsync(
@@ -89,6 +122,8 @@ public class PromotionService : IPromotionService
         var promo = new Promotion
         {
             Name = dto.Name.Trim(),
+            Description = NormalizeOptionalDescription(dto.Description),
+            BannerUrl = ValidateAndNormalizeBannerUrl(dto.BannerUrl),
             StartDate = dto.StartDate,
             EndDate = dto.EndDate,
             IsActive = dto.IsActive,
@@ -213,6 +248,8 @@ public class PromotionService : IPromotionService
         }
 
         promo.Name = dto.Name.Trim();
+        promo.Description = NormalizeOptionalDescription(dto.Description);
+        promo.BannerUrl = ValidateAndNormalizeBannerUrl(dto.BannerUrl);
         promo.StartDate = dto.StartDate;
         promo.EndDate = dto.EndDate;
         promo.IsActive = dto.IsActive;
@@ -642,6 +679,112 @@ public class PromotionService : IPromotionService
         return new(true, 200, null, voucher, promo, bestRule, finalDiscount, finalAmount);
     }
 
+    /// <summary>
+    /// Kiểm tra và tính giảm giá cho 1 hoặc nhiều mã voucher cộng dồn (IsStackable).
+    /// KHÔNG ghi DB. Dùng chung cho /promotion/preview và /pay.
+    /// </summary>
+    public static async Task<MultiVoucherValidationResult> ValidateVouchersAsync(
+        ApplicationDbContext context,
+        IEnumerable<string?>? rawCodes,
+        decimal subtotal,
+        int ticketCount,
+        DateOnly? showDate,
+        TimeOnly? showStartTime,
+        int? customerId = null,
+        int? bookingId = null,
+        CancellationToken ct = default)
+    {
+        var normalizedCodes = (rawCodes ?? Enumerable.Empty<string?>())
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!.Trim().ToUpperInvariant())
+            .ToList();
+
+        if (normalizedCodes.Count == 0)
+            return new(false, 400, "Vui lòng nhập mã voucher.", new(), 0m, subtotal);
+
+        if (normalizedCodes.Count > 5)
+            return new(false, 400, "Chỉ được áp dụng tối đa 5 mã voucher cho một đơn đặt vé.", new(), 0m, subtotal);
+
+        var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var code in normalizedCodes)
+        {
+            if (!seenCodes.Add(code))
+                return new(false, 409, $"Mã voucher \"{code}\" bị trùng lặp trong danh sách áp dụng.", new(), 0m, subtotal);
+        }
+
+        var appliedItems = new List<AppliedVoucherValidationItem>(normalizedCodes.Count);
+        var seenPromotionIds = new HashSet<int>();
+        var remainingPayable = Math.Max(0m, subtotal);
+
+        foreach (var code in normalizedCodes)
+        {
+            var single = await ValidateVoucherAsync(
+                context,
+                code,
+                subtotal,
+                ticketCount,
+                showDate,
+                showStartTime,
+                customerId,
+                bookingId,
+                ct);
+
+            if (!single.IsValid)
+                return new(false, single.StatusCode, single.ErrorMessage, new(), 0m, subtotal);
+
+            var voucher = single.Voucher!;
+            var promo = single.Promotion!;
+            var rule = single.MatchedRule!;
+
+            if (!seenPromotionIds.Add(promo.PromotionId))
+            {
+                return new(
+                    false,
+                    409,
+                    $"Không thể áp dụng nhiều mã voucher thuộc cùng chương trình \"{promo.Name}\".",
+                    new(),
+                    0m,
+                    subtotal);
+            }
+
+            if (appliedItems.Count > 0)
+            {
+                var nonStackableExisting = appliedItems.FirstOrDefault(item => !item.Promotion.IsStackable);
+                if (nonStackableExisting != null)
+                {
+                    return new(
+                        false,
+                        409,
+                        $"Đơn đặt vé đang áp dụng mã \"{nonStackableExisting.Voucher.Code}\" không cho phép cộng dồn. Hãy bỏ mã đó trước khi áp dụng thêm mã khác.",
+                        new(),
+                        0m,
+                        subtotal);
+                }
+
+                if (!promo.IsStackable)
+                {
+                    return new(
+                        false,
+                        409,
+                        $"Mã voucher \"{voucher.Code}\" thuộc chương trình không cho phép cộng dồn với khuyến mãi khác.",
+                        new(),
+                        0m,
+                        subtotal);
+                }
+            }
+
+            var appliedDiscount = Math.Round(Math.Min(single.DiscountAmount, remainingPayable), 2);
+            remainingPayable = Math.Max(0m, remainingPayable - appliedDiscount);
+
+            appliedItems.Add(new AppliedVoucherValidationItem(voucher, promo, rule, appliedDiscount));
+        }
+
+        var totalDiscount = Math.Round(Math.Clamp(appliedItems.Sum(i => i.DiscountAmount), 0m, subtotal), 2);
+        var finalAmount = Math.Max(0m, subtotal - totalDiscount);
+
+        return new(true, 200, null, appliedItems, totalDiscount, finalAmount);
+    }
+
     public static decimal CalculateRuleDiscount(PromotionRule rule, decimal subtotal, int ticketCount)
     {
         var type = DiscountTypes.Normalize(rule.DiscountType);
@@ -904,6 +1047,8 @@ public class PromotionService : IPromotionService
     {
         PromotionId = p.PromotionId,
         Name = p.Name,
+        Description = p.Description,
+        BannerUrl = p.BannerUrl,
         StartDate = p.StartDate,
         EndDate = p.EndDate,
         IsActive = p.IsActive,
@@ -939,5 +1084,391 @@ public class PromotionService : IPromotionService
         ExpiresAt = EnsureUtc(v.ExpiresAt),
         IsActive = v.IsActive,
         Rules = v.Promotion?.Rules.OrderBy(r => r.RuleId).Select(ToRuleDto).ToList() ?? new()
+    };
+
+    // ==================== PUBLIC & CUSTOMER READ-ONLY ====================
+
+    public async Task<PagedResult<CustomerPromotionDto>> SearchPublicPromotionsAsync(
+        string? keyword,
+        string? status,
+        PageQuery paging,
+        CancellationToken ct = default)
+    {
+        var todayLocal = AppClock.LocalToday;
+        var utcNow = AppClock.UtcNow;
+
+        var query = _db.Promotions
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(p => p.Rules)
+            .Include(p => p.Vouchers)
+            .Where(p => p.IsActive);
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim();
+            query = query.Where(p => p.Name.Contains(kw));
+        }
+
+        var normalizedStatus = status?.Trim().ToLowerInvariant();
+        if (normalizedStatus == "ongoing")
+        {
+            query = query.Where(p => p.StartDate <= todayLocal && p.EndDate >= todayLocal);
+        }
+        else if (normalizedStatus == "upcoming")
+        {
+            query = query.Where(p => p.StartDate > todayLocal);
+        }
+        else if (normalizedStatus == "ended")
+        {
+            query = query.Where(p => p.EndDate < todayLocal);
+        }
+
+        var total = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderBy(p => p.StartDate <= todayLocal && p.EndDate >= todayLocal ? 0 : (p.StartDate > todayLocal ? 1 : 2))
+            .ThenBy(p => p.StartDate > todayLocal ? p.StartDate : DateOnly.MaxValue)
+            .ThenBy(p => p.StartDate <= todayLocal && p.EndDate >= todayLocal ? p.EndDate : DateOnly.MaxValue)
+            .ThenByDescending(p => p.EndDate)
+            .ThenByDescending(p => p.PromotionId)
+            .Skip((paging.Page - 1) * paging.PageSize)
+            .Take(paging.PageSize)
+            .ToListAsync(ct);
+
+        var dtos = items.Select(p => ToCustomerPromotionDto(p, todayLocal, utcNow)).ToList();
+        return PagedResult<CustomerPromotionDto>.Create(dtos, total, paging);
+    }
+
+    public async Task<CustomerPromotionDto> GetPublicPromotionAsync(int id, CancellationToken ct = default)
+    {
+        var todayLocal = AppClock.LocalToday;
+        var utcNow = AppClock.UtcNow;
+
+        var promo = await _db.Promotions
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(p => p.Rules)
+            .Include(p => p.Vouchers)
+            .FirstOrDefaultAsync(p => p.PromotionId == id && p.IsActive, ct)
+            ?? throw new NotFoundException("Không tìm thấy chương trình khuyến mãi.");
+
+        return ToCustomerPromotionDto(promo, todayLocal, utcNow);
+    }
+
+    public async Task<List<CheckoutAvailableVoucherDto>> GetAvailableVouchersForBookingAsync(
+        decimal subtotal,
+        int ticketCount,
+        DateOnly? showDate,
+        TimeOnly? showStartTime,
+        int customerId,
+        int bookingId,
+        IReadOnlyCollection<string>? selectedCodes = null,
+        CancellationToken ct = default)
+    {
+        var utcNow = AppClock.UtcNow;
+        var todayLocal = AppClock.LocalToday;
+        var selectedCodeSet = new HashSet<string>(
+            (selectedCodes ?? Array.Empty<string>())
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim().ToUpperInvariant()),
+            StringComparer.OrdinalIgnoreCase);
+
+        // Chỉ lấy voucher công khai đang bật thuộc chương trình đang bật & chưa kết thúc, bản thân voucher chưa hết hạn
+        var candidateVouchers = await _db.Vouchers
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(v => v.Promotion)
+                .ThenInclude(p => p!.Rules)
+            .Where(v => v.IsActive
+                        && v.ExpiresAt >= utcNow
+                        && v.Promotion != null
+                        && v.Promotion.IsActive
+                        && v.Promotion.EndDate >= todayLocal)
+            .ToListAsync(ct);
+
+        if (candidateVouchers.Count == 0)
+            return new List<CheckoutAvailableVoucherDto>();
+
+        var voucherIds = candidateVouchers.Select(v => v.VoucherId).ToList();
+
+        var customerUsageMap = await _db.VoucherUsages
+            .AsNoTracking()
+            .Where(u => u.CustomerId == customerId && voucherIds.Contains(u.VoucherId))
+            .GroupBy(u => u.VoucherId)
+            .Select(g => new { VoucherId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.VoucherId, x => x.Count, ct);
+
+        var existingBookingUsages = await _db.VoucherUsages
+            .AsNoTracking()
+            .Include(u => u.Voucher)
+                .ThenInclude(v => v!.Promotion)
+            .Where(u => u.BookingId == bookingId)
+            .ToListAsync(ct);
+
+        var effectiveTickets = Math.Max(1, ticketCount);
+        var effectiveDate = showDate ?? todayLocal;
+        var effectiveDow = ToIsoDayOfWeek(effectiveDate);
+        var effectiveTime = showStartTime ?? TimeOnly.FromDateTime(AppClock.LocalNow);
+
+        var selectedVouchers = candidateVouchers
+            .Where(v => selectedCodeSet.Contains(v.Code))
+            .ToList();
+        var selectedNonStackable = selectedVouchers.FirstOrDefault(v => v.Promotion?.IsStackable != true);
+        var selectedPromotionIds = selectedVouchers
+            .Select(v => v.PromotionId)
+            .ToHashSet();
+
+        var results = new List<CheckoutAvailableVoucherDto>(candidateVouchers.Count);
+
+        foreach (var voucher in candidateVouchers)
+        {
+            var promo = voucher.Promotion!;
+            var isAlreadySelected = selectedCodeSet.Contains(voucher.Code);
+            var dto = new CheckoutAvailableVoucherDto
+            {
+                VoucherId = voucher.VoucherId,
+                Code = voucher.Code,
+                PromotionId = promo.PromotionId,
+                PromotionName = promo.Name,
+                PromotionStartDate = promo.StartDate,
+                PromotionEndDate = promo.EndDate,
+                IsStackable = promo.IsStackable,
+                ExpiresAt = EnsureUtc(voucher.ExpiresAt),
+                MaxUsesPerCustomer = voucher.MaxUsesPerCustomer,
+                Rules = promo.Rules.OrderBy(r => r.RuleId).Select(ToCustomerRuleDto).ToList(),
+                IsEligible = false,
+                EstimatedDiscount = 0m,
+                EstimatedFinalAmount = subtotal
+            };
+
+            if (voucher.UsedCount >= voucher.MaxUses)
+            {
+                dto.IneligibleReason = "Mã voucher đã hết lượt sử dụng.";
+                results.Add(dto);
+                continue;
+            }
+
+            if (voucher.MaxUsesPerCustomer.HasValue)
+            {
+                var usedByCustomer = customerUsageMap.GetValueOrDefault(voucher.VoucherId, 0);
+                if (usedByCustomer >= voucher.MaxUsesPerCustomer.Value)
+                {
+                    dto.IneligibleReason = $"Bạn đã sử dụng hết {voucher.MaxUsesPerCustomer.Value} lượt cho phép của mã voucher này.";
+                    results.Add(dto);
+                    continue;
+                }
+            }
+
+            if (promo.StartDate > todayLocal)
+            {
+                dto.IneligibleReason = $"Chương trình chỉ áp dụng từ ngày {promo.StartDate:dd/MM/yyyy}.";
+                results.Add(dto);
+                continue;
+            }
+
+            if (existingBookingUsages.Any(u => u.VoucherId == voucher.VoucherId))
+            {
+                dto.IneligibleReason = "Mã voucher này đã được áp dụng cho đơn đặt vé.";
+                results.Add(dto);
+                continue;
+            }
+
+            if (existingBookingUsages.Count > 0)
+            {
+                var allExistingStackable = existingBookingUsages.All(u => u.Voucher?.Promotion?.IsStackable == true);
+                if (!promo.IsStackable || !allExistingStackable)
+                {
+                    dto.IneligibleReason = "Đơn đặt vé đã áp dụng khuyến mãi không cho phép cộng dồn.";
+                    results.Add(dto);
+                    continue;
+                }
+            }
+
+            // Kiểm tra tương thích cộng dồn với các mã đang được chọn tạm trên Checkout
+            if (!isAlreadySelected && selectedVouchers.Count > 0)
+            {
+                if (selectedPromotionIds.Contains(promo.PromotionId))
+                {
+                    dto.IneligibleReason = "Đã chọn một mã khác thuộc cùng chương trình khuyến mãi này.";
+                    results.Add(dto);
+                    continue;
+                }
+
+                if (selectedNonStackable != null)
+                {
+                    dto.IneligibleReason = $"Đang chọn mã \"{selectedNonStackable.Code}\" không cho phép cộng dồn. Hãy bỏ mã đó trước khi chọn mã khác.";
+                    results.Add(dto);
+                    continue;
+                }
+
+                if (!promo.IsStackable)
+                {
+                    dto.IneligibleReason = "Mã voucher này không cho phép cộng dồn với khuyến mãi đang chọn.";
+                    results.Add(dto);
+                    continue;
+                }
+            }
+
+            if (promo.Rules == null || promo.Rules.Count == 0)
+            {
+                dto.IneligibleReason = "Chương trình khuyến mãi chưa được cấu hình điều kiện giảm giá.";
+                results.Add(dto);
+                continue;
+            }
+
+            PromotionRule? bestRule = null;
+            decimal bestDiscount = -1m;
+            var reasons = new List<string>();
+
+            foreach (var rule in promo.Rules)
+            {
+                if (rule.MinTickets.HasValue && effectiveTickets < rule.MinTickets.Value)
+                {
+                    var missingTickets = rule.MinTickets.Value - effectiveTickets;
+                    reasons.Add($"yêu cầu tối thiểu {rule.MinTickets.Value} vé (cần thêm {missingTickets} vé)");
+                    continue;
+                }
+
+                if (rule.MinOrderAmount.HasValue && subtotal < rule.MinOrderAmount.Value)
+                {
+                    var missingAmount = rule.MinOrderAmount.Value - subtotal;
+                    reasons.Add($"đơn hàng tối thiểu {rule.MinOrderAmount.Value:N0}đ (cần thêm {missingAmount:N0}đ)");
+                    continue;
+                }
+
+                if (rule.DayOfWeek.HasValue && effectiveDow != rule.DayOfWeek.Value)
+                {
+                    reasons.Add($"chỉ áp dụng vào {FormatVietnameseDayOfWeek(rule.DayOfWeek.Value)}");
+                    continue;
+                }
+
+                if (rule.StartTime.HasValue && rule.EndTime.HasValue)
+                {
+                    if (effectiveTime < rule.StartTime.Value || effectiveTime > rule.EndTime.Value)
+                    {
+                        reasons.Add($"chỉ áp dụng khung giờ chiếu {rule.StartTime.Value:HH\\:mm}–{rule.EndTime.Value:HH\\:mm}");
+                        continue;
+                    }
+                }
+
+                var discount = CalculateRuleDiscount(rule, subtotal, effectiveTickets);
+                if (discount > bestDiscount)
+                {
+                    bestDiscount = discount;
+                    bestRule = rule;
+                }
+            }
+
+            if (bestRule != null)
+            {
+                var finalDiscount = Math.Clamp(bestDiscount, 0m, subtotal);
+                dto.IsEligible = true;
+                dto.EstimatedDiscount = finalDiscount;
+                dto.EstimatedFinalAmount = Math.Max(0m, subtotal - finalDiscount);
+                dto.IneligibleReason = null;
+            }
+            else
+            {
+                dto.IneligibleReason = reasons.Count > 0
+                    ? $"Đơn hiện tại chưa đạt điều kiện: {string.Join("; ", reasons.Distinct())}."
+                    : "Đơn hàng không đáp ứng điều kiện áp dụng của chương trình khuyến mãi.";
+            }
+
+            results.Add(dto);
+        }
+
+        return results
+            .OrderByDescending(v => v.IsEligible)
+            .ThenByDescending(v => v.EstimatedDiscount)
+            .ThenBy(v => v.ExpiresAt)
+            .ThenBy(v => v.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string ResolveLifecycleStatus(DateOnly startDate, DateOnly endDate, DateOnly todayLocal)
+    {
+        if (startDate > todayLocal) return "Upcoming";
+        if (endDate < todayLocal) return "Ended";
+        return "Ongoing";
+    }
+
+    private static CustomerPromotionRuleDto ToCustomerRuleDto(PromotionRule r) => new()
+    {
+        RuleId = r.RuleId,
+        DiscountType = r.DiscountType,
+        DiscountValue = r.DiscountValue,
+        MaxDiscount = r.MaxDiscount,
+        MinTickets = r.MinTickets,
+        MinOrderAmount = r.MinOrderAmount,
+        DayOfWeek = r.DayOfWeek,
+        StartTime = r.StartTime,
+        EndTime = r.EndTime
+    };
+
+    private static string? NormalizeOptionalDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description)) return null;
+        var trimmed = description.Trim();
+        if (trimmed.Length > 2000)
+            throw new BadRequestException("Mô tả chương trình tối đa 2000 ký tự.");
+        return trimmed;
+    }
+
+    private static string? ValidateAndNormalizeBannerUrl(string? bannerUrl)
+    {
+        if (string.IsNullOrWhiteSpace(bannerUrl)) return null;
+        var trimmed = bannerUrl.Trim();
+        if (trimmed.Length > 500)
+            throw new BadRequestException("Đường dẫn ảnh banner tối đa 500 ký tự.");
+
+        if (trimmed.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed.StartsWith("/") ? trimmed : "/" + trimmed;
+        }
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+            !string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return trimmed;
+        }
+
+        throw new BadRequestException("Đường dẫn ảnh banner không hợp lệ (chỉ chấp nhận ảnh tải lên hoặc URL http/https).");
+    }
+
+    private static CustomerPromotionDto ToCustomerPromotionDto(Promotion p, DateOnly todayLocal, DateTime utcNow) => new()
+    {
+        PromotionId = p.PromotionId,
+        Name = p.Name,
+        Description = p.Description,
+        BannerUrl = p.BannerUrl,
+        StartDate = p.StartDate,
+        EndDate = p.EndDate,
+        IsStackable = p.IsStackable,
+        LifecycleStatus = ResolveLifecycleStatus(p.StartDate, p.EndDate, todayLocal),
+        Rules = p.Rules.OrderBy(r => r.RuleId).Select(ToCustomerRuleDto).ToList(),
+        Vouchers = p.Vouchers
+            .Where(v => v.IsActive)
+            .OrderByDescending(v => EnsureUtc(v.ExpiresAt) >= utcNow && v.UsedCount < v.MaxUses)
+            .ThenBy(v => v.ExpiresAt)
+            .Select(v =>
+            {
+                var expiresUtc = EnsureUtc(v.ExpiresAt);
+                var isExpired = expiresUtc < utcNow;
+                var isOutOfStock = v.UsedCount >= v.MaxUses;
+                return new CustomerPublicVoucherDto
+                {
+                    VoucherId = v.VoucherId,
+                    Code = v.Code,
+                    ExpiresAt = expiresUtc,
+                    MaxUsesPerCustomer = v.MaxUsesPerCustomer,
+                    IsExpired = isExpired,
+                    IsOutOfStock = isOutOfStock,
+                    IsAvailable = !isExpired && !isOutOfStock
+                };
+            })
+            .ToList()
     };
 }

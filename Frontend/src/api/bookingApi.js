@@ -7,11 +7,24 @@ const bookingApi = {
     return axiosClient.post(`/customers/${customerId}/bookings`, data, config);
   },
 
-  // Luồng C: Xem thử mã khuyến mãi cho đơn Pending (không ghi DB)
-  previewPromotion: (customerId, bookingId, code) => {
-    return axiosClient.post(`/customers/${customerId}/bookings/${bookingId}/promotion/preview`, {
-      code,
-    });
+  // Luồng C: Xem thử 1 hoặc nhiều mã khuyến mãi cộng dồn cho đơn Pending (không ghi DB)
+  previewPromotion: (customerId, bookingId, codeOrCodes) => {
+    const payload = Array.isArray(codeOrCodes)
+      ? { codes: codeOrCodes }
+      : { code: codeOrCodes };
+    return axiosClient.post(
+      `/customers/${customerId}/bookings/${bookingId}/promotion/preview`,
+      payload
+    );
+  },
+
+  // Lấy danh sách voucher công khai khả dụng / không đủ điều kiện cho đơn Pending (chỉ đọc, không ghi DB)
+  getAvailableVouchers: (customerId, bookingId, selectedCodes = []) => {
+    const params =
+      Array.isArray(selectedCodes) && selectedCodes.length > 0
+        ? { selectedCodes: selectedCodes.join(',') }
+        : undefined;
+    return axiosClient.get(`/customers/${customerId}/bookings/${bookingId}/vouchers`, { params });
   },
 
   // Luồng D: Nhả ghế ngay khi quay lại bước 2 từ bước 3 (idempotent)

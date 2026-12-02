@@ -168,6 +168,8 @@ export const ManagePromotions = () => {
           return {
             PromotionID: p.promotionId,
             Name: p.name || '',
+            Description: p.description || '',
+            BannerUrl: p.bannerUrl || '',
             StartDate: p.startDate ? String(p.startDate).slice(0, 10) : '',
             EndDate: endStr,
             IsActive: Boolean(p.isActive),

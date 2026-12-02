@@ -13,6 +13,7 @@ import { FormField } from './FormField';
 import { ErrorSummary } from './ErrorSummary';
 import { formatCurrencyVND, formatDateVN } from '../../utils/adminFormatters';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const DISCOUNT_TYPE_LABELS = {
   PERCENT: 'Giảm theo phần trăm (%)',
@@ -100,6 +101,16 @@ export const PromotionDetailPanel = ({
 
   return (
     <div className="space-y-4 rounded-2xl border border-white/10 bg-surface-low p-5">
+      {promotion.BannerUrl && (
+        <div className="relative h-36 w-full overflow-hidden rounded-xl border border-white/10 bg-surface">
+          <img
+            src={resolveMediaUrl(promotion.BannerUrl)}
+            alt={promotion.Name}
+            className="h-full w-full object-cover"
+          />
+        </div>
+      )}
+
       {/* Header: Name + Status + Quick Actions */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
         <div className="min-w-0 flex-1 space-y-1">

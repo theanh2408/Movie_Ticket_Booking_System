@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { MainLayout } from '../../layouts/MainLayout';
 import { MovieCardGrid } from '../../components/MovieCardGrid';
 import { GenreFilterDropdown } from '../../components/GenreFilterDropdown';
+import { HomePromotionSection } from '../../components/promotions/HomePromotionSection';
 import { useMovies } from '../../hooks/useMovies';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useCinema } from '../../context/cinemaContextValue';
@@ -228,6 +229,9 @@ export const Home = () => {
             )}
           </div>
         </section>
+
+        {/* FEATURED PROMOTIONS */}
+        <HomePromotionSection />
 
         {/* 2. EXPERIENCE HIGHLIGHTS */}
         <section className="w-full px-4 sm:px-8 lg:px-12 py-12 bg-white border-t border-gray-200">

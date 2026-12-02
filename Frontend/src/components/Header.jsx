@@ -132,6 +132,8 @@ export const Header = () => {
   const isActive = (path) => location.pathname === path;
   const isShowtimesActive =
     location.pathname === '/showtimes' || location.pathname.endsWith('/showtime');
+  const isPromotionsActive =
+    location.pathname === '/promotions' || location.pathname.startsWith('/promotions/');
 
   const getNavLinkClass = (active) =>
     cn(
@@ -242,6 +244,9 @@ export const Header = () => {
             <Link to="/showtimes" className={getNavLinkClass(isShowtimesActive)}>
               Lịch chiếu theo rạp
             </Link>
+            <Link to="/promotions" className={getNavLinkClass(isPromotionsActive)}>
+              Khuyến mãi
+            </Link>
           </nav>
         </div>
 
@@ -350,6 +355,9 @@ export const Header = () => {
         </Link>
         <Link to="/showtimes" className={getMobileNavLinkClass(isShowtimesActive)}>
           Lịch chiếu theo rạp
+        </Link>
+        <Link to="/promotions" className={getMobileNavLinkClass(isPromotionsActive)}>
+          Khuyến mãi
         </Link>
       </div>
     </header>

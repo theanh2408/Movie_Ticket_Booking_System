@@ -8,6 +8,7 @@ public class FileStorageService : IFileStorageService
     private readonly string _webRootPath;
     private readonly string _posterDirectory;
     private readonly string _trailerDirectory;
+    private readonly string _promotionBannerDirectory;
 
     private static readonly HashSet<string> AllowedPosterExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -32,6 +33,7 @@ public class FileStorageService : IFileStorageService
 
         _posterDirectory = Path.Combine(_webRootPath, "uploads", "postersURL");
         _trailerDirectory = Path.Combine(_webRootPath, "uploads", "trailersURL");
+        _promotionBannerDirectory = Path.Combine(_webRootPath, "uploads", "promotions");
 
         if (!Directory.Exists(_posterDirectory))
         {
@@ -41,6 +43,11 @@ public class FileStorageService : IFileStorageService
         if (!Directory.Exists(_trailerDirectory))
         {
             Directory.CreateDirectory(_trailerDirectory);
+        }
+
+        if (!Directory.Exists(_promotionBannerDirectory))
+        {
+            Directory.CreateDirectory(_promotionBannerDirectory);
         }
     }
 
@@ -100,6 +107,35 @@ public class FileStorageService : IFileStorageService
         }
 
         return $"/uploads/trailersURL/{fileName}";
+    }
+
+    public async Task<string> SavePromotionBannerAsync(IFormFile file, CancellationToken cancellationToken = default)
+    {
+        if (file == null || file.Length == 0)
+        {
+            throw new ArgumentException("File ảnh banner không hợp lệ hoặc rỗng.");
+        }
+
+        if (file.Length > MaxPosterSizeBytes)
+        {
+            throw new ArgumentException($"Dung lượng ảnh banner vượt quá giới hạn 5MB (Thực tế: {file.Length / (1024.0 * 1024.0):F2}MB).");
+        }
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(extension) || !AllowedPosterExtensions.Contains(extension))
+        {
+            throw new ArgumentException($"Định dạng ảnh '{extension}' không hợp lệ. Chỉ chấp nhận: {string.Join(", ", AllowedPosterExtensions)}.");
+        }
+
+        var fileName = $"{Guid.NewGuid():N}{extension}";
+        var physicalPath = Path.Combine(_promotionBannerDirectory, fileName);
+
+        await using (var stream = new FileStream(physicalPath, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        return $"/uploads/promotions/{fileName}";
     }
 
     public bool DeleteFile(string? relativeOrAbsoluteUrl)

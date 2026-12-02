@@ -320,16 +320,22 @@ public class PaymentService
                 .Select(t => t.ShowtimeSeat!.SeatId!.Value)
                 .ToList();
 
-            // 1. Tính lại giá từ đầu ở Backend + kiểm tra lại điều kiện mã voucher TRONG transaction
+            // 1. Tính lại giá từ đầu ở Backend + kiểm tra lại điều kiện danh sách mã voucher (hỗ trợ cộng dồn IsStackable) TRONG transaction
             var subTotal = tickets.Sum(t => t.ShowtimeSeat!.Price!.Value);
             var discountAmount = 0m;
-            Voucher? appliedVoucher = null;
+            var appliedVouchers = new List<AppliedVoucherValidationItem>();
 
-            if (!string.IsNullOrWhiteSpace(request.PromoCode))
+            var requestedPromoCodes = request.PromoCodes is { Count: > 0 }
+                ? request.PromoCodes.Where(c => !string.IsNullOrWhiteSpace(c)).ToList()
+                : (!string.IsNullOrWhiteSpace(request.PromoCode)
+                    ? new List<string> { request.PromoCode }
+                    : new List<string>());
+
+            if (requestedPromoCodes.Count > 0)
             {
-                var voucherCheck = await PromotionService.ValidateVoucherAsync(
+                var voucherCheck = await PromotionService.ValidateVouchersAsync(
                     _context,
-                    request.PromoCode,
+                    requestedPromoCodes,
                     subTotal,
                     tickets.Count,
                     firstShowtime?.Date,
@@ -346,8 +352,8 @@ public class PaymentService
                     throw new ArgumentException(voucherCheck.ErrorMessage);
                 }
 
-                appliedVoucher = voucherCheck.Voucher!;
-                discountAmount = voucherCheck.DiscountAmount;
+                appliedVouchers = voucherCheck.Items;
+                discountAmount = voucherCheck.TotalDiscountAmount;
             }
 
             var totalAmount = Math.Max(0m, subTotal - discountAmount);
@@ -397,17 +403,20 @@ public class PaymentService
             // 3. Xử lý SUCCESS: tăng Voucher.UsedCount nguyên tử + ghi VoucherUsage (nếu có voucher),
             // tạo Payment (Success), Booking -> Confirmed, Showtime_Seat -> Booked,
             // cấp Barcode cho Ticket, tạo BookingQR (Active), Invoice (Issued) + Invoice_Detail
-            if (appliedVoucher != null)
+            if (appliedVouchers.Count > 0)
             {
                 try
                 {
-                    await _promotions.RedeemVoucherAtomicallyAsync(
-                        appliedVoucher.VoucherId,
-                        customerId,
-                        booking.BookingId,
-                        discountAmount,
-                        now,
-                        cancellationToken);
+                    foreach (var appliedItem in appliedVouchers)
+                    {
+                        await _promotions.RedeemVoucherAtomicallyAsync(
+                            appliedItem.Voucher.VoucherId,
+                            customerId,
+                            booking.BookingId,
+                            appliedItem.DiscountAmount,
+                            now,
+                            cancellationToken);
+                    }
                 }
                 catch (ConflictException ex)
                 {
@@ -470,7 +479,8 @@ public class PaymentService
             response.PaymentStatus = PaymentStatusValues.Success;
             response.PaymentMethod = paymentMethod;
             response.TransactionNo = transactionNo;
-            response.PromoCode = appliedVoucher?.Code;
+            response.PromoCodes = appliedVouchers.Select(v => v.Voucher.Code).ToList();
+            response.PromoCode = response.PromoCodes.FirstOrDefault();
             response.InvoiceId = invoice.InvoiceId;
             response.QrToken = qrToken;
             response.Barcodes = tickets
@@ -569,7 +579,13 @@ public class PaymentService
         response.PaymentStatus = latestPayment?.PaymentStatus;
         response.PaymentMethod = latestPayment?.PaymentMethod;
         response.TransactionNo = latestPayment?.TransactionNo;
-        response.PromoCode = booking.VoucherUsages.Select(u => u.Voucher?.Code).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+        response.PromoCodes = booking.VoucherUsages
+            .OrderBy(u => u.UsageId)
+            .Select(u => u.Voucher?.Code)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!)
+            .ToList();
+        response.PromoCode = response.PromoCodes.FirstOrDefault();
         response.InvoiceId = booking.Invoice?.InvoiceId;
         response.QrToken = isConfirmed
             ? booking.BookingQRs.Where(q => q.Status == "Active").Select(q => q.Token).FirstOrDefault()

@@ -32,6 +32,8 @@ import Checkout from './pages/customer/Checkout';
 import AccountProfile from './pages/customer/AccountProfile';
 import TransactionHistory from './pages/customer/TransactionHistory';
 import InvoiceDetail from './pages/customer/InvoiceDetail';
+import Promotions from './pages/customer/Promotions';
+import PromotionDetail from './pages/customer/PromotionDetail';
 
 // Admin Providers & Guard
 import { ToastProvider } from './context/ToastContext';
@@ -144,6 +146,8 @@ function App() {
           <Route path="/movie/:id/showtime" element={<Showtime />} />
           <Route path="/showtime/:id/seats" element={<SeatSelection />} />
           <Route path="/checkout" element={<Checkout />} />
+          <Route path="/promotions" element={<Promotions />} />
+          <Route path="/promotions/:id" element={<PromotionDetail />} />
 
           {/* Customer Ticket & Profile Management */}
           <Route path="/profile" element={<AccountProfile />} />

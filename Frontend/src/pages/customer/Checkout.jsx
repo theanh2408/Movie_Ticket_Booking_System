@@ -14,9 +14,17 @@ import {
   Home,
 } from 'lucide-react';
 import { MainLayout } from '../../layouts/MainLayout';
+import { VoucherPickerModal } from '../../components/promotions/VoucherPickerModal';
 import bookingApi from '../../api/bookingApi';
 import authApi from '../../api/authApi';
 import showtimeApi from '../../api/showtimeApi';
+import {
+  clearCheckoutPreviewPromo,
+  clearSuggestedPromoCode,
+  readCheckoutPreviewPromos,
+  readSuggestedPromoCode,
+  saveCheckoutPreviewPromos,
+} from '../../utils/promotionFormatters';
 import {
   formatDateDDMMYYYY,
   formatDateTimeDDMMYYYY,
@@ -233,12 +241,21 @@ export const Checkout = () => {
     };
   }, [rawState?.showtimeId, rawState?.genres, rawState?.duration, rawState?.ageRating, showtimeFallback]);
 
-  // Bước 3: xem thử mã giảm giá (gọi /promotion/preview, chưa ghi DB)
+  // Bước 3: xem thử 1 hoặc nhiều mã giảm giá cộng dồn (gọi /promotion/preview, chưa ghi DB)
   const [promoCode, setPromoCode] = useState('');
-  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [appliedVouchers, setAppliedVouchers] = useState([]);
   const [promoMessage, setPromoMessage] = useState('');
   const [promoStatus, setPromoStatus] = useState(''); // 'success' | 'error' | ''
   const [isPreviewingPromo, setIsPreviewingPromo] = useState(false);
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
+  const autoPreviewAttemptedRef = useRef(false);
+
+  const appliedPromoCodes = useMemo(
+    () => appliedVouchers.map((v) => v.code).filter(Boolean),
+    [appliedVouchers]
+  );
+  const canStackMore =
+    appliedVouchers.length > 0 && appliedVouchers.every((v) => Boolean(v.isStackable));
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
@@ -606,77 +623,188 @@ export const Checkout = () => {
     [bookingData, bookingId, customerId, bookingStatus, isReleasing, navigate]
   );
 
-  // Luồng C: Xem thử mã giảm giá (POST /promotion/preview — KHÔNG ghi DB)
-  const handlePreviewPromo = async () => {
-    const trimmedCode = promoCode.trim();
-    if (!trimmedCode) {
-      setPromoStatus('error');
-      setPromoMessage('Vui lòng nhập mã khuyến mãi.');
-      return;
-    }
+  // Luồng C: Xem thử 1 hoặc nhiều mã giảm giá cộng dồn (POST /promotion/preview — KHÔNG ghi DB)
+  // Dùng chung cho nhập mã thủ công, chọn từ modal Voucher, bỏ từng mã, và tự động kiểm tra lại khi reload/đề xuất.
+  const previewVoucherSet = useCallback(
+    async (codesList) => {
+      const normalized = (Array.isArray(codesList) ? codesList : [codesList])
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter(Boolean);
 
-    if (!customerId || !bookingId || bookingStatus !== 'Pending' || remainingSeconds === 0) {
-      setPromoStatus('error');
-      setPromoMessage('Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn ghế.');
-      return;
-    }
+      if (normalized.length === 0) {
+        setAppliedVouchers([]);
+        setDiscountAmount(0);
+        setFinalTotal(subTotal);
+        setPromoMessage('');
+        setPromoStatus('');
+        clearCheckoutPreviewPromo(bookingId);
+        return true;
+      }
 
-    setIsPreviewingPromo(true);
-    setPromoMessage('');
-    try {
-      const res = await bookingApi.previewPromotion(customerId, bookingId, trimmedCode);
-      const data = res?.data;
-      if (data) {
-        const previewedCode = data.code || trimmedCode.toUpperCase();
-        const serverSubTotal = typeof data.subTotal === 'number' ? data.subTotal : subTotal;
-        const disc = typeof data.discountAmount === 'number' ? data.discountAmount : 0;
-        const nextTotal =
-          typeof data.totalAmount === 'number'
-            ? data.totalAmount
-            : Math.max(0, serverSubTotal - disc);
-
-        setAppliedPromo(previewedCode);
-        setSubTotal(serverSubTotal);
-        setDiscountAmount(disc);
-        setFinalTotal(nextTotal);
-        setPromoStatus('success');
-        setPromoMessage(
-          data.promotionName
-            ? `Mã ${previewedCode} — ${data.promotionName} (sẽ được áp dụng khi thanh toán).`
-            : `Mã ${previewedCode} (sẽ được áp dụng khi thanh toán).`
-        );
-      } else {
+      if (!customerId || !bookingId || bookingStatus !== 'Pending' || remainingSeconds === 0) {
         setPromoStatus('error');
-        setPromoMessage(res?.message || `Mã "${trimmedCode}" không hợp lệ hoặc đã hết hạn.`);
+        setPromoMessage('Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn ghế.');
+        return false;
       }
-    } catch (err) {
-      console.error('Lỗi xem thử mã khuyến mãi:', err);
-      const errData = err?.data;
-      if (errData?.shouldReturnToSeats) {
-        finalizedRef.current = true;
-        clearActiveCheckout(bookingId);
-        setBookingStatus(errData.status || 'Cancelled');
-        setRemainingSeconds(0);
-        setShouldReturnToSeats(true);
-        setBookingError(
-          err?.message || 'Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn lại ghế.'
-        );
-      }
-      setPromoStatus('error');
-      setPromoMessage(err?.message || `Mã "${trimmedCode}" không hợp lệ hoặc đã hết hạn.`);
-    } finally {
-      setIsPreviewingPromo(false);
-    }
-  };
 
-  const handleRemovePreviewPromo = () => {
+      setIsPreviewingPromo(true);
+      setPromoMessage('');
+      try {
+        const res = await bookingApi.previewPromotion(customerId, bookingId, normalized);
+        const data = res?.data;
+        if (data) {
+          const serverSubTotal = typeof data.subTotal === 'number' ? data.subTotal : subTotal;
+          const disc = typeof data.discountAmount === 'number' ? data.discountAmount : 0;
+          const nextTotal =
+            typeof data.totalAmount === 'number'
+              ? data.totalAmount
+              : Math.max(0, serverSubTotal - disc);
+
+          const nextApplied =
+            Array.isArray(data.appliedVouchers) && data.appliedVouchers.length > 0
+              ? data.appliedVouchers.map((v) => ({
+                  voucherId: v.voucherId,
+                  promotionId: v.promotionId,
+                  promotionName: v.promotionName || '',
+                  code: v.code,
+                  isStackable: Boolean(v.isStackable),
+                  discountAmount: typeof v.discountAmount === 'number' ? v.discountAmount : 0,
+                }))
+              : [
+                  {
+                    voucherId: data.voucherId,
+                    promotionId: data.promotionId,
+                    promotionName: data.promotionName || '',
+                    code: data.code || normalized[0],
+                    isStackable: false,
+                    discountAmount: disc,
+                  },
+                ];
+
+          setPromoCode('');
+          setAppliedVouchers(nextApplied);
+          setSubTotal(serverSubTotal);
+          setDiscountAmount(disc);
+          setFinalTotal(nextTotal);
+          setPromoStatus('success');
+          setPromoMessage(
+            nextApplied.length > 1
+              ? `Đang áp dụng cộng dồn ${nextApplied.length} mã voucher (sẽ được áp dụng khi thanh toán).`
+              : nextApplied[0].promotionName
+              ? `Mã ${nextApplied[0].code} — ${nextApplied[0].promotionName} (sẽ được áp dụng khi thanh toán).`
+              : `Mã ${nextApplied[0].code} (sẽ được áp dụng khi thanh toán).`
+          );
+          saveCheckoutPreviewPromos(
+            bookingId,
+            nextApplied.map((v) => v.code)
+          );
+          return true;
+        }
+
+        setPromoStatus('error');
+        setPromoMessage(res?.message || 'Mã khuyến mãi không hợp lệ hoặc đã hết hạn.');
+        return false;
+      } catch (err) {
+        console.error('Lỗi xem thử mã khuyến mãi:', err);
+        const errData = err?.data;
+        if (errData?.shouldReturnToSeats) {
+          finalizedRef.current = true;
+          clearActiveCheckout(bookingId);
+          clearCheckoutPreviewPromo(bookingId);
+          setBookingStatus(errData.status || 'Cancelled');
+          setRemainingSeconds(0);
+          setShouldReturnToSeats(true);
+          setBookingError(
+            err?.message || 'Đơn giữ ghế không còn hiệu lực. Vui lòng quay lại chọn lại ghế.'
+          );
+        }
+        setPromoStatus('error');
+        setPromoMessage(err?.message || 'Mã khuyến mãi không hợp lệ hoặc đã hết hạn.');
+        return false;
+      } finally {
+        setIsPreviewingPromo(false);
+      }
+    },
+    [customerId, bookingId, bookingStatus, remainingSeconds, subTotal]
+  );
+
+  const handlePreviewPromo = useCallback(
+    async (codeOverride = null) => {
+      const sourceCode = typeof codeOverride === 'string' ? codeOverride : promoCode;
+      const trimmedCode = String(sourceCode || '').trim().toUpperCase();
+      if (!trimmedCode) {
+        setPromoStatus('error');
+        setPromoMessage('Vui lòng nhập mã khuyến mãi.');
+        return false;
+      }
+
+      if (appliedPromoCodes.includes(trimmedCode)) {
+        setPromoStatus('error');
+        setPromoMessage(`Mã "${trimmedCode}" đã được áp dụng cho đơn này.`);
+        return false;
+      }
+
+      const nextCodes = [...appliedPromoCodes, trimmedCode];
+      return previewVoucherSet(nextCodes);
+    },
+    [promoCode, appliedPromoCodes, previewVoucherSet]
+  );
+
+  const handleRemoveSingleVoucher = useCallback(
+    async (codeToRemove) => {
+      const upper = String(codeToRemove || '').trim().toUpperCase();
+      const remaining = appliedPromoCodes.filter((c) => c !== upper);
+      await previewVoucherSet(remaining);
+    },
+    [appliedPromoCodes, previewVoucherSet]
+  );
+
+  const handleRemoveAllVouchers = () => {
     setPromoCode('');
-    setAppliedPromo(null);
+    setAppliedVouchers([]);
     setDiscountAmount(0);
     setFinalTotal(subTotal);
     setPromoMessage('');
     setPromoStatus('');
+    clearCheckoutPreviewPromo(bookingId);
   };
+
+  // Tự động kiểm tra lại danh sách mã voucher đã preview (khi F5 reload) hoặc mã đề xuất từ trang chi tiết khuyến mãi
+  useEffect(() => {
+    if (autoPreviewAttemptedRef.current) return;
+    if (!customerId || !bookingId || !isPendingActive || !isTokenValid()) return;
+
+    const savedPreviewCodes = readCheckoutPreviewPromos(bookingId);
+    const suggestedCode = savedPreviewCodes.length === 0 ? readSuggestedPromoCode() : '';
+    const initialCodes =
+      savedPreviewCodes.length > 0
+        ? savedPreviewCodes
+        : suggestedCode
+        ? [suggestedCode]
+        : [];
+
+    autoPreviewAttemptedRef.current = true;
+
+    if (suggestedCode) {
+      clearSuggestedPromoCode();
+    }
+
+    if (initialCodes.length > 0) {
+      let cancelled = false;
+      const runAutoPreview = async () => {
+        await Promise.resolve();
+        if (cancelled) return;
+        const ok = await previewVoucherSet(initialCodes);
+        if (!ok && savedPreviewCodes.length > 0) {
+          clearCheckoutPreviewPromo(bookingId);
+        }
+      };
+      runAutoPreview();
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [customerId, bookingId, isPendingActive, previewVoucherSet]);
 
   // Luồng E: Bấm "TIẾP TỤC" -> Gọi POST /pay để tạo Payment, VoucherUsage, QR, Invoice
   const handleConfirmPayment = async () => {
@@ -713,7 +841,8 @@ export const Checkout = () => {
     try {
       const res = await bookingApi.payBooking(customerId, bookingId, {
         paymentMethod: PAYMENT_METHOD_LABEL,
-        promoCode: appliedPromo || null,
+        promoCode: appliedPromoCodes[0] || null,
+        promoCodes: appliedPromoCodes,
         result: 'Success',
       });
 
@@ -726,6 +855,7 @@ export const Checkout = () => {
       finalizedRef.current = true;
       setBookingStatus('Confirmed');
       clearActiveCheckout(bookingId);
+      clearCheckoutPreviewPromo(bookingId);
       clearSavedSeatSelection(bookingData.showtimeId);
 
       const bookingCode = `CT-${bookingId}`;
@@ -1071,15 +1201,39 @@ export const Checkout = () => {
                   </div>
                 </div>
 
-                {/* Khu vực Mã khuyến mãi */}
-                <div className="border-t border-gray-100 pt-5 mt-5">
-                  <label
-                    htmlFor="checkout-promo-input"
-                    className="block text-sm font-semibold text-slate-700 mb-2"
-                  >
-                    Mã khuyến mãi
-                  </label>
+                {/* Khu vực Mã khuyến mãi / Voucher */}
+                <div className="border-t border-gray-100 pt-5 mt-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="checkout-promo-input"
+                      className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"
+                    >
+                      <Tag className="w-4 h-4 text-[#005198]" />
+                      <span>Mã khuyến mãi / Voucher</span>
+                    </label>
 
+                    <button
+                      type="button"
+                      disabled={!canPreviewPromo}
+                      onClick={() => setVoucherModalOpen(true)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        canPreviewPromo
+                          ? 'bg-blue-50/70 border-[#005198]/30 text-[#005198] hover:bg-[#005198] hover:text-white cursor-pointer'
+                          : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Ticket className="w-3.5 h-3.5" />
+                      <span>
+                        {appliedVouchers.length === 0
+                          ? 'Chọn voucher'
+                          : canStackMore
+                          ? 'Thêm voucher cộng dồn'
+                          : 'Xem / Đổi voucher'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Nhập mã thủ công */}
                   <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
                       id="checkout-promo-input"
@@ -1099,13 +1253,17 @@ export const Checkout = () => {
                         }
                       }}
                       disabled={!isPendingActive || !bookingId}
-                      placeholder="Nhập mã khuyến mãi..."
+                      placeholder={
+                        canStackMore
+                          ? 'Nhập thêm mã khuyến mãi cộng dồn...'
+                          : 'Nhập mã khuyến mãi hoặc chọn từ danh sách...'
+                      }
                       className="flex-1 bg-white border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#005198] focus:ring-1 focus:ring-[#005198] disabled:bg-gray-100 disabled:text-gray-400 transition-colors"
                     />
                     <button
                       type="button"
                       disabled={!canPreviewPromo}
-                      onClick={handlePreviewPromo}
+                      onClick={() => handlePreviewPromo()}
                       className={`font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors shrink-0 ${
                         canPreviewPromo
                           ? 'bg-[#005198] hover:bg-[#337ABF] text-white cursor-pointer'
@@ -1114,27 +1272,68 @@ export const Checkout = () => {
                     >
                       {isPreviewingPromo ? 'Đang kiểm tra...' : 'Áp dụng'}
                     </button>
-                    {appliedPromo && (
+                    {appliedVouchers.length > 0 && (
                       <button
                         type="button"
-                        disabled={!isPendingActive || isProcessing}
-                        onClick={handleRemovePreviewPromo}
+                        disabled={!isPendingActive || isProcessing || isPreviewingPromo}
+                        onClick={handleRemoveAllVouchers}
                         className="px-4 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                       >
-                        Bỏ mã
+                        {appliedVouchers.length > 1 ? 'Bỏ tất cả' : 'Bỏ mã'}
                       </button>
                     )}
                   </div>
 
-                  {promoMessage && (
+                  {/* Danh sách voucher đang áp dụng (hỗ trợ 1 hoặc nhiều mã cộng dồn) */}
+                  {appliedVouchers.length > 0 && (
+                    <div className="space-y-2">
+                      {appliedVouchers.map((v) => (
+                        <div
+                          key={v.code}
+                          className="rounded-xl bg-emerald-50/75 border border-emerald-200 p-3 flex items-start justify-between gap-2.5"
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono text-xs font-extrabold text-emerald-800 bg-white border border-emerald-200 px-2 py-0.5 rounded">
+                                  {v.code}
+                                </span>
+                                {v.isStackable && (
+                                  <span className="text-[10px] font-semibold text-[#005198] bg-blue-50 border border-[#005198]/25 px-1.5 py-0.5 rounded">
+                                    Cộng dồn
+                                  </span>
+                                )}
+                                {v.promotionName && (
+                                  <span className="text-xs font-semibold text-emerald-900 truncate">
+                                    {v.promotionName}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-emerald-700">
+                                Giảm <strong>{Number(v.discountAmount || 0).toLocaleString('vi-VN')} VNĐ</strong> — sẽ được áp dụng chính thức khi thanh toán.
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={!isPendingActive || isProcessing || isPreviewingPromo}
+                            onClick={() => handleRemoveSingleVoucher(v.code)}
+                            className="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 border border-emerald-200 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                          >
+                            Bỏ
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Thông báo lỗi chi tiết từ Backend */}
+                  {promoMessage && promoStatus === 'error' && (
                     <p
-                      className={`mt-2 text-xs font-medium ${
-                        promoStatus === 'success'
-                          ? 'text-emerald-700'
-                          : promoStatus === 'error'
-                          ? 'text-amber-700'
-                          : 'text-slate-500'
-                      }`}
+                      role="alert"
+                      className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
                     >
                       {promoMessage}
                     </p>
@@ -1289,14 +1488,25 @@ export const Checkout = () => {
                           {subTotal.toLocaleString('vi-VN')} đ
                         </span>
                       </div>
-                      <div className="flex items-center justify-between gap-3 text-sm">
-                        <span className="text-emerald-700">
-                          Giảm giá{appliedPromo ? ` (${appliedPromo})` : ''}
-                        </span>
-                        <span className="font-semibold text-emerald-700 whitespace-nowrap">
-                          -{discountAmount.toLocaleString('vi-VN')} đ
-                        </span>
-                      </div>
+                      {appliedVouchers.length > 1 ? (
+                        appliedVouchers.map((v) => (
+                          <div key={v.code} className="flex items-center justify-between gap-3 text-sm">
+                            <span className="text-emerald-700">Giảm giá ({v.code})</span>
+                            <span className="font-semibold text-emerald-700 whitespace-nowrap">
+                              -{Number(v.discountAmount || 0).toLocaleString('vi-VN')} đ
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-emerald-700">
+                            Giảm giá{appliedPromoCodes[0] ? ` (${appliedPromoCodes[0]})` : ''}
+                          </span>
+                          <span className="font-semibold text-emerald-700 whitespace-nowrap">
+                            -{discountAmount.toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
+                      )}
                     </>
                   )}
 
@@ -1347,6 +1557,17 @@ export const Checkout = () => {
           </div>
         )}
       </div>
+
+      <VoucherPickerModal
+        open={voucherModalOpen && isPendingActive}
+        onClose={() => setVoucherModalOpen(false)}
+        customerId={customerId}
+        bookingId={bookingId}
+        appliedPromos={appliedPromoCodes}
+        isApplying={isPreviewingPromo}
+        onSelectVoucher={(code) => handlePreviewPromo(code)}
+        onRemoveVoucher={(code) => handleRemoveSingleVoucher(code)}
+      />
     </MainLayout>
   );
 };
