@@ -165,10 +165,18 @@ public class MovieService
 
             if (!string.IsNullOrWhiteSpace(request.Status))
             {
-                movie.Status = MovieStatus.Normalize(request.Status)
+                var normalized = MovieStatus.Normalize(request.Status)
                     ?? throw new ArgumentException("Status không hợp lệ.");
+
+                if (normalized is MovieStatus.Ended or MovieStatus.Inactive
+                    && await _movieRepository.HasUpcomingShowtimesAsync(movieId, cancellationToken))
+                {
+                    throw new BadRequestException("Phim đang có suất chiếu sắp tới, không thể chuyển sang trạng thái ngừng chiếu.");
+                }
+
+                movie.Status = normalized;
             }
-            else if (movie.Status != MovieStatus.Inactive)
+            else if (movie.Status is not (MovieStatus.Inactive or MovieStatus.Ended))
             {
                 movie.Status = ComputeMovieStatus(movie.ReleaseDate, movie.Showtimes);
             }
@@ -321,13 +329,12 @@ public class MovieService
     };
 
     /// <summary>
-    /// Tự động xác định trạng thái phim dựa trên ngày khởi chiếu và lịch chiếu.
+    /// Tự động xác định trạng thái phim (ComingSoon / NowShowing) dựa trên ngày khởi chiếu và lịch chiếu.
+    /// Không tự động chuyển sang Ended (chỉ chuyển thủ công).
     /// </summary>
     public static string ComputeMovieStatus(DateOnly? releaseDate, IEnumerable<Showtime>? showtimes = null)
     {
-        var now = VietnamTime.Now;
-        var today = DateOnly.FromDateTime(now);
-        var nowTime = TimeOnly.FromDateTime(now);
+        var today = DateOnly.FromDateTime(VietnamTime.Now);
 
         var showtimeList = showtimes?.ToList() ?? [];
         var hasActiveTodayOrEarlier = showtimeList.Any(s =>
@@ -338,20 +345,6 @@ public class MovieService
         if (releaseDate.HasValue && releaseDate.Value > today)
         {
             return hasActiveTodayOrEarlier ? MovieStatus.NowShowing : MovieStatus.ComingSoon;
-        }
-
-        if (showtimeList.Count > 0)
-        {
-            var hasActiveUpcoming = showtimeList.Any(s =>
-                s.Status == ShowtimeStatus.Active &&
-                s.Date != null &&
-                s.StartHour != null &&
-                (s.Date > today || (s.Date == today && s.StartHour > nowTime)));
-
-            if (!hasActiveUpcoming)
-            {
-                return MovieStatus.Ended;
-            }
         }
 
         return MovieStatus.NowShowing;

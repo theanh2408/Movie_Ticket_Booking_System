@@ -18,17 +18,26 @@ describe('QuarterlyGroupedBarChart', () => {
     expect(screen.getByText(/Chưa có dữ liệu doanh thu theo quý trong năm 2026/i)).toBeInTheDocument();
   });
 
-  it('renders revenue chart and shows formatted VND on bar hover', () => {
+  it('renders revenue chart with quarters on x-axis and shows formatted VND on bar hover', () => {
     const { container } = render(
       <QuarterlyGroupedBarChart rows={sampleRows} year={2026} groupBy="movie" metric="revenue" />
     );
 
     expect(screen.getByText('Biểu đồ Doanh thu theo Quý (2026)')).toBeInTheDocument();
-    const rects = container.querySelectorAll('rect');
-    expect(rects.length).toBe(8); // 2 movies * 4 quarters
+    // X-axis labels are Q1..Q4
+    expect(screen.getByText('Q1')).toBeInTheDocument();
+    expect(screen.getByText('Q2')).toBeInTheDocument();
+    expect(screen.getByText('Q3')).toBeInTheDocument();
+    expect(screen.getByText('Q4')).toBeInTheDocument();
+    // Legend shows movies
+    expect(screen.getByText('Trại Giam Hạnh Phúc')).toBeInTheDocument();
+    expect(screen.getByText('Kumanthong')).toBeInTheDocument();
 
-    // Hover Q4 bar of first movie (index 3)
-    fireEvent.mouseEnter(rects[3]);
+    const rects = container.querySelectorAll('rect');
+    expect(rects.length).toBe(8); // 4 quarters * 2 movies
+
+    // Hover Q4 bar of first movie (quarter index 3, movie index 0 => 3 * 2 + 0 = 6)
+    fireEvent.mouseEnter(rects[6]);
     expect(screen.getByText(/513\.000/, { selector: 'strong' })).toBeInTheDocument();
   });
 

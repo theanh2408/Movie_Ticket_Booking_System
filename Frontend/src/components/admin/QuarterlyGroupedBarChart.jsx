@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { formatCurrencyVND } from '../../utils/adminFormatters';
 
-const QUARTER_SERIES = [
-  { key: 'q1', label: 'Q1', color: '#38bdf8' },
-  { key: 'q2', label: 'Q2', color: '#34d399' },
-  { key: 'q3', label: 'Q3', color: '#fbbf24' },
-  { key: 'q4', label: 'Q4', color: '#3b82f6' },
+const QUARTERS = [
+  { key: 'q1', label: 'Q1' },
+  { key: 'q2', label: 'Q2' },
+  { key: 'q3', label: 'Q3' },
+  { key: 'q4', label: 'Q4' },
+];
+
+const SERIES_COLORS = [
+  '#38bdf8',
+  '#34d399',
+  '#fbbf24',
+  '#3b82f6',
+  '#a78bfa',
+  '#f472b6',
 ];
 
 function formatAxisLabel(val) {
@@ -17,11 +26,6 @@ function formatAxisLabel(val) {
     return `${Math.round(val / 1_000)}k`;
   }
   return String(Math.round(val));
-}
-
-function truncateLabel(text, maxLen = 14) {
-  const s = String(text || '');
-  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 }
 
 export const QuarterlyGroupedBarChart = ({
@@ -53,19 +57,25 @@ export const QuarterlyGroupedBarChart = ({
   const padLeft = 44;
   const padRight = 16;
   const padTop = 20;
-  const padBottom = 42;
+  const padBottom = 36;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
-  const groupCount = Math.max(visibleRows.length, 1);
+  const groupCount = QUARTERS.length;
+  const seriesCount = Math.max(visibleRows.length, 1);
   const groupStep = plotW / groupCount;
-  const groupWidth = Math.min(84, groupStep * 0.72);
-  const barGap = 3;
-  const barWidth = Math.max(8, (groupWidth - barGap * 3) / 4);
+  const maxGroupWidth = Math.min(92, groupStep * 0.78);
+  const barGap = seriesCount > 4 ? 3 : 4;
+  const barWidth = Math.min(
+    24,
+    Math.max(8, (maxGroupWidth - barGap * Math.max(seriesCount - 1, 0)) / seriesCount)
+  );
+  const actualGroupWidth =
+    seriesCount * barWidth + Math.max(seriesCount - 1, 0) * barGap;
 
   return (
     <div className="rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 flex flex-col justify-between gap-4 h-full">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="space-y-2.5">
         <div>
           <h3 className="font-headline text-base font-bold text-white">
             {isTickets
@@ -73,25 +83,37 @@ export const QuarterlyGroupedBarChart = ({
               : `Biểu đồ Doanh thu theo Quý (${year})`}
           </h3>
           <p className="text-xs text-slate-400">
-            So sánh Q1 – Q4 theo {groupBy === 'cinema' ? 'Rạp' : 'Phim'}
+            So sánh theo {groupBy === 'cinema' ? 'Rạp' : 'Phim'} qua Q1 – Q4
             {isTickets ? ' (số vé)' : ''}
             {rows.length > 6 ? ` (Top 6/${rows.length})` : ''}
           </p>
         </div>
 
-        {/* Legend */}
-        <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-slate-300">
-          {QUARTER_SERIES.map((q) => (
-            <span key={q.key} className="inline-flex items-center gap-1.5">
-              <span
-                className="size-2.5 rounded-xs shrink-0"
-                style={{ backgroundColor: q.color }}
-                aria-hidden="true"
-              />
-              <span>{q.label}</span>
-            </span>
-          ))}
-        </div>
+        {/* Legend (Movies / Cinemas) */}
+        {visibleRows.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-semibold text-slate-300">
+            {visibleRows.map((row, idx) => {
+              const color = SERIES_COLORS[idx % SERIES_COLORS.length];
+              const isDimmed = hovered && hovered.rowIdx !== idx;
+              return (
+                <span
+                  key={`${row.itemId ?? 'legend'}-${idx}`}
+                  title={row.name}
+                  className={`inline-flex items-center gap-1.5 transition-opacity ${
+                    isDimmed ? 'opacity-45' : 'opacity-100'
+                  }`}
+                >
+                  <span
+                    className="size-2.5 rounded-xs shrink-0"
+                    style={{ backgroundColor: color }}
+                    aria-hidden="true"
+                  />
+                  <span className="max-w-[140px] truncate">{row.name}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -139,34 +161,35 @@ export const QuarterlyGroupedBarChart = ({
                 stroke="rgba(255,255,255,0.16)"
               />
 
-              {visibleRows.map((row, idx) => {
-                const groupCenter = padLeft + groupStep * idx + groupStep / 2;
-                const startX = groupCenter - groupWidth / 2;
+              {QUARTERS.map((q, qIdx) => {
+                const groupCenter = padLeft + groupStep * qIdx + groupStep / 2;
+                const startX = groupCenter - actualGroupWidth / 2;
 
                 return (
-                  <g key={`${row.itemId ?? 'row'}-${idx}`}>
-                    {QUARTER_SERIES.map((q, qIdx) => {
+                  <g key={q.key}>
+                    {visibleRows.map((row, rowIdx) => {
                       const val = Number(row[q.key] || 0);
                       const barH = val > 0 ? Math.max(3, (val / maxVal) * plotH) : 2;
-                      const x = startX + qIdx * (barWidth + barGap);
+                      const x = startX + rowIdx * (barWidth + barGap);
                       const y = padTop + plotH - barH;
+                      const color = SERIES_COLORS[rowIdx % SERIES_COLORS.length];
                       const isActive =
-                        hovered?.rowIdx === idx && hovered?.quarter === q.label;
+                        hovered?.rowIdx === rowIdx && hovered?.quarter === q.label;
 
                       return (
                         <rect
-                          key={q.key}
+                          key={`${q.key}-${row.itemId ?? 'row'}-${rowIdx}`}
                           x={x}
                           y={y}
                           width={barWidth}
                           height={barH}
                           rx={3}
-                          fill={q.color}
+                          fill={color}
                           fillOpacity={val > 0 ? (isActive ? 1 : 0.85) : 0.18}
                           className="transition-opacity cursor-pointer"
                           onMouseEnter={() =>
                             setHovered({
-                              rowIdx: idx,
+                              rowIdx,
                               name: row.name,
                               quarter: q.label,
                               value: val,
@@ -175,7 +198,7 @@ export const QuarterlyGroupedBarChart = ({
                           onMouseLeave={() => setHovered(null)}
                         >
                           <title>
-                            {row.name} · {q.label}: {formatValue(val)}
+                            {q.label} · {row.name}: {formatValue(val)}
                           </title>
                         </rect>
                       );
@@ -183,14 +206,13 @@ export const QuarterlyGroupedBarChart = ({
 
                     <text
                       x={groupCenter}
-                      y={padTop + plotH + 16}
+                      y={padTop + plotH + 18}
                       textAnchor="middle"
                       fill="#cbd5e1"
-                      fontSize="10"
+                      fontSize="11"
                       fontWeight="600"
                     >
-                      <title>{row.name}</title>
-                      {truncateLabel(row.name, visibleRows.length <= 3 ? 18 : 11)}
+                      {q.label}
                     </text>
                   </g>
                 );
@@ -201,14 +223,14 @@ export const QuarterlyGroupedBarChart = ({
           <div className="min-h-[20px] flex items-center justify-between text-[11px] text-slate-400">
             {hovered ? (
               <span>
-                <strong className="text-white">{hovered.name}</strong> · {hovered.quarter}:{' '}
+                <strong className="text-white">{hovered.quarter}</strong> · {hovered.name}:{' '}
                 <strong className="text-secondary">{formatValue(hovered.value)}</strong>
               </span>
             ) : (
               <span>
                 {isTickets
-                  ? 'Di chuột lên từng cột để xem số vé bán chi tiết của từng quý.'
-                  : 'Di chuột lên từng cột để xem doanh thu chi tiết của từng quý.'}
+                  ? `Di chuột lên từng cột để xem số vé bán chi tiết theo ${groupBy === 'cinema' ? 'rạp' : 'phim'} trong từng quý.`
+                  : `Di chuột lên từng cột để xem doanh thu chi tiết theo ${groupBy === 'cinema' ? 'rạp' : 'phim'} trong từng quý.`}
               </span>
             )}
           </div>
