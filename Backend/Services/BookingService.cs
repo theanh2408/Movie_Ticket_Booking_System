@@ -24,6 +24,8 @@ public interface IBookingService
         bool? hasVoucher,
         PageQuery paging,
         CancellationToken ct = default);
+    Task<PagedResult<BookingListItemDto>> GetByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default);
+    Task<PagedResult<BookingListItemDto>> GetByStaffUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default);
     Task<BookingDetailDto> GetAsync(int id, CancellationToken ct = default);
     Task<BookingDetailDto> RefundAsync(int id, CancellationToken ct = default);
 }
@@ -71,6 +73,31 @@ public class BookingService : IBookingService
             HasVoucher: hasVoucher);
 
         var (items, total) = await _repo.SearchAsync(criteria, paging, ct: ct);
+        return await ToPagedListItemsAsync(items, total, paging, ct);
+    }
+
+    public async Task<PagedResult<BookingListItemDto>> GetByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default)
+    {
+        var criteria = new BookingSearchCriteria(CustomerUserId: userId);
+        var (items, total) = await _repo.SearchAsync(criteria, paging, ct: ct);
+        return await ToPagedListItemsAsync(items, total, paging, ct);
+    }
+
+    public async Task<PagedResult<BookingListItemDto>> GetByStaffUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default)
+    {
+        var criteria = new BookingSearchCriteria(
+            CinemaId: _current.ScopeCinemaId(),
+            StaffUserId: userId);
+        var (items, total) = await _repo.SearchAsync(criteria, paging, ct: ct);
+        return await ToPagedListItemsAsync(items, total, paging, ct);
+    }
+
+    private async Task<PagedResult<BookingListItemDto>> ToPagedListItemsAsync(
+        List<Booking> items,
+        int total,
+        PageQuery paging,
+        CancellationToken ct)
+    {
         var summaries = await _repo.GetSummariesAsync(items.Select(b => b.BookingId), ct);
         var dtos = items.Select(b =>
         {

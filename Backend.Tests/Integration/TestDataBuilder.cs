@@ -179,7 +179,10 @@ public static class TestDataBuilder
         string discountType = DiscountTypes.Percent,
         decimal discountValue = 20m,
         decimal? maxDiscount = 50_000m,
-        int maxUses = 10)
+        int maxUses = 10,
+        bool isStackable = false,
+        int? maxUsesPerCustomer = null,
+        DateTime? expiresAt = null)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         var promo = new Promotion
@@ -188,7 +191,7 @@ public static class TestDataBuilder
             StartDate = today.AddDays(-1),
             EndDate = today.AddDays(30),
             IsActive = true,
-            IsStackable = false
+            IsStackable = isStackable
         };
         var rule = new PromotionRule
         {
@@ -202,8 +205,9 @@ public static class TestDataBuilder
             Code = code.ToUpperInvariant(),
             Promotion = promo,
             MaxUses = maxUses,
+            MaxUsesPerCustomer = maxUsesPerCustomer,
             UsedCount = 0,
-            ExpiresAt = DateTime.UtcNow.AddDays(30),
+            ExpiresAt = expiresAt ?? DateTime.UtcNow.AddDays(30),
             IsActive = true
         };
         promo.Rules.Add(rule);

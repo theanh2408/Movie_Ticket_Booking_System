@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormModal } from '../FormModal';
 import { FormField } from '../FormField';
 import { PosStepper } from '../PosStepper';
@@ -44,16 +44,18 @@ export const PosBookingTab = ({
 
       const custItems = Array.isArray(custRes?.items) ? custRes.items : [];
       setCustomersList(
-        custItems.map((c) => ({
-          CustomerID: c.userId,
-          UserID: c.userId,
-          account: {
+        custItems
+          .filter((c) => c.customerId != null)
+          .map((c) => ({
+            CustomerID: c.customerId,
             UserID: c.userId,
-            FullName: c.fullName || '',
-            Phone: c.phone || '',
-            Email: c.email || '',
-          },
-        }))
+            account: {
+              UserID: c.userId,
+              FullName: c.fullName || '',
+              Phone: c.phone || '',
+              Email: c.email || '',
+            },
+          }))
       );
 
       const rawSt = Array.isArray(showtimesRes?.items)
@@ -173,17 +175,28 @@ export const PosBookingTab = ({
     [dateShowtimes, posShowtimeId]
   );
 
+  const MAX_VOUCHERS_PER_ORDER = 5;
+
   const [selectedSsIds, setSelectedSsIds] = useState([]);
   const [seatError, setSeatError] = useState('');
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(0);
+  const [customerMode, setCustomerMode] = useState('walkin'); // 'walkin' | 'member'
   const [customerPhoneQuery, setCustomerPhoneQuery] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [customerSearchResults, setCustomerSearchResults] = useState([]);
+  const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
+  const [hasSearchedCustomer, setHasSearchedCustomer] = useState(false);
   const [promoCodeInput, setPromoCodeInput] = useState('');
-  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [appliedVouchers, setAppliedVouchers] = useState([]);
+  const [posDiscount, setPosDiscount] = useState(0);
+  const [isValidatingPromo, setIsValidatingPromo] = useState(false);
   const [promoError, setPromoError] = useState('');
+  const [promoWarning, setPromoWarning] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [cashReceived, setCashReceived] = useState('');
   const [lastPosError, setLastPosError] = useState('');
+  const lastValidatedContextRef = useRef('');
 
   // Quick Add Customer Modal
   const [quickCustOpen, setQuickCustOpen] = useState(false);
@@ -197,7 +210,11 @@ export const PosBookingTab = ({
       setHoldSecondsLeft((sec) => {
         if (sec <= 1) {
           setSelectedSsIds([]);
-          setAppliedPromo(null);
+          setAppliedVouchers([]);
+          setPosDiscount(0);
+          setPromoError('');
+          setPromoWarning('');
+          lastValidatedContextRef.current = '';
           warning('Đã hết thời gian giữ ghế tạm thời (10 phút). Vui lòng chọn lại ghế.');
           return 0;
         }
@@ -324,21 +341,10 @@ export const PosBookingTab = ({
       .sort((a, b) => b.estimatedDiscount - a.estimatedDiscount);
   }, [activePromotions, activePosShowtime, posSubTotal, promoNowMs, selectedSeatObjects.length]);
 
-  const appliedPromoCheck = useMemo(() => {
-    if (!appliedPromo) return null;
-    if (selectedSeatObjects.length === 0) {
-      return { ok: false, message: 'Chưa có ghế nào được chọn để áp dụng khuyến mãi.' };
-    }
-    return {
-      ok: true,
-      discountAmount: appliedPromo.discountAmount,
-      promotion: appliedPromo.promotion,
-    };
-  }, [appliedPromo, selectedSeatObjects.length]);
-
-  const posDiscount = appliedPromoCheck?.ok ? appliedPromoCheck.discountAmount : 0;
-  const appliedPromoWarning =
-    appliedPromo && appliedPromoCheck && !appliedPromoCheck.ok ? appliedPromoCheck.message : '';
+  const appliedPromoCodes = useMemo(
+    () => appliedVouchers.map((v) => v.code),
+    [appliedVouchers]
+  );
 
   const posTotalAmount = Math.max(0, posSubTotal - posDiscount);
 
@@ -353,29 +359,129 @@ export const PosBookingTab = ({
     numericCash !== null &&
     numericCash < posTotalAmount;
 
-  const matchingCustomers = useMemo(() => {
-    const q = customerPhoneQuery.trim().toLowerCase();
-    return customersList.filter((c) => {
-      if (!c.account) return false;
-      if (!q) return true;
-      return (
-        String(c.account.Phone || '').includes(q) ||
-        String(c.account.FullName || '').toLowerCase().includes(q)
+  const runCustomerSearch = useCallback(async (rawQuery) => {
+    const q = String(rawQuery || '').trim();
+    if (!q) {
+      setCustomerSearchResults([]);
+      setHasSearchedCustomer(false);
+      setCustomerSearchLoading(false);
+      return;
+    }
+    setCustomerSearchLoading(true);
+    try {
+      const res = await adminApi.getCustomers({
+        keyword: q,
+        status: 'Active',
+        page: 1,
+        pageSize: 20,
+      });
+      const items = Array.isArray(res?.items) ? res.items : [];
+      const normalized = items
+        .filter((c) => c.customerId != null)
+        .map((c) => ({
+          CustomerID: c.customerId,
+          UserID: c.userId,
+          account: {
+            UserID: c.userId,
+            FullName: c.fullName || '',
+            Phone: c.phone || '',
+            Email: c.email || '',
+          },
+        }));
+      setCustomerSearchResults(normalized);
+      setHasSearchedCustomer(true);
+    } catch {
+      const lower = q.toLowerCase();
+      const fallback = customersList.filter(
+        (c) =>
+          String(c.account?.Phone || '').includes(q) ||
+          String(c.account?.FullName || '').toLowerCase().includes(lower)
       );
-    });
-  }, [customerPhoneQuery, customersList]);
+      setCustomerSearchResults(fallback);
+      setHasSearchedCustomer(true);
+    } finally {
+      setCustomerSearchLoading(false);
+    }
+  }, [customersList]);
 
-  const activeCustomerObj = useMemo(
-    () => matchingCustomers.find((c) => c.CustomerID === selectedCustomerId) || null,
-    [matchingCustomers, selectedCustomerId]
-  );
+  useEffect(() => {
+    if (customerMode !== 'member') return undefined;
+    const q = customerPhoneQuery.trim();
+    if (!q) return undefined;
+    const timer = setTimeout(() => {
+      runCustomerSearch(q);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [customerMode, customerPhoneQuery, runCustomerSearch]);
+
+  const handleCustomerModeChange = (nextMode) => {
+    setCustomerMode(nextMode);
+    setLastPosError('');
+    if (nextMode === 'walkin') {
+      setSelectedCustomerId(null);
+      setSelectedCustomer(null);
+      setCustomerPhoneQuery('');
+      setCustomerSearchResults([]);
+      setHasSearchedCustomer(false);
+      setCustomerSearchLoading(false);
+    }
+  };
+
+  const handleCustomerPhoneQueryChange = (val) => {
+    setCustomerPhoneQuery(val);
+    setLastPosError('');
+    if (!String(val || '').trim()) {
+      setCustomerSearchResults([]);
+      setHasSearchedCustomer(false);
+      setCustomerSearchLoading(false);
+    }
+  };
+
+  const handleSelectCustomer = (customerObjOrId) => {
+    setLastPosError('');
+    if (!customerObjOrId) {
+      setSelectedCustomerId(null);
+      setSelectedCustomer(null);
+      return;
+    }
+    if (typeof customerObjOrId === 'object') {
+      setCustomerMode('member');
+      setSelectedCustomerId(customerObjOrId.CustomerID);
+      setSelectedCustomer(customerObjOrId);
+      return;
+    }
+    const id = Number(customerObjOrId);
+    const found =
+      customerSearchResults.find((c) => c.CustomerID === id) ||
+      customersList.find((c) => c.CustomerID === id) ||
+      null;
+    setSelectedCustomerId(id);
+    setSelectedCustomer(found);
+  };
+
+  const matchingCustomers = customerSearchResults;
+
+  const activeCustomerObj = useMemo(() => {
+    if (customerMode !== 'member' || !selectedCustomerId) return null;
+    if (selectedCustomer && selectedCustomer.CustomerID === selectedCustomerId) {
+      return selectedCustomer;
+    }
+    return (
+      customerSearchResults.find((c) => c.CustomerID === selectedCustomerId) ||
+      customersList.find((c) => c.CustomerID === selectedCustomerId) ||
+      null
+    );
+  }, [customerMode, customerSearchResults, customersList, selectedCustomer, selectedCustomerId]);
 
   const resetSeatAndPromoState = (clearPromoText = false) => {
     setSelectedSsIds([]);
     setSeatError('');
     setHoldSecondsLeft(0);
-    setAppliedPromo(null);
+    setAppliedVouchers([]);
+    setPosDiscount(0);
     setPromoError('');
+    setPromoWarning('');
+    lastValidatedContextRef.current = '';
     if (clearPromoText) setPromoCodeInput('');
     setCashReceived('');
     setLastPosError('');
@@ -449,52 +555,232 @@ export const PosBookingTab = ({
     setSelectedSsIds([]);
     setSeatError('');
     setHoldSecondsLeft(0);
+    setAppliedVouchers([]);
+    setPosDiscount(0);
+    setPromoError('');
+    setPromoWarning('');
+    lastValidatedContextRef.current = '';
     setCashReceived('');
     setLastPosError('');
   };
 
+  const validateVoucherSet = useCallback(
+    async (
+      codesList,
+      {
+        orderAmount = posSubTotal,
+        ticketCount = selectedSeatObjects.length,
+        showtimeId = activePosShowtime?.ShowtimeID || null,
+        customerId = selectedCustomerId || null,
+        showSuccessToast = false,
+        addedCode = null,
+        clearOnError = false,
+      } = {}
+    ) => {
+      const normalized = (Array.isArray(codesList) ? codesList : [codesList])
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter(Boolean);
+
+      if (normalized.length === 0) {
+        setAppliedVouchers([]);
+        setPosDiscount(0);
+        setPromoError('');
+        setPromoWarning('');
+        lastValidatedContextRef.current = '';
+        return true;
+      }
+
+      if (ticketCount <= 0 || orderAmount <= 0) {
+        setAppliedVouchers([]);
+        setPosDiscount(0);
+        lastValidatedContextRef.current = '';
+        if (!clearOnError) {
+          setPromoError('Vui lòng chọn ít nhất 1 ghế trước khi áp mã khuyến mãi.');
+        }
+        return false;
+      }
+
+      if (normalized.length > MAX_VOUCHERS_PER_ORDER) {
+        const msg = `Chỉ được áp dụng tối đa ${MAX_VOUCHERS_PER_ORDER} mã voucher cho một đơn đặt vé.`;
+        setPromoError(msg);
+        toastError(msg, 'Vượt giới hạn voucher');
+        return false;
+      }
+
+      setIsValidatingPromo(true);
+      setPromoError('');
+      try {
+        const res = await adminApi.validatePromotion({
+          codes: normalized,
+          orderAmount,
+          ticketCount,
+          showtimeId,
+          customerId,
+        });
+
+        const nextApplied =
+          Array.isArray(res?.appliedVouchers) && res.appliedVouchers.length > 0
+            ? res.appliedVouchers.map((v) => ({
+                voucherId: v.voucherId,
+                promotionId: v.promotionId,
+                promotionName: v.promotionName || '',
+                code: String(v.code || '').toUpperCase(),
+                isStackable: Boolean(v.isStackable),
+                discountAmount: Number(v.discountAmount || 0),
+              }))
+            : [
+                {
+                  voucherId: res?.voucherId,
+                  promotionId: res?.promotionId,
+                  promotionName: res?.promotionName || '',
+                  code: String(res?.code || normalized[0]).toUpperCase(),
+                  isStackable: Boolean(res?.isStackable),
+                  discountAmount: Number(res?.discountAmount || 0),
+                },
+              ];
+
+        const totalDisc = Number(res?.discountAmount || 0);
+        setAppliedVouchers(nextApplied);
+        setPosDiscount(totalDisc);
+        setPromoWarning('');
+        setPromoCodeInput('');
+        lastValidatedContextRef.current = `${orderAmount}|${ticketCount}|${customerId ?? ''}|${showtimeId ?? ''}`;
+
+        if (showSuccessToast) {
+          if (nextApplied.length > 1) {
+            success(
+              `Đã áp dụng ${addedCode || nextApplied[nextApplied.length - 1].code} (${nextApplied.length} mã, tổng giảm -${formatCurrencyVND(totalDisc)}).`
+            );
+          } else {
+            success(`Đã áp dụng voucher ${nextApplied[0].code} (-${formatCurrencyVND(totalDisc)}).`);
+          }
+        }
+        return true;
+      } catch (err) {
+        const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ.');
+        if (clearOnError) {
+          setAppliedVouchers([]);
+          setPosDiscount(0);
+          setPromoWarning(msg);
+          lastValidatedContextRef.current = '';
+          warning(msg);
+        } else {
+          setPromoError(msg);
+          toastError(msg, 'Không thể áp dụng mã');
+        }
+        return false;
+      } finally {
+        setIsValidatingPromo(false);
+      }
+    },
+    [
+      activePosShowtime?.ShowtimeID,
+      posSubTotal,
+      selectedCustomerId,
+      selectedSeatObjects.length,
+      success,
+      toastError,
+      warning,
+    ]
+  );
+
+  // Tự động kiểm tra lại danh sách voucher khi thay đổi ghế hoặc khách hàng
+  useEffect(() => {
+    if (appliedVouchers.length === 0) return undefined;
+    if (selectedSeatObjects.length === 0 || posSubTotal <= 0) {
+      const id = setTimeout(() => {
+        setAppliedVouchers([]);
+        setPosDiscount(0);
+        setPromoWarning('');
+        lastValidatedContextRef.current = '';
+      }, 0);
+      return () => clearTimeout(id);
+    }
+
+    const currentSig = `${posSubTotal}|${selectedSeatObjects.length}|${selectedCustomerId ?? ''}|${activePosShowtime?.ShowtimeID ?? ''}`;
+    if (lastValidatedContextRef.current === currentSig) return undefined;
+
+    validateVoucherSet(appliedPromoCodes, {
+      orderAmount: posSubTotal,
+      ticketCount: selectedSeatObjects.length,
+      showtimeId: activePosShowtime?.ShowtimeID || null,
+      customerId: selectedCustomerId || null,
+      clearOnError: true,
+    });
+    return undefined;
+  }, [
+    activePosShowtime?.ShowtimeID,
+    appliedPromoCodes,
+    appliedVouchers.length,
+    posSubTotal,
+    selectedCustomerId,
+    selectedSeatObjects.length,
+    validateVoucherSet,
+  ]);
+
   const handleApplyPromo = async (overrideCode) => {
     setPromoError('');
+    setPromoWarning('');
     const targetCode = (typeof overrideCode === 'string' ? overrideCode : promoCodeInput).trim().toUpperCase();
     if (!targetCode) {
       setPromoError('Vui lòng nhập mã khuyến mãi.');
       return;
     }
-    if (typeof overrideCode === 'string') {
-      setPromoCodeInput(targetCode);
-    }
     if (selectedSsIds.length === 0) {
       setPromoError('Vui lòng chọn ít nhất 1 ghế trước khi áp mã khuyến mãi.');
       return;
     }
-    try {
-      const res = await adminApi.validatePromotion({
-        code: targetCode,
-        orderAmount: posSubTotal,
-        ticketCount: selectedSeatObjects.length,
-        showtimeId: activePosShowtime?.ShowtimeID || null,
-        customerId: selectedCustomerId || null,
-      });
-      setAppliedPromo({
-        promotion: { Code: res.code || promoCodeInput.trim().toUpperCase(), PromotionName: res.promotionName },
-        discountAmount: Number(res.discountAmount || 0),
-      });
-      success(`Đã áp dụng voucher ${res.code} (-${formatCurrencyVND(res.discountAmount)}).`);
-    } catch (err) {
-      const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ.');
-      setAppliedPromo(null);
+    if (appliedPromoCodes.includes(targetCode)) {
+      const msg = `Mã "${targetCode}" đã được áp dụng cho đơn này.`;
       setPromoError(msg);
-      toastError(msg, 'Không thể áp dụng mã');
+      warning(msg);
+      return;
     }
+    if (appliedVouchers.length >= MAX_VOUCHERS_PER_ORDER) {
+      const msg = `Chỉ được áp dụng tối đa ${MAX_VOUCHERS_PER_ORDER} mã voucher cho một đơn đặt vé.`;
+      setPromoError(msg);
+      toastError(msg, 'Vượt giới hạn voucher');
+      return;
+    }
+
+    await validateVoucherSet([...appliedPromoCodes, targetCode], {
+      showSuccessToast: true,
+      addedCode: targetCode,
+    });
   };
 
-  const handleRemovePromo = () => {
-    setAppliedPromo(null);
+  const handleRemovePromo = async (codeToRemove) => {
+    if (!codeToRemove) {
+      setAppliedVouchers([]);
+      setPosDiscount(0);
+      setPromoError('');
+      setPromoWarning('');
+      lastValidatedContextRef.current = '';
+      return;
+    }
+    const upper = String(codeToRemove).trim().toUpperCase();
+    const remaining = appliedPromoCodes.filter((c) => c !== upper);
+    await validateVoucherSet(remaining, { clearOnError: true });
+  };
+
+  const handleRemoveAllPromos = () => {
+    setAppliedVouchers([]);
+    setPosDiscount(0);
+    setPromoCodeInput('');
     setPromoError('');
+    setPromoWarning('');
+    lastValidatedContextRef.current = '';
   };
 
   const handleCheckoutPos = async () => {
     if (!activePosShowtime || selectedSsIds.length === 0) return;
+    if (customerMode === 'member' && !selectedCustomerId) {
+      const msg =
+        'Vui lòng tìm kiếm và chọn tài khoản khách hàng trước khi thanh toán, hoặc chọn Khách vãng lai.';
+      setLastPosError(msg);
+      toastError(msg, 'Chưa chọn khách hàng');
+      return;
+    }
     if (isCashInsufficient) {
       const msg = 'Số tiền khách đưa chưa đủ để thanh toán hóa đơn.';
       setLastPosError(msg);
@@ -504,22 +790,34 @@ export const PosBookingTab = ({
 
     setLastPosError('');
     try {
+      const effectiveCustomerId = customerMode === 'member' ? selectedCustomerId : null;
       const res = await adminApi.createCounterBooking({
         showtimeId: activePosShowtime.ShowtimeID,
         seatIds: selectedSeatObjects.map((s) => s.SeatID),
-        customerId: selectedCustomerId || null,
-        promotionCode: appliedPromoCheck?.ok ? appliedPromo.promotion.Code : null,
+        customerId: effectiveCustomerId,
+        promotionCode: appliedPromoCodes[0] || null,
+        promotionCodes: appliedPromoCodes.length > 0 ? appliedPromoCodes : null,
         paymentMethod: paymentMethod === 'CASH' ? 'Cash' : paymentMethod,
       });
 
       success('Thanh toán tại quầy & xuất vé thành công!');
+      const printedCustomerAccount = activeCustomerObj?.account || null;
       setSelectedSsIds([]);
       setSeatError('');
       setHoldSecondsLeft(0);
-      setAppliedPromo(null);
+      setAppliedVouchers([]);
+      setPosDiscount(0);
       setPromoCodeInput('');
       setPromoError('');
+      setPromoWarning('');
+      lastValidatedContextRef.current = '';
       setCashReceived('');
+      setCustomerMode('walkin');
+      setSelectedCustomerId(null);
+      setSelectedCustomer(null);
+      setCustomerPhoneQuery('');
+      setCustomerSearchResults([]);
+      setHasSearchedCustomer(false);
 
       const b = res.booking || {};
       onPrintBundle({
@@ -550,7 +848,7 @@ export const PosBookingTab = ({
         movie: { Title: b.movieTitle || activePosShowtime.movieTitle },
         room: { RoomName: b.roomName || activePosShowtime.roomName },
         cinema: { CinemaName: b.cinemaName || activePosShowtime.cinemaName },
-        customerAccount: activeCustomerObj?.account || null,
+        customerAccount: printedCustomerAccount,
       });
 
       await Promise.all([loadPosSeats(activePosShowtime.ShowtimeID), loadPosCatalogs()]);
@@ -581,8 +879,25 @@ export const PosBookingTab = ({
         role: 'Customer',
       });
       await loadPosCatalogs();
-      setSelectedCustomerId(created.userId);
-      setCustomerPhoneQuery(quickCustForm.Phone);
+      const createdCustomerId = created.customerId ?? null;
+      const createdObj = createdCustomerId
+        ? {
+            CustomerID: createdCustomerId,
+            UserID: created.userId,
+            account: {
+              UserID: created.userId,
+              FullName: created.fullName || quickCustForm.FullName.trim(),
+              Phone: created.phone || quickCustForm.Phone.trim(),
+              Email: created.email || quickCustForm.Email.trim(),
+            },
+          }
+        : null;
+      setCustomerMode('member');
+      setSelectedCustomerId(createdCustomerId);
+      setSelectedCustomer(createdObj);
+      setCustomerPhoneQuery(created.phone || quickCustForm.Phone.trim());
+      setCustomerSearchResults(createdObj ? [createdObj] : []);
+      setHasSearchedCustomer(Boolean(createdObj));
       setQuickCustOpen(false);
       setQuickCustForm({ FullName: '', Phone: '', Email: '' });
       success('Đã tạo hồ sơ khách hàng và gắn vào đơn POS.');
@@ -598,8 +913,13 @@ export const PosBookingTab = ({
           hasMovie={Boolean(effectiveMovieId)}
           hasShowtime={Boolean(activePosShowtime)}
           hasSeats={selectedSeatObjects.length > 0}
-          hasPromo={Boolean(appliedPromo && !appliedPromoWarning)}
-          canCheckout={Boolean(activePosShowtime) && selectedSeatObjects.length > 0 && !isCashInsufficient}
+          hasPromo={appliedVouchers.length > 0}
+          canCheckout={
+            Boolean(activePosShowtime) &&
+            selectedSeatObjects.length > 0 &&
+            !isCashInsufficient &&
+            (customerMode === 'walkin' || Boolean(selectedCustomerId))
+          }
         />
       </div>
 
@@ -622,11 +942,17 @@ export const PosBookingTab = ({
         onClearSeats={handleClearPosSeats}
         seatError={seatError}
         holdSecondsLeft={holdSecondsLeft}
+        customerMode={customerMode}
+        onCustomerModeChange={handleCustomerModeChange}
         customerPhoneQuery={customerPhoneQuery}
-        onCustomerPhoneQueryChange={setCustomerPhoneQuery}
+        onCustomerPhoneQueryChange={handleCustomerPhoneQueryChange}
+        onSearchCustomer={() => runCustomerSearch(customerPhoneQuery)}
+        customerSearchLoading={customerSearchLoading}
+        hasSearchedCustomer={hasSearchedCustomer}
         matchingCustomers={matchingCustomers}
         selectedCustomerId={selectedCustomerId}
-        onSelectCustomer={setSelectedCustomerId}
+        selectedCustomer={activeCustomerObj}
+        onSelectCustomer={handleSelectCustomer}
         onOpenQuickCustomer={() => setQuickCustOpen(true)}
         promoCodeInput={promoCodeInput}
         onPromoCodeInputChange={(val) => {
@@ -635,9 +961,12 @@ export const PosBookingTab = ({
         }}
         eligiblePromotions={eligiblePromotions}
         onApplyPromo={handleApplyPromo}
-        appliedPromo={appliedPromo}
-        appliedPromoWarning={appliedPromoWarning}
+        appliedVouchers={appliedVouchers}
+        maxVouchers={MAX_VOUCHERS_PER_ORDER}
+        isValidatingPromo={isValidatingPromo}
+        appliedPromoWarning={promoWarning}
         onRemovePromo={handleRemovePromo}
+        onRemoveAllPromos={handleRemoveAllPromos}
         promoError={promoError}
         paymentMethod={paymentMethod}
         onPaymentMethodChange={(nextMethod) => {

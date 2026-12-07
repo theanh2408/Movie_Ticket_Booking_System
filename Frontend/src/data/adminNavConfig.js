@@ -25,7 +25,7 @@ export const ADMIN_NAV_ITEMS = [
     label: 'Quản lý Phim',
     shortLabel: 'Phim',
     icon: 'movie',
-    allowedRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+    allowedRoles: ['ADMIN', 'MANAGER'],
   },
   {
     path: '/admin/rooms',

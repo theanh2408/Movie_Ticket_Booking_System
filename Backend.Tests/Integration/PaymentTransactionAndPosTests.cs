@@ -483,4 +483,213 @@ public class PaymentTransactionAndPosTests
             Assert.Equal(1, v.UsedCount);
         });
     }
+
+    // ==================== Multi-Voucher Synchronization (POS <-> Online) ====================
+
+    [Fact]
+    public async Task CounterBooking_WithTwoStackableVouchers_MatchesOnlineDiscountAndRecordsAllVoucherUsages()
+    {
+        await _fx.ResetDatabaseAsync();
+        var (graph, staffAcc, custAcc, cust, v1, v2) = await _fx.ExecuteDbAsync(async db =>
+        {
+            var g = await TestDataBuilder.SeedShowtimeAsync(db, seatCount: 6, basePrice: 100_000m);
+            var (sa, _) = await TestDataBuilder.SeedStaffAsync(db, "pos-stack2@test.local", g.Cinema.CinemaId);
+            var (ca, c) = await TestDataBuilder.SeedCustomerAsync(db, "online-stack2@test.local");
+            var (_, _, voucher1) = await TestDataBuilder.SeedVoucherAsync(db, "STACK10P", DiscountTypes.Percent, 10m, 50_000m, maxUses: 10, isStackable: true);
+            var (_, _, voucher2) = await TestDataBuilder.SeedVoucherAsync(db, "STACK15K", DiscountTypes.Fixed, 15_000m, null, maxUses: 10, isStackable: true);
+            return (g, sa, ca, c, voucher1, voucher2);
+        });
+
+        // 1. Validate via /api/promotions/validate (used by POS preview)
+        using var staffClient = _fx.CreateAuthenticatedClient(staffAcc, graph.Cinema.CinemaId);
+        var valRes = await staffClient.PostAsJsonAsync("/api/promotions/validate", new ApplyPromotionDto
+        {
+            Codes = [v1.Code, v2.Code],
+            OrderAmount = 200_000m,
+            TicketCount = 2,
+            ShowtimeId = graph.Showtime.ShowtimeId
+        });
+        Assert.Equal(HttpStatusCode.OK, valRes.StatusCode);
+        var valBody = await ReadJsonAsync(valRes);
+        Assert.Equal(35_000m, valBody.GetProperty("discountAmount").GetDecimal());
+        Assert.Equal(165_000m, valBody.GetProperty("finalAmount").GetDecimal());
+        Assert.Equal(2, valBody.GetProperty("appliedVouchers").GetArrayLength());
+
+        // 2. Compare with Online /promotion/preview on identical 2-seat order (200,000 VND)
+        using var custClient = _fx.CreateAuthenticatedClient(custAcc);
+        var onlineBookingId = await HoldSeatsAsync(custClient, cust.CustomerId, graph.Showtime.ShowtimeId, [graph.Seats[4].SeatId, graph.Seats[5].SeatId]);
+        var previewRes = await custClient.PostAsJsonAsync($"/api/customers/{cust.CustomerId}/bookings/{onlineBookingId}/promotion/preview", new
+        {
+            codes = new[] { v1.Code, v2.Code }
+        });
+        Assert.Equal(HttpStatusCode.OK, previewRes.StatusCode);
+        var previewData = (await ReadJsonAsync(previewRes)).GetProperty("data");
+        Assert.Equal(35_000m, previewData.GetProperty("discountAmount").GetDecimal());
+        Assert.Equal(165_000m, previewData.GetProperty("totalAmount").GetDecimal());
+
+        // 3. Create POS order with the 2 stackable vouchers
+        var posRes = await staffClient.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[0].SeatId, graph.Seats[1].SeatId],
+            PromotionCodes = [v1.Code, v2.Code],
+            PaymentMethod = PaymentMethods.Cash
+        });
+        Assert.Equal(HttpStatusCode.Created, posRes.StatusCode);
+
+        await _fx.ExecuteDbAsync(async db =>
+        {
+            var posBooking = await db.Bookings
+                .Include(b => b.VoucherUsages)
+                .SingleAsync(b => b.Status == BookingStatus.Confirmed);
+
+            Assert.Equal(200_000m, posBooking.SubTotal);
+            Assert.Equal(35_000m, posBooking.DiscountAmount);
+            Assert.Equal(165_000m, posBooking.TotalAmount);
+            Assert.Equal(2, posBooking.VoucherUsages.Count);
+            Assert.Equal(20_000m, posBooking.VoucherUsages.Single(u => u.VoucherId == v1.VoucherId).DiscountAmount);
+            Assert.Equal(15_000m, posBooking.VoucherUsages.Single(u => u.VoucherId == v2.VoucherId).DiscountAmount);
+
+            Assert.Equal(1, (await db.Vouchers.SingleAsync(x => x.VoucherId == v1.VoucherId)).UsedCount);
+            Assert.Equal(1, (await db.Vouchers.SingleAsync(x => x.VoucherId == v2.VoucherId)).UsedCount);
+        });
+    }
+
+    [Fact]
+    public async Task CounterBooking_WithFiveStackableVouchers_Succeeds_AndSixVouchersIsRejected()
+    {
+        await _fx.ResetDatabaseAsync();
+        var (graph, staffAcc, codes) = await _fx.ExecuteDbAsync(async db =>
+        {
+            var g = await TestDataBuilder.SeedShowtimeAsync(db, seatCount: 6, basePrice: 100_000m);
+            var (sa, _) = await TestDataBuilder.SeedStaffAsync(db, "pos-stack5@test.local", g.Cinema.CinemaId);
+            var list = new List<string>();
+            for (var i = 1; i <= 6; i++)
+            {
+                var (_, _, v) = await TestDataBuilder.SeedVoucherAsync(db, $"STK{i}", DiscountTypes.Fixed, 10_000m, null, maxUses: 10, isStackable: true);
+                list.Add(v.Code);
+            }
+            return (g, sa, list);
+        });
+
+        using var staffClient = _fx.CreateAuthenticatedClient(staffAcc, graph.Cinema.CinemaId);
+
+        // 6 vouchers -> rejected (400 BadRequest)
+        var res6 = await staffClient.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[0].SeatId],
+            PromotionCodes = codes,
+            PaymentMethod = PaymentMethods.Cash
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, res6.StatusCode);
+
+        // 5 vouchers -> succeeds (5 * 10,000 = 50,000 discount)
+        var res5 = await staffClient.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[0].SeatId],
+            PromotionCodes = codes.Take(5).ToList(),
+            PaymentMethod = PaymentMethods.Cash
+        });
+        Assert.Equal(HttpStatusCode.Created, res5.StatusCode);
+
+        await _fx.ExecuteDbAsync(async db =>
+        {
+            var booking = await db.Bookings.Include(b => b.VoucherUsages).SingleAsync();
+            Assert.Equal(100_000m, booking.SubTotal);
+            Assert.Equal(50_000m, booking.DiscountAmount);
+            Assert.Equal(50_000m, booking.TotalAmount);
+            Assert.Equal(5, booking.VoucherUsages.Count);
+        });
+    }
+
+    [Fact]
+    public async Task CounterBooking_NonStackableOrExpiredVoucher_RejectsAndLeavesNoPartialUsage()
+    {
+        await _fx.ResetDatabaseAsync();
+        var (graph, staffAcc, stackable, nonStackable, expired) = await _fx.ExecuteDbAsync(async db =>
+        {
+            var g = await TestDataBuilder.SeedShowtimeAsync(db, seatCount: 6, basePrice: 100_000m);
+            var (sa, _) = await TestDataBuilder.SeedStaffAsync(db, "pos-invalid@test.local", g.Cinema.CinemaId);
+            var (_, _, s) = await TestDataBuilder.SeedVoucherAsync(db, "OKSTK", DiscountTypes.Fixed, 10_000m, null, maxUses: 5, isStackable: true);
+            var (_, _, ns) = await TestDataBuilder.SeedVoucherAsync(db, "NOSTK", DiscountTypes.Fixed, 10_000m, null, maxUses: 5, isStackable: false);
+            var (_, _, exp) = await TestDataBuilder.SeedVoucherAsync(db, "EXPSTK", DiscountTypes.Fixed, 10_000m, null, maxUses: 5, isStackable: true, expiresAt: DateTime.UtcNow.AddDays(-1));
+            return (g, sa, s, ns, exp);
+        });
+
+        using var staffClient = _fx.CreateAuthenticatedClient(staffAcc, graph.Cinema.CinemaId);
+
+        // Non-stackable combination -> 409 Conflict
+        var nonStackRes = await staffClient.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[0].SeatId],
+            PromotionCodes = [stackable.Code, nonStackable.Code],
+            PaymentMethod = PaymentMethods.Cash
+        });
+        Assert.Equal(HttpStatusCode.Conflict, nonStackRes.StatusCode);
+
+        // Expired voucher in list -> 400 BadRequest
+        var expRes = await staffClient.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[0].SeatId],
+            PromotionCodes = [stackable.Code, expired.Code],
+            PaymentMethod = PaymentMethods.Cash
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, expRes.StatusCode);
+
+        await _fx.ExecuteDbAsync(async db =>
+        {
+            Assert.Empty(await db.Bookings.ToListAsync());
+            Assert.Empty(await db.VoucherUsages.ToListAsync());
+            Assert.Equal(0, (await db.Vouchers.SingleAsync(x => x.VoucherId == stackable.VoucherId)).UsedCount);
+            Assert.Equal(0, (await db.Vouchers.SingleAsync(x => x.VoucherId == nonStackable.VoucherId)).UsedCount);
+        });
+    }
+
+    [Fact]
+    public async Task CounterBooking_TwoConcurrentOrdersUsingLastVoucherInStack_OnlyOneSucceedsAndFailedOrderRollsBackAllVouchers()
+    {
+        await _fx.ResetDatabaseAsync();
+        var (graph, staffAcc, sharedUnlimited, lastOne) = await _fx.ExecuteDbAsync(async db =>
+        {
+            var g = await TestDataBuilder.SeedShowtimeAsync(db, seatCount: 6, basePrice: 100_000m);
+            var (sa, _) = await TestDataBuilder.SeedStaffAsync(db, "pos-race@test.local", g.Cinema.CinemaId);
+            var (_, _, u) = await TestDataBuilder.SeedVoucherAsync(db, "POSUNLIM", DiscountTypes.Fixed, 10_000m, null, maxUses: 10, isStackable: true);
+            var (_, _, l) = await TestDataBuilder.SeedVoucherAsync(db, "POSLAST1", DiscountTypes.Fixed, 20_000m, null, maxUses: 1, isStackable: true);
+            return (g, sa, u, l);
+        });
+
+        using var staffClient1 = _fx.CreateAuthenticatedClient(staffAcc, graph.Cinema.CinemaId);
+        using var staffClient2 = _fx.CreateAuthenticatedClient(staffAcc, graph.Cinema.CinemaId);
+
+        var t1 = staffClient1.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[0].SeatId],
+            PromotionCodes = [sharedUnlimited.Code, lastOne.Code],
+            PaymentMethod = PaymentMethods.Cash
+        });
+        var t2 = staffClient2.PostAsJsonAsync("/api/counter-bookings", new CounterBookingDto
+        {
+            ShowtimeId = graph.Showtime.ShowtimeId,
+            SeatIds = [graph.Seats[1].SeatId],
+            PromotionCodes = [sharedUnlimited.Code, lastOne.Code],
+            PaymentMethod = PaymentMethods.Cash
+        });
+
+        var responses = await Task.WhenAll(t1, t2);
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+
+        await _fx.ExecuteDbAsync(async db =>
+        {
+            Assert.Equal(1, await db.Bookings.CountAsync());
+            Assert.Equal(1, (await db.Vouchers.SingleAsync(x => x.VoucherId == lastOne.VoucherId)).UsedCount);
+            Assert.Equal(1, (await db.Vouchers.SingleAsync(x => x.VoucherId == sharedUnlimited.VoucherId)).UsedCount);
+            Assert.Equal(2, await db.VoucherUsages.CountAsync());
+        });
+    }
 }

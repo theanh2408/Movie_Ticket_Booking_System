@@ -244,6 +244,7 @@ public class AccountService : IAccountService
         return new AccountResponseDto
         {
             UserId = a.UserId,
+            CustomerId = a.Customer?.CustomerId,
             FullName = a.FullName,
             Phone = a.Phone,
             Email = a.Email,

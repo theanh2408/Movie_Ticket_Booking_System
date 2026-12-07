@@ -19,10 +19,12 @@ import {
   formatCurrencyVND,
   formatDateTimeVN,
   formatDateVN,
+  formatInvoiceCode,
   maskEmail,
 } from '../../utils/adminFormatters';
 import { validateAccountForm } from '../../utils/adminValidators';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
+import { normalizeBookingStatus } from '../../components/admin/bookings/bookingMappers';
 
 function normalizeAccount(a) {
   const role = String(a.role || 'CUSTOMER').toUpperCase();
@@ -101,6 +103,12 @@ export const ManageAccounts = () => {
   const [submitCount, setSubmitCount] = useState(0);
 
   const [detailAccount, setDetailAccount] = useState(null);
+  const [accountBookingsState, setAccountBookingsState] = useState({
+    userId: null,
+    items: [],
+    total: 0,
+    error: '',
+  });
   const [confirmAction, setConfirmAction] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
@@ -416,7 +424,94 @@ export const ManageAccounts = () => {
     }
   };
 
-  const customerBookings = [];
+  useEffect(() => {
+    if (
+      !detailAccount ||
+      (detailAccount.Role !== 'CUSTOMER' && detailAccount.Role !== 'STAFF')
+    ) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const targetUserId = detailAccount.UserID;
+
+    const isCustomer = detailAccount.Role === 'CUSTOMER';
+    const request = isCustomer
+      ? adminApi.getCustomerInvoices(targetUserId, {
+          page: 1,
+          pageSize: 100,
+          sortBy: 'createDate',
+          sortDir: 'desc',
+        })
+      : adminApi.getStaffBookings(targetUserId, {
+          page: 1,
+          pageSize: 100,
+          sortBy: 'createdDate',
+          sortDir: 'desc',
+        });
+
+    request
+      .then((res) => {
+        if (cancelled) return;
+        const rawItems = Array.isArray(res?.items) ? res.items : [];
+        const mapped = isCustomer
+          ? rawItems.map((inv) => ({
+              RowKey: `inv-${inv.invoiceId}`,
+              Code: formatInvoiceCode(inv.invoiceId),
+              LinkedBookingCode: inv.bookingId ? formatBookingCode(inv.bookingId) : '',
+              CreatedDate: inv.createDate,
+              TotalAmount: Number(inv.totalPrice || 0),
+              Status: String(inv.status || 'ISSUED').toUpperCase(),
+              MovieTitle: inv.movieTitle || '—',
+              CinemaName: inv.cinemaName || '—',
+              RoomName: inv.roomName || '—',
+              TicketCount: Number(inv.ticketCount || 0),
+              CustomerName: inv.customerName || 'Khách vãng lai',
+            }))
+          : rawItems.map((b) => ({
+              RowKey: `bk-${b.bookingId}`,
+              Code: formatBookingCode(b.bookingId),
+              LinkedBookingCode: '',
+              CreatedDate: b.createdDate,
+              TotalAmount: Number(b.totalAmount || 0),
+              Status: normalizeBookingStatus(b.status),
+              MovieTitle: b.movieTitle || '—',
+              CinemaName: b.cinemaName || '—',
+              RoomName: b.roomName || '—',
+              TicketCount: Number(b.ticketCount || 0),
+              CustomerName: b.customerName || 'Khách vãng lai',
+            }));
+        setAccountBookingsState({
+          userId: targetUserId,
+          items: mapped,
+          total: typeof res?.totalItems === 'number' ? res.totalItems : mapped.length,
+          error: '',
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setAccountBookingsState({
+          userId: targetUserId,
+          items: [],
+          total: 0,
+          error: getApiErrorMessage(err, 'Không thể tải lịch sử đặt vé.'),
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [detailAccount]);
+
+  const hasDetailBookings =
+    Boolean(detailAccount) &&
+    (detailAccount.Role === 'CUSTOMER' || detailAccount.Role === 'STAFF');
+  const isDetailBookingsLoaded =
+    hasDetailBookings && accountBookingsState.userId === detailAccount.UserID;
+  const accountBookingsLoading = hasDetailBookings && !isDetailBookingsLoaded;
+  const accountBookings = isDetailBookingsLoaded ? accountBookingsState.items : [];
+  const accountBookingsTotal = isDetailBookingsLoaded ? accountBookingsState.total : 0;
+  const accountBookingsError = isDetailBookingsLoaded ? accountBookingsState.error : '';
 
   return (
     <AdminLayout
@@ -601,7 +696,7 @@ export const ManageAccounts = () => {
             render: (row) =>
               safeTab === 'CUSTOMER' ? (
                 <span className="text-xs text-slate-300">
-                  {row.bookingsCount != null ? `${row.bookingsCount} đơn đặt vé` : '—'}
+                  {row.bookingsCount != null ? `${row.bookingsCount} hóa đơn` : '—'}
                 </span>
               ) : (
                 <span className="text-xs text-slate-300">{row.cinemaName}</span>
@@ -908,35 +1003,79 @@ export const ManageAccounts = () => {
               )}
             </div>
 
-            {detailAccount.Role === 'CUSTOMER' && (
+            {(detailAccount.Role === 'CUSTOMER' || detailAccount.Role === 'STAFF') && (
               <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2.5">
-                <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
-                  Lịch sử đặt vé ({customerBookings.length} đơn)
-                </p>
-                {customerBookings.length === 0 ? (
-                  <p className="text-slate-500 italic">Khách hàng chưa có đơn đặt vé nào.</p>
+                <div>
+                  <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
+                    Lịch sử đặt vé (
+                    {accountBookingsLoading
+                      ? '...'
+                      : detailAccount.Role === 'CUSTOMER'
+                        ? `${accountBookingsTotal} hóa đơn`
+                        : `${accountBookingsTotal} đơn`}
+                    )
+                  </p>
+                  {detailAccount.Role === 'STAFF' && (
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Các đơn đặt vé do nhân viên tạo hoặc xử lý thanh toán tại quầy (POS)
+                    </p>
+                  )}
+                </div>
+
+                {accountBookingsLoading ? (
+                  <p className="text-slate-400 italic py-2">Đang tải lịch sử đặt vé...</p>
+                ) : accountBookingsError ? (
+                  <p className="text-red-300 py-2">{accountBookingsError}</p>
+                ) : accountBookings.length === 0 ? (
+                  <p className="text-slate-500 italic">
+                    {detailAccount.Role === 'CUSTOMER'
+                      ? 'Khách hàng chưa có hóa đơn đặt vé nào.'
+                      : 'Nhân viên chưa có đơn đặt vé nào được tạo hoặc xử lý.'}
+                  </p>
                 ) : (
-                  customerBookings.map((b) => (
-                    <div
-                      key={b.BookingID}
-                      className="flex items-center justify-between border-b border-white/5 py-2 last:border-none"
-                    >
-                      <div>
-                        <p className="font-mono font-bold text-white">
-                          {formatBookingCode(b.BookingID)}
-                        </p>
-                        <p className="text-[10px] text-slate-400">
-                          {formatDateTimeVN(b.CreatedDate)}
-                        </p>
+                  <div className="divide-y divide-white/5">
+                    {accountBookings.map((b) => (
+                      <div
+                        key={b.RowKey}
+                        className="flex items-start justify-between gap-3 py-2.5 first:pt-1 last:pb-0"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-white">
+                              {b.Code}
+                            </span>
+                            {b.LinkedBookingCode && (
+                              <span className="font-mono text-[10px] text-slate-400">
+                                ({b.LinkedBookingCode})
+                              </span>
+                            )}
+                            <span className="text-[10px] text-slate-400">
+                              · {formatDateTimeVN(b.CreatedDate)}
+                            </span>
+                          </div>
+                          <p className="font-semibold text-slate-200 truncate">
+                            {b.MovieTitle}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {b.CinemaName}
+                            {b.RoomName && b.RoomName !== '—' ? ` · ${b.RoomName}` : ''}
+                            {b.TicketCount > 0 ? ` · ${b.TicketCount} vé` : ''}
+                          </p>
+                          {detailAccount.Role === 'STAFF' && (
+                            <p className="text-[10px] text-slate-400 truncate">
+                              Khách hàng: <span className="text-slate-300">{b.CustomerName}</span>
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0 space-y-1">
+                          <p className="font-semibold text-secondary tabular-nums">
+                            {formatCurrencyVND(b.TotalAmount)}
+                          </p>
+                          <StatusBadge status={b.Status} size="xs" />
+                        </div>
                       </div>
-                      <div className="text-right space-y-1">
-                        <p className="font-semibold text-secondary">
-                          {formatCurrencyVND(b.TotalAmount)}
-                        </p>
-                        <StatusBadge status={b.Status} size="xs" />
-                      </div>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
               </div>
             )}

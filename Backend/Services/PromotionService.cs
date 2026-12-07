@@ -498,9 +498,13 @@ public class PromotionService : IPromotionService
             }
         }
 
-        var result = await ValidateVoucherAsync(
+        var requestedCodes = dto.Codes is { Count: > 0 }
+            ? dto.Codes
+            : (!string.IsNullOrWhiteSpace(dto.Code) ? new List<string> { dto.Code } : new List<string>());
+
+        var result = await ValidateVouchersAsync(
             _db,
-            dto.Code,
+            requestedCodes,
             dto.OrderAmount,
             dto.TicketCount,
             showDate,
@@ -516,19 +520,35 @@ public class PromotionService : IPromotionService
             throw new BadRequestException(result.ErrorMessage!);
         }
 
+        var primary = result.Items[0];
+        var appliedVouchers = result.Items.Select(item => new AppliedPromotionItemDto
+        {
+            VoucherId = item.Voucher.VoucherId,
+            PromotionId = item.Promotion.PromotionId,
+            RuleId = item.MatchedRule.RuleId,
+            Code = item.Voucher.Code,
+            PromotionName = item.Promotion.Name,
+            DiscountType = item.MatchedRule.DiscountType,
+            DiscountValue = item.MatchedRule.DiscountValue,
+            IsStackable = item.Promotion.IsStackable,
+            DiscountAmount = item.DiscountAmount
+        }).ToList();
+
         return new ApplyPromotionResultDto
         {
-            VoucherId = result.Voucher!.VoucherId,
-            PromotionId = result.Promotion!.PromotionId,
-            RuleId = result.MatchedRule!.RuleId,
-            Code = result.Voucher.Code,
-            PromotionName = result.Promotion.Name,
-            DiscountType = result.MatchedRule.DiscountType,
-            DiscountValue = result.MatchedRule.DiscountValue,
-            IsStackable = result.Promotion.IsStackable,
+            VoucherId = primary.Voucher.VoucherId,
+            PromotionId = primary.Promotion.PromotionId,
+            RuleId = primary.MatchedRule.RuleId,
+            Code = primary.Voucher.Code,
+            Codes = result.Items.Select(i => i.Voucher.Code).ToList(),
+            PromotionName = primary.Promotion.Name,
+            DiscountType = primary.MatchedRule.DiscountType,
+            DiscountValue = primary.MatchedRule.DiscountValue,
+            IsStackable = primary.Promotion.IsStackable,
             OrderAmount = dto.OrderAmount,
-            DiscountAmount = result.DiscountAmount,
-            FinalAmount = result.FinalAmount
+            DiscountAmount = result.TotalDiscountAmount,
+            FinalAmount = result.FinalAmount,
+            AppliedVouchers = appliedVouchers
         };
     }
 
@@ -680,8 +700,8 @@ public class PromotionService : IPromotionService
     }
 
     /// <summary>
-    /// Kiểm tra và tính giảm giá cho 1 hoặc nhiều mã voucher cộng dồn (IsStackable).
-    /// KHÔNG ghi DB. Dùng chung cho /promotion/preview và /pay.
+    /// Kiểm tra và tính giảm giá cho 1 hoặc nhiều mã voucher cộng dồn (IsStackable, tối đa 5 mã).
+    /// KHÔNG ghi DB. Dùng chung cho /validate, /promotion/preview, /pay và POS counter-booking.
     /// </summary>
     public static async Task<MultiVoucherValidationResult> ValidateVouchersAsync(
         ApplicationDbContext context,
@@ -815,6 +835,20 @@ public class PromotionService : IPromotionService
         DateTime utcNow,
         CancellationToken ct = default)
     {
+        // Tăng UsedCount nguyên tử trước để giữ khóa ghi (X-lock) trên bản ghi Voucher trong transaction,
+        // giúp tuần tự hóa các giao dịch đồng thời trước khi kiểm tra MaxUsesPerCustomer.
+        var updatedRows = await _db.Vouchers
+            .Where(v => v.VoucherId == voucherId
+                        && v.IsActive
+                        && v.ExpiresAt >= utcNow
+                        && v.UsedCount < v.MaxUses)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(v => v.UsedCount, v => v.UsedCount + 1),
+                ct);
+
+        if (updatedRows == 0)
+            throw new ConflictException("Mã voucher đã hết lượt sử dụng hoặc không còn hiệu lực.");
+
         if (customerId.HasValue)
         {
             var maxPerCustomer = await _db.Vouchers
@@ -831,18 +865,6 @@ public class PromotionService : IPromotionService
                     throw new ConflictException($"Bạn đã sử dụng hết {maxPerCustomer.Value} lượt cho phép của mã voucher này.");
             }
         }
-
-        var updatedRows = await _db.Vouchers
-            .Where(v => v.VoucherId == voucherId
-                        && v.IsActive
-                        && v.ExpiresAt >= utcNow
-                        && v.UsedCount < v.MaxUses)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(v => v.UsedCount, v => v.UsedCount + 1),
-                ct);
-
-        if (updatedRows == 0)
-            throw new ConflictException("Mã voucher đã hết lượt sử dụng hoặc không còn hiệu lực.");
 
         var usage = new VoucherUsage
         {

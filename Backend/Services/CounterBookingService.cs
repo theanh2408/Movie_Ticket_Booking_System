@@ -73,22 +73,36 @@ public class CounterBookingService : ICounterBookingService
 
             var subTotal = seats.Sum(x => x.Price ?? st.BasePrice ?? 0m);
             var discount = 0m;
-            int? voucherId = null;
+            var appliedVouchers = new List<AppliedVoucherValidationItem>();
 
-            if (!string.IsNullOrWhiteSpace(dto.PromotionCode))
+            var requestedPromoCodes = dto.PromotionCodes is { Count: > 0 }
+                ? dto.PromotionCodes.Where(c => !string.IsNullOrWhiteSpace(c)).ToList()
+                : (!string.IsNullOrWhiteSpace(dto.PromotionCode)
+                    ? new List<string> { dto.PromotionCode }
+                    : new List<string>());
+
+            if (requestedPromoCodes.Count > 0)
             {
-                var applied = await _promotions.ApplyAsync(new ApplyPromotionDto
+                var voucherCheck = await PromotionService.ValidateVouchersAsync(
+                    _db,
+                    requestedPromoCodes,
+                    subTotal,
+                    seats.Count,
+                    st.Date,
+                    st.StartHour,
+                    dto.CustomerId,
+                    bookingId: null,
+                    ct);
+
+                if (!voucherCheck.IsValid)
                 {
-                    Code = dto.PromotionCode,
-                    OrderAmount = subTotal,
-                    TicketCount = seats.Count,
-                    ShowtimeId = st.ShowtimeId,
-                    ShowDate = st.Date,
-                    ShowStartTime = st.StartHour,
-                    CustomerId = dto.CustomerId
-                }, ct: ct);
-                discount = applied.DiscountAmount;
-                voucherId = applied.VoucherId;
+                    if (voucherCheck.StatusCode == 404) throw new NotFoundException(voucherCheck.ErrorMessage!);
+                    if (voucherCheck.StatusCode == 409) throw new ConflictException(voucherCheck.ErrorMessage!);
+                    throw new BadRequestException(voucherCheck.ErrorMessage!);
+                }
+
+                appliedVouchers = voucherCheck.Items;
+                discount = voucherCheck.TotalDiscountAmount;
             }
             var total = Math.Max(0m, subTotal - discount);
 
@@ -134,15 +148,18 @@ public class CounterBookingService : ICounterBookingService
 
             await _bookings.AddAsync(booking, ct: ct);
 
-            if (voucherId.HasValue)
+            if (appliedVouchers.Count > 0)
             {
-                await _promotions.RedeemVoucherAtomicallyAsync(
-                    voucherId.Value,
-                    dto.CustomerId,
-                    booking.BookingId,
-                    discount,
-                    now,
-                    ct);
+                foreach (var appliedItem in appliedVouchers)
+                {
+                    await _promotions.RedeemVoucherAtomicallyAsync(
+                        appliedItem.Voucher.VoucherId,
+                        dto.CustomerId,
+                        booking.BookingId,
+                        appliedItem.DiscountAmount,
+                        now,
+                        ct);
+                }
                 await _db.SaveChangesAsync(ct);
             }
         }, ct: ct);

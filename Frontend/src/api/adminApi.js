@@ -149,10 +149,14 @@ const adminApi = {
   changeAccountRole: (userId, data) =>
     adminAxiosClient.put(`/accounts/${userId}/role`, data),
   getStaff: (params) => adminAxiosClient.get('/staff', { params }),
+  getStaffBookings: (userId, params) =>
+    adminAxiosClient.get(`/staff/${userId}/bookings`, { params }),
   createStaff: (data) => adminAxiosClient.post('/staff', data),
   updateStaff: (userId, data) => adminAxiosClient.put(`/staff/${userId}`, data),
   deleteStaff: (userId) => adminAxiosClient.delete(`/staff/${userId}`),
   getCustomers: (params) => adminAxiosClient.get('/admin/customers', { params }),
+  getCustomerInvoices: (userId, params) =>
+    adminAxiosClient.get(`/admin/customers/${userId}/invoices`, { params }),
   createCustomer: (data) => adminAxiosClient.post('/admin/customers', data),
   updateCustomer: (userId, data) => adminAxiosClient.put(`/admin/customers/${userId}`, data),
   deleteCustomer: (userId) => adminAxiosClient.delete(`/admin/customers/${userId}`),

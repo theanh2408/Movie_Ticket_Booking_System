@@ -178,9 +178,11 @@ public class VoucherUsageResponseDto
 
 public class ApplyPromotionDto
 {
-    [Required(ErrorMessage = "Vui lòng nhập mã voucher")]
     [StringLength(30)]
-    public string Code { get; set; } = string.Empty;
+    public string? Code { get; set; }
+
+    /// <summary>Danh sách mã voucher áp dụng cộng dồn (tối đa 5 mã). Nếu truyền sẽ ưu tiên dùng thay cho Code đơn lẻ.</summary>
+    public List<string>? Codes { get; set; }
 
     [Range(0.01, 1000000000, ErrorMessage = "Giá trị đơn phải lớn hơn 0")]
     public decimal OrderAmount { get; set; }
@@ -202,7 +204,7 @@ public class ApplyPromotionDto
     public int? BookingId { get; set; }
 }
 
-public class ApplyPromotionResultDto
+public class AppliedPromotionItemDto
 {
     public int VoucherId { get; set; }
     public int PromotionId { get; set; }
@@ -212,7 +214,22 @@ public class ApplyPromotionResultDto
     public string DiscountType { get; set; } = string.Empty;
     public decimal DiscountValue { get; set; }
     public bool IsStackable { get; set; }
+    public decimal DiscountAmount { get; set; }
+}
+
+public class ApplyPromotionResultDto
+{
+    public int VoucherId { get; set; }
+    public int PromotionId { get; set; }
+    public int RuleId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public List<string> Codes { get; set; } = new();
+    public string PromotionName { get; set; } = string.Empty;
+    public string DiscountType { get; set; } = string.Empty;
+    public decimal DiscountValue { get; set; }
+    public bool IsStackable { get; set; }
     public decimal OrderAmount { get; set; }
     public decimal DiscountAmount { get; set; }
     public decimal FinalAmount { get; set; }
+    public List<AppliedPromotionItemDto> AppliedVouchers { get; set; } = new();
 }

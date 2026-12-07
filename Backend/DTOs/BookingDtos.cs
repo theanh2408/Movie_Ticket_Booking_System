@@ -142,6 +142,7 @@ public class SetAccountStatusDto
 public class AccountResponseDto
 {
     public int UserId { get; set; }
+    public int? CustomerId { get; set; }
     public string? FullName { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
@@ -168,6 +169,9 @@ public class CounterBookingDto
     public int? CustomerId { get; set; }
 
     public string? PromotionCode { get; set; }
+
+    /// <summary>Danh sách mã voucher áp dụng cộng dồn (tối đa 5 mã). Nếu truyền sẽ ưu tiên dùng thay cho PromotionCode.</summary>
+    public List<string>? PromotionCodes { get; set; }
 
     /// <summary>Mặc định Cash (tiền mặt)</summary>
     [StringLength(50)]

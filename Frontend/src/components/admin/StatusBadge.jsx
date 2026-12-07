@@ -84,7 +84,7 @@ const STATUS_STYLE_MAP = {
     classes: 'bg-red-500/15 text-red-300 border-red-500/35',
   },
   EXPIRED: {
-    label: 'Hết hạn giữ ghế',
+    label: 'Hết hạn dùng',
     icon: 'timer_off',
     classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
   },

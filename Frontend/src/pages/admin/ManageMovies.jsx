@@ -918,8 +918,8 @@ export const ManageMovies = () => {
                     }}
                     className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
                       formValues.posterMode === 'url'
-                        ? 'bg-primary text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-active text-on-active shadow-glow-nav'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
                     }`}
                   >
                     Nhập link URL
@@ -932,8 +932,8 @@ export const ManageMovies = () => {
                     }}
                     className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
                       formValues.posterMode === 'file'
-                        ? 'bg-primary text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-active text-on-active shadow-glow-nav'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
                     }`}
                   >
                     Tải file từ máy
@@ -941,15 +941,23 @@ export const ManageMovies = () => {
                 </div>
 
                 {formValues.posterMode === 'url' ? (
-                  <input
-                    id="PosterURL"
-                    type="url"
-                    value={formValues.PosterURL}
-                    onChange={(e) => handleFieldChange('PosterURL', e.target.value)}
-                    onBlur={() => handleFieldBlur('PosterURL')}
-                    placeholder="https://image.tmdb.org/t/p/w500/..."
-                    className={adminInputClasses(Boolean(touched.PosterURL && errors.PosterURL))}
-                  />
+                  <div className="relative">
+                    <span
+                      className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400"
+                      aria-hidden="true"
+                    >
+                      link
+                    </span>
+                    <input
+                      id="PosterURL"
+                      type="url"
+                      value={formValues.PosterURL}
+                      onChange={(e) => handleFieldChange('PosterURL', e.target.value)}
+                      onBlur={() => handleFieldBlur('PosterURL')}
+                      placeholder="https://image.tmdb.org/t/p/w500/..."
+                      className={`${adminInputClasses(Boolean(touched.PosterURL && errors.PosterURL))} !bg-surface-container/90 pl-9 focus:!border-active focus:!bg-surface-high`}
+                    />
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     <label
@@ -1009,8 +1017,8 @@ export const ManageMovies = () => {
                     }}
                     className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
                       formValues.trailerMode === 'url'
-                        ? 'bg-primary text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-active text-on-active shadow-glow-nav'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
                     }`}
                   >
                     Nhập link URL
@@ -1023,8 +1031,8 @@ export const ManageMovies = () => {
                     }}
                     className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
                       formValues.trailerMode === 'file'
-                        ? 'bg-primary text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-active text-on-active shadow-glow-nav'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
                     }`}
                   >
                     Tải file từ máy
@@ -1032,15 +1040,23 @@ export const ManageMovies = () => {
                 </div>
 
                 {formValues.trailerMode === 'url' ? (
-                  <input
-                    id="TrailerURL"
-                    type="url"
-                    value={formValues.TrailerURL}
-                    onChange={(e) => handleFieldChange('TrailerURL', e.target.value)}
-                    onBlur={() => handleFieldBlur('TrailerURL')}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    className={adminInputClasses(Boolean(touched.TrailerURL && errors.TrailerURL))}
-                  />
+                  <div className="relative">
+                    <span
+                      className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400"
+                      aria-hidden="true"
+                    >
+                      link
+                    </span>
+                    <input
+                      id="TrailerURL"
+                      type="url"
+                      value={formValues.TrailerURL}
+                      onChange={(e) => handleFieldChange('TrailerURL', e.target.value)}
+                      onBlur={() => handleFieldBlur('TrailerURL')}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className={`${adminInputClasses(Boolean(touched.TrailerURL && errors.TrailerURL))} !bg-surface-container/90 pl-9 focus:!border-active focus:!bg-surface-high`}
+                    />
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     <label
@@ -1102,8 +1118,8 @@ export const ManageMovies = () => {
                       aria-pressed={selected}
                       className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-primary/20 border-primary text-white'
-                          : 'bg-surface border-white/10 text-slate-300 hover:border-white/30'
+                          ? 'bg-active border-active-border text-on-active shadow-glow-nav'
+                          : 'bg-surface border-white/10 text-slate-300 hover:border-active/50 hover:text-white'
                       }`}
                     >
                       {g.GenreName}
@@ -1180,12 +1196,14 @@ export const ManageMovies = () => {
                   className="size-full bg-black"
                 />
               </div>
-            ) : trailerMedia?.type === 'iframe' ? (
+            ) : trailerMedia?.type === 'youtube' || trailerMedia?.type === 'iframe' ? (
               <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <iframe
+                  key={trailerMedia.src}
                   title={`Trailer ${trailerMovie.Title}`}
                   src={trailerMedia.src}
                   className="size-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 />
               </div>

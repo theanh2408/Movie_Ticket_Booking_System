@@ -10,6 +10,7 @@ import {
   formatBookingCode,
   formatCurrencyVND,
   formatDateTimeVN,
+  formatDateVN,
   formatInvoiceCode,
 } from '../../../utils/adminFormatters';
 import { normalizeBookingStatus } from './bookingMappers';
@@ -45,6 +46,7 @@ export const BookingDetailDrawer = ({
           customerEmail: d.customerEmail || '—',
           movieTitle: d.movieTitle || '—',
           cinemaName: d.cinemaName || '—',
+          roomName: d.roomName || '—',
           showtime: d.showDate
             ? { Date: String(d.showDate).slice(0, 10), Start_hour: String(d.startTime || '').slice(0, 5) }
             : null,
@@ -181,6 +183,35 @@ export const BookingDetailDrawer = ({
                   Giao dịch này đang gặp lỗi/chờ đối soát. Chỉ <strong>Quản trị viên (Admin)</strong> mới có quyền đối soát và hoàn tiền với cổng thanh toán.
                 </div>
               )}
+
+            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2">
+              <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
+                Thông tin Phim &amp; Suất chiếu
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                <div className="sm:col-span-2">
+                  <span className="block text-[11px] text-slate-400">Tên phim</span>
+                  <strong className="text-sm text-white">{activeDetail.movieTitle}</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-slate-400">Rạp chiếu</span>
+                  <strong className="text-slate-100">{activeDetail.cinemaName}</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-slate-400">Phòng chiếu</span>
+                  <strong className="text-slate-100">{activeDetail.roomName}</strong>
+                </div>
+                {activeDetail.showtime && (
+                  <div className="sm:col-span-2">
+                    <span className="block text-[11px] text-slate-400">Suất chiếu</span>
+                    <strong className="text-slate-200">
+                      {formatDateVN(activeDetail.showtime.Date)}
+                      {activeDetail.showtime.Start_hour ? ` · ${activeDetail.showtime.Start_hour}` : ''}
+                    </strong>
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2">
               <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">

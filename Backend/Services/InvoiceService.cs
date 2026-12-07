@@ -9,6 +9,7 @@ namespace Backend.Services;
 public interface IInvoiceService
 {
     Task<PagedResult<InvoiceListItemDto>> SearchAsync(int? cinemaId, string? keyword, string? status, DateOnly? from, DateOnly? to, PageQuery paging, CancellationToken ct = default);
+    Task<PagedResult<InvoiceListItemDto>> GetByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default);
     Task<InvoiceDetailDto> GetAsync(int id, CancellationToken ct = default);
     Task<InvoiceDetailDto> CancelAsync(int id, CancellationToken ct = default);
     Task<(byte[] Content, string ContentType, string FileName)> ExportAsync(int id, string format, CancellationToken ct = default);
@@ -40,6 +41,36 @@ public class InvoiceService : IInvoiceService
             BookingId = i.BookingId,
             CustomerName = i.Booking?.Customer?.User?.FullName
         }).ToList();
+        return PagedResult<InvoiceListItemDto>.Create(dtos, total, paging);
+    }
+
+    public async Task<PagedResult<InvoiceListItemDto>> GetByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default)
+    {
+        var (items, total) = await _repo.SearchByCustomerUserIdAsync(userId, paging, ct: ct);
+        var bookingIds = items.Where(i => i.BookingId.HasValue).Select(i => i.BookingId!.Value).Distinct().ToList();
+        var summaries = await _bookings.GetSummariesAsync(bookingIds, ct);
+
+        var dtos = items.Select(i =>
+        {
+            BookingSummaryInfo? summary = null;
+            if (i.BookingId.HasValue) summaries.TryGetValue(i.BookingId.Value, out summary);
+            return new InvoiceListItemDto
+            {
+                InvoiceId = i.InvoiceId,
+                CreateDate = i.CreateDate,
+                TotalPrice = i.TotalPrice,
+                Status = i.Status,
+                BookingId = i.BookingId,
+                CustomerName = i.Booking?.Customer?.User?.FullName,
+                MovieTitle = summary?.MovieTitle,
+                CinemaName = summary?.CinemaName,
+                RoomName = summary?.RoomName,
+                ShowDate = summary?.ShowDate,
+                StartTime = summary?.StartTime,
+                TicketCount = summary?.TicketCount ?? 0
+            };
+        }).ToList();
+
         return PagedResult<InvoiceListItemDto>.Create(dtos, total, paging);
     }
 

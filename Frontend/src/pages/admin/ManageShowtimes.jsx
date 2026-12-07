@@ -41,6 +41,7 @@ function normalizeShowtimeStatus(status) {
 
 const SHOWTIME_FIELD_LABELS = {
   MovieID: 'Phim chiếu',
+  CinemaID: 'Rạp chiếu',
   RoomID: 'Phòng chiếu',
   Date: 'Ngày chiếu',
   Start_hour: 'Giờ bắt đầu',
@@ -78,6 +79,7 @@ export const ManageShowtimes = () => {
   const [editingShowtime, setEditingShowtime] = useState(null);
   const [formValues, setFormValues] = useState({
     MovieID: '',
+    CinemaID: '',
     RoomID: '',
     Date: today,
     Start_hour: '14:00',
@@ -193,6 +195,18 @@ export const ManageShowtimes = () => {
     [rooms, effectiveCinemaId]
   );
 
+  const availableFormCinemas = useMemo(() => {
+    if (!isAdmin && assignedCinemaId) {
+      return cinemas.filter((c) => Number(c.CinemaID) === Number(assignedCinemaId));
+    }
+    return cinemas;
+  }, [cinemas, isAdmin, assignedCinemaId]);
+
+  const formCinemaRooms = useMemo(() => {
+    if (!formValues.CinemaID) return [];
+    return rooms.filter((r) => Number(r.CinemaID) === Number(formValues.CinemaID));
+  }, [rooms, formValues.CinemaID]);
+
   const enrichedShowtimes = useMemo(() => {
     const q = search.trim().toLowerCase();
     return showtimes
@@ -244,13 +258,19 @@ export const ManageShowtimes = () => {
   ];
 
   const openCreateModal = () => {
-    const firstActiveRoom = scopedRooms.find((r) => r.Status === 'ACTIVE');
+    const initialCinemaId =
+      !isAdmin && assignedCinemaId
+        ? String(assignedCinemaId)
+        : effectiveCinemaId
+          ? String(effectiveCinemaId)
+          : '';
     setEditingShowtime(null);
     setSelectedMovie(null);
     setMovieLookupOpen(false);
     setFormValues({
       MovieID: '',
-      RoomID: firstActiveRoom ? String(firstActiveRoom.RoomID) : '',
+      CinemaID: initialCinemaId,
+      RoomID: '',
       Date: dateFilter === 'ALL' ? today : dateFilter,
       Start_hour: '19:00',
       BasePrice: '90000',
@@ -270,11 +290,14 @@ export const ManageShowtimes = () => {
       Status: 'NOW_SHOWING',
       Genres: [],
     };
+    const matchedRoom = rooms.find((r) => Number(r.RoomID) === Number(st.RoomID));
+    const resolvedCinemaId = st.cinemaId ?? matchedRoom?.CinemaID ?? '';
     setEditingShowtime(st);
     setSelectedMovie(matchedMovie);
     setMovieLookupOpen(false);
     setFormValues({
       MovieID: String(st.MovieID),
+      CinemaID: resolvedCinemaId ? String(resolvedCinemaId) : '',
       RoomID: String(st.RoomID),
       Date: st.Date,
       Start_hour: formatTimeShort(st.Start_hour),
@@ -292,14 +315,24 @@ export const ManageShowtimes = () => {
     return exists ? movies : [...movies, selectedMovie];
   }, [movies, selectedMovie]);
 
-  const runValidation = (nextVals) =>
-    validateShowtimeForm({
+  const runValidation = (nextVals) => {
+    const baseErrors = validateShowtimeForm({
       values: nextVals,
       movies: validationMovies,
       rooms,
       existingShowtimes: showtimes,
       editingId: editingShowtime?.ShowtimeID || null,
     });
+    if (!nextVals.CinemaID) {
+      baseErrors.CinemaID = 'Vui lòng chọn rạp chiếu.';
+    } else if (nextVals.RoomID) {
+      const selectedRoom = rooms.find((r) => Number(r.RoomID) === Number(nextVals.RoomID));
+      if (selectedRoom && Number(selectedRoom.CinemaID) !== Number(nextVals.CinemaID)) {
+        baseErrors.RoomID = 'Phòng chiếu không thuộc rạp đã chọn. Vui lòng chọn lại.';
+      }
+    }
+    return baseErrors;
+  };
 
   const handleSelectMovieFromLookup = (movie) => {
     setSelectedMovie(movie);
@@ -325,6 +358,22 @@ export const ManageShowtimes = () => {
     setFormValues(next);
   };
 
+  const handleCinemaChange = (nextCinemaId) => {
+    setFormValues((prev) => ({
+      ...prev,
+      CinemaID: nextCinemaId,
+      RoomID: '',
+    }));
+    setTouched((prev) => ({ ...prev, CinemaID: true, RoomID: false }));
+    setErrors((prev) => {
+      if (!prev.CinemaID && !prev.RoomID) return prev;
+      const next = { ...prev };
+      delete next.CinemaID;
+      delete next.RoomID;
+      return next;
+    });
+  };
+
   const handleFieldBlur = (name) => {
     setTouched((p) => ({ ...p, [name]: true }));
   };
@@ -333,6 +382,7 @@ export const ManageShowtimes = () => {
     e.preventDefault();
     setTouched({
       MovieID: true,
+      CinemaID: true,
       RoomID: true,
       Date: true,
       Start_hour: true,
@@ -906,38 +956,74 @@ export const ManageShowtimes = () => {
             </div>
           </FormField>
 
-          <FormField
-            id="RoomID"
-            label="Chọn phòng chiếu"
-            required
-            error={touched.RoomID ? errors.RoomID : ''}
-          >
-            <select
-              id="RoomID"
-              disabled={isEditLocked}
-              value={formValues.RoomID}
-              onChange={(e) => handleFieldChange('RoomID', e.target.value)}
-              onBlur={() => handleFieldBlur('RoomID')}
-              className={adminInputClasses(
-                Boolean(touched.RoomID && errors.RoomID),
-                isEditLocked
-              )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField
+              id="CinemaID"
+              label="Bước 1: Chọn rạp chiếu"
+              required
+              error={touched.CinemaID ? errors.CinemaID : ''}
             >
-              <option value="">-- Chọn phòng --</option>
-              {scopedRooms.map((r) => {
-                const cin = cinemas.find((c) => c.CinemaID === r.CinemaID);
-                return (
+              <select
+                id="CinemaID"
+                disabled={isEditLocked || (!isAdmin && Boolean(assignedCinemaId))}
+                value={formValues.CinemaID}
+                onChange={(e) => handleCinemaChange(e.target.value)}
+                onBlur={() => handleFieldBlur('CinemaID')}
+                className={adminInputClasses(
+                  Boolean(touched.CinemaID && errors.CinemaID),
+                  isEditLocked || (!isAdmin && Boolean(assignedCinemaId))
+                )}
+              >
+                <option value="">-- Chọn rạp chiếu --</option>
+                {availableFormCinemas.map((c) => (
+                  <option key={c.CinemaID} value={String(c.CinemaID)}>
+                    {c.CinemaName}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+
+            <FormField
+              id="RoomID"
+              label="Bước 2: Chọn phòng chiếu"
+              required
+              hint={
+                !formValues.CinemaID
+                  ? 'Chọn rạp ở bước 1 để hiển thị danh sách phòng'
+                  : undefined
+              }
+              error={touched.RoomID ? errors.RoomID : ''}
+            >
+              <select
+                id="RoomID"
+                disabled={isEditLocked || !formValues.CinemaID}
+                value={formValues.RoomID}
+                onChange={(e) => handleFieldChange('RoomID', e.target.value)}
+                onBlur={() => handleFieldBlur('RoomID')}
+                className={adminInputClasses(
+                  Boolean(touched.RoomID && errors.RoomID),
+                  isEditLocked || !formValues.CinemaID
+                )}
+              >
+                <option value="">
+                  {!formValues.CinemaID
+                    ? '-- Chọn rạp trước --'
+                    : formCinemaRooms.length === 0
+                      ? '-- Rạp chưa có phòng chiếu --'
+                      : '-- Chọn phòng chiếu --'}
+                </option>
+                {formCinemaRooms.map((r) => (
                   <option
                     key={r.RoomID}
                     value={String(r.RoomID)}
                     disabled={r.Status !== 'ACTIVE'}
                   >
-                    {r.RoomName} – {cin?.CinemaName} ({r.Status})
+                    {r.RoomName} ({r.Status === 'ACTIVE' ? 'Hoạt động' : 'Bảo trì'})
                   </option>
-                );
-              })}
-            </select>
-          </FormField>
+                ))}
+              </select>
+            </FormField>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField

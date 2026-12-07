@@ -88,9 +88,9 @@ public class AccountRepository : IAccountRepository
         var ids = userIds.Distinct().ToList();
         if (ids.Count == 0) return new();
 
-        return await _db.Bookings.AsNoTracking()
-            .Where(b => b.Customer != null && ids.Contains(b.Customer.UserId))
-            .GroupBy(b => b.Customer!.UserId)
+        return await _db.Invoices.AsNoTracking()
+            .Where(i => i.Booking != null && i.Booking.Customer != null && ids.Contains(i.Booking.Customer.UserId))
+            .GroupBy(i => i.Booking!.Customer!.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count, ct);
     }

@@ -155,10 +155,17 @@ describe('ManageShowtimes — 3-dot Movie Lookup Picker', () => {
     await user.click(modalSubmitBtn);
     expect(adminApi.createShowtime).not.toHaveBeenCalled();
 
-    // Select Movie B again & submit -> sends movieId: 102
+    // Select Movie B again, pick Cinema (step 1) -> Room (step 2), & submit -> sends movieId: 102, roomId: 5
     await user.click(screen.getByRole('button', { name: 'Tra cứu và chọn phim' }));
     const selectBtns3 = await screen.findAllByRole('button', { name: 'Chọn' });
     await user.click(selectBtns3[1]);
+
+    const cinemaSelect = document.getElementById('CinemaID');
+    const roomSelect = document.getElementById('RoomID');
+    expect(roomSelect).toBeDisabled();
+    await user.selectOptions(cinemaSelect, '1');
+    expect(roomSelect).not.toBeDisabled();
+    await user.selectOptions(roomSelect, '5');
 
     await user.click(modalSubmitBtn);
 

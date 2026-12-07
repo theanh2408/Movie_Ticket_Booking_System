@@ -17,7 +17,9 @@ public record BookingSearchCriteria(
     decimal? MaxAmount = null,
     string? PaymentMethod = null,
     string? Channel = null,
-    bool? HasVoucher = null);
+    bool? HasVoucher = null,
+    int? CustomerUserId = null,
+    int? StaffUserId = null);
 
 public record BookingSummaryInfo(
     string? MovieTitle,
@@ -125,6 +127,18 @@ public class BookingRepository : IBookingRepository
             q = criteria.HasVoucher.Value
                 ? q.Where(b => b.VoucherUsages.Any())
                 : q.Where(b => !b.VoucherUsages.Any());
+        }
+
+        if (criteria.CustomerUserId.HasValue)
+        {
+            q = q.Where(b => b.Customer != null && b.Customer.UserId == criteria.CustomerUserId.Value);
+        }
+
+        if (criteria.StaffUserId.HasValue)
+        {
+            q = q.Where(b =>
+                b.CreatedByUserId == criteria.StaffUserId.Value ||
+                b.Payments.Any(p => p.ProcessedByUserId == criteria.StaffUserId.Value));
         }
 
         var desc = paging.IsDesc(true);

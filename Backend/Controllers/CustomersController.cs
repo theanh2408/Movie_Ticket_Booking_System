@@ -14,8 +14,13 @@ namespace Backend.Controllers;
 public class CustomersController : ControllerBase
 {
     private readonly ICustomerService _service;
+    private readonly IInvoiceService _invoices;
 
-    public CustomersController(ICustomerService service) => _service = service;
+    public CustomersController(ICustomerService service, IInvoiceService invoices)
+    {
+        _service = service;
+        _invoices = invoices;
+    }
 
     /// <summary>Phân trang: page, pageSize; sắp xếp: sortBy (id, fullName, email, role, status), sortDir.</summary>
     [HttpGet]
@@ -26,6 +31,12 @@ public class CustomersController : ControllerBase
     [HttpGet("{userId:int}")]
     [Authorize(Roles = AppRoles.AdminOrManager)]
     public async Task<ActionResult<AccountResponseDto>> Get(int userId, CancellationToken ct = default) => Ok(await _service.GetAsync(userId, ct: ct));
+
+    /// <summary>Lấy danh sách hóa đơn (lịch sử đặt vé đã phát hành hóa đơn) của khách hàng theo UserId.</summary>
+    [HttpGet("{userId:int}/invoices")]
+    public async Task<ActionResult<PagedResult<InvoiceListItemDto>>> GetInvoices(
+        int userId, [FromQuery] PageQuery paging, CancellationToken ct = default) =>
+        Ok(await _invoices.GetByCustomerUserIdAsync(userId, paging, ct: ct));
 
     /// <summary>Thêm khách hàng. Password không bắt buộc (khách có thể tự đăng ký mật khẩu sau).</summary>
     [HttpPost]

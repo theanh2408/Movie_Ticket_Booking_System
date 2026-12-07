@@ -180,7 +180,7 @@ export const BookingsLookupTab = ({
           <option value="PAID">Đã thanh toán (Confirmed)</option>
           <option value="PENDING">Chờ thanh toán (Pending)</option>
           <option value="CANCELLED">Đã hủy (Cancelled)</option>
-          <option value="EXPIRED">Hết hạn giữ ghế (Expired)</option>
+          <option value="EXPIRED">Hết hạn dùng (Expired)</option>
         </select>
 
         <DateInput

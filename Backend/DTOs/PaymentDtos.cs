@@ -20,6 +20,12 @@ public class InvoiceListItemDto
     public string? Status { get; set; }
     public int? BookingId { get; set; }
     public string? CustomerName { get; set; }
+    public string? MovieTitle { get; set; }
+    public string? CinemaName { get; set; }
+    public string? RoomName { get; set; }
+    public DateOnly? ShowDate { get; set; }
+    public TimeOnly? StartTime { get; set; }
+    public int TicketCount { get; set; }
 }
 
 public class InvoiceDetailDto

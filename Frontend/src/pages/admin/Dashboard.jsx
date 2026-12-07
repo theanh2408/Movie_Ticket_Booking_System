@@ -47,8 +47,11 @@ export const Dashboard = () => {
   const [topMoviesData, setTopMoviesData] = useState(null);
   const [reportsLoading, setReportsLoading] = useState(true);
 
+  const isManager = role === 'MANAGER';
+  const effectiveQuarterlyGroupBy = isManager ? 'movie' : quarterlyGroupBy;
+
   const effectiveCinemaId =
-    role === 'MANAGER' && assignedCinemaId
+    isManager && assignedCinemaId
       ? Number(assignedCinemaId)
       : selectedCinemaId === 'ALL'
         ? null
@@ -107,7 +110,7 @@ export const Dashboard = () => {
         ? await adminApi.getStaffQuarterlyStats({ year: reportYear })
         : await adminApi.getQuarterlyRevenueStats({
             year: reportYear,
-            groupBy: quarterlyGroupBy,
+            groupBy: effectiveQuarterlyGroupBy,
             ...cinemaParam,
           });
       setQuarterlyData(qRes);
@@ -116,7 +119,7 @@ export const Dashboard = () => {
     } finally {
       setReportsLoading(false);
     }
-  }, [effectiveCinemaId, isStaff, quarterlyGroupBy, reportYear, toastError]);
+  }, [effectiveCinemaId, effectiveQuarterlyGroupBy, isStaff, reportYear, toastError]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -621,35 +624,37 @@ export const Dashboard = () => {
                 Báo cáo Doanh thu theo Quý ({reportYear})
               </h3>
               <p className="text-xs text-slate-400">
-                Tổng hợp doanh thu thực thu theo Q1 – Q4, phân theo {quarterlyGroupBy === 'cinema' ? 'Rạp' : 'Phim'}
+                Tổng hợp doanh thu thực thu theo Q1 – Q4, phân theo {effectiveQuarterlyGroupBy === 'cinema' ? 'Rạp' : 'Phim'}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-white/10 bg-surface p-1">
-                <button
-                  type="button"
-                  onClick={() => setQuarterlyGroupBy('movie')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    quarterlyGroupBy === 'movie'
-                      ? 'bg-active text-on-active shadow-glow-nav'
-                      : 'text-slate-300 hover:bg-surface-high'
-                  }`}
-                >
-                  Theo Phim
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQuarterlyGroupBy('cinema')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    quarterlyGroupBy === 'cinema'
-                      ? 'bg-active text-on-active shadow-glow-nav'
-                      : 'text-slate-300 hover:bg-surface-high'
-                  }`}
-                >
-                  Theo Rạp
-                </button>
-              </div>
+              {!isManager && (
+                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuarterlyGroupBy('movie')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      effectiveQuarterlyGroupBy === 'movie'
+                        ? 'bg-active text-on-active shadow-glow-nav'
+                        : 'text-slate-300 hover:bg-surface-high'
+                    }`}
+                  >
+                    Theo Phim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuarterlyGroupBy('cinema')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      effectiveQuarterlyGroupBy === 'cinema'
+                        ? 'bg-active text-on-active shadow-glow-nav'
+                        : 'text-slate-300 hover:bg-surface-high'
+                    }`}
+                  >
+                    Theo Rạp
+                  </button>
+                </div>
+              )}
 
               <select
                 aria-label="Chọn năm báo cáo"
@@ -670,7 +675,7 @@ export const Dashboard = () => {
             <table className="w-full min-w-[560px] text-left text-xs">
               <thead className="bg-white/[0.03] text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10">
                 <tr>
-                  <th className="px-3.5 py-3">{quarterlyGroupBy === 'cinema' ? 'Rạp chiếu' : 'Phim'}</th>
+                  <th className="px-3.5 py-3">{effectiveQuarterlyGroupBy === 'cinema' ? 'Rạp chiếu' : 'Phim'}</th>
                   <th className="px-3 py-3 text-right">Q1</th>
                   <th className="px-3 py-3 text-right">Q2</th>
                   <th className="px-3 py-3 text-right">Q3</th>
@@ -728,7 +733,7 @@ export const Dashboard = () => {
           <QuarterlyGroupedBarChart
             rows={quarterlyData?.rows || []}
             year={reportYear}
-            groupBy={quarterlyGroupBy}
+            groupBy={effectiveQuarterlyGroupBy}
             loading={reportsLoading}
           />
         </div>

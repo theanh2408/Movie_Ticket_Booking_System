@@ -14,8 +14,13 @@ namespace Backend.Controllers;
 public class StaffController : ControllerBase
 {
     private readonly IStaffService _service;
+    private readonly IBookingService _bookings;
 
-    public StaffController(IStaffService service) => _service = service;
+    public StaffController(IStaffService service, IBookingService bookings)
+    {
+        _service = service;
+        _bookings = bookings;
+    }
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<AccountResponseDto>>> Search(
@@ -24,6 +29,15 @@ public class StaffController : ControllerBase
 
     [HttpGet("{userId:int}")]
     public async Task<ActionResult<AccountResponseDto>> Get(int userId, CancellationToken ct = default) => Ok(await _service.GetAsync(userId, ct: ct));
+
+    /// <summary>Lấy lịch sử đơn đặt vé do nhân viên tạo hoặc xử lý thanh toán (POS).</summary>
+    [HttpGet("{userId:int}/bookings")]
+    public async Task<ActionResult<PagedResult<BookingListItemDto>>> GetBookings(
+        int userId, [FromQuery] PageQuery paging, CancellationToken ct = default)
+    {
+        await _service.GetAsync(userId, ct: ct);
+        return Ok(await _bookings.GetByStaffUserIdAsync(userId, paging, ct: ct));
+    }
 
     [HttpPost]
     public async Task<ActionResult<AccountResponseDto>> Create([FromBody] CreateAccountDto dto, CancellationToken ct = default)

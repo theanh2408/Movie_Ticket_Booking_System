@@ -6,6 +6,8 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   Film,
@@ -40,6 +42,8 @@ const AGE_RATING_STYLES = {
   C18: 'bg-red-600/25 text-red-300 border-red-500/40',
   T18: 'bg-red-600/25 text-red-300 border-red-500/40',
 };
+
+const MOVIES_PER_PAGE = 4;
 
 const WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -96,19 +100,28 @@ export const PosCounterPanel = ({
   onClearSeats,
   seatError = '',
   holdSecondsLeft = 0,
+  customerMode = 'walkin',
+  onCustomerModeChange,
   customerPhoneQuery = '',
   onCustomerPhoneQueryChange,
+  onSearchCustomer,
+  customerSearchLoading = false,
+  hasSearchedCustomer = false,
   matchingCustomers = [],
   selectedCustomerId = null,
+  selectedCustomer = null,
   onSelectCustomer,
   onOpenQuickCustomer,
   promoCodeInput = '',
   onPromoCodeInputChange,
   eligiblePromotions = [],
   onApplyPromo,
-  appliedPromo = null,
+  appliedVouchers = [],
+  maxVouchers = 5,
+  isValidatingPromo = false,
   appliedPromoWarning = '',
   onRemovePromo,
+  onRemoveAllPromos,
   promoError = '',
   paymentMethod = 'CASH',
   onPaymentMethodChange,
@@ -121,6 +134,7 @@ export const PosCounterPanel = ({
   onCheckout,
 }) => {
   const [movieSearch, setMovieSearch] = useState('');
+  const [moviePage, setMoviePage] = useState(1);
   const [brokenPosters, setBrokenPosters] = useState({});
 
   const filteredMovies = useMemo(() => {
@@ -132,6 +146,19 @@ export const PosCounterPanel = ({
       return titleMatch || genreMatch;
     });
   }, [movieSearch, nowShowingMovies]);
+
+  const totalMoviePages = Math.max(1, Math.ceil(filteredMovies.length / MOVIES_PER_PAGE));
+  const safeMoviePage = Math.min(moviePage, totalMoviePages);
+
+  const paginatedMovies = useMemo(() => {
+    const start = (safeMoviePage - 1) * MOVIES_PER_PAGE;
+    return filteredMovies.slice(start, start + MOVIES_PER_PAGE);
+  }, [filteredMovies, safeMoviePage]);
+
+  const handleMovieSearchChange = (value) => {
+    setMovieSearch(value);
+    setMoviePage(1);
+  };
 
   const activeMovie = useMemo(
     () => nowShowingMovies.find((m) => m.MovieID === effectiveMovieId) || null,
@@ -160,10 +187,14 @@ export const PosCounterPanel = ({
       ? numericCash - posTotalAmount
       : 0;
 
+  const isMemberWithoutSelection =
+    customerMode === 'member' && !selectedCustomerId;
+
   const canSubmitCheckout =
     Boolean(activePosShowtime) &&
     selectedSeatObjects.length > 0 &&
-    !isCashInsufficient;
+    !isCashInsufficient &&
+    !isMemberWithoutSelection;
 
   const quickCashOptions = useMemo(() => {
     const presets = [100000, 200000, 500000];
@@ -188,10 +219,23 @@ export const PosCounterPanel = ({
     return items.slice(0, 4);
   }, [posTotalAmount]);
 
+  const appliedCodeSet = useMemo(
+    () => new Set(appliedVouchers.map((v) => String(v.code || '').toUpperCase())),
+    [appliedVouchers]
+  );
+
+  const isVoucherLimitReached = appliedVouchers.length >= maxVouchers;
+  const canStackMore =
+    appliedVouchers.length > 0 &&
+    !isVoucherLimitReached &&
+    appliedVouchers.every((v) => Boolean(v.isStackable));
+
   const handlePromoKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      onApplyPromo();
+      if (!isValidatingPromo && !isVoucherLimitReached) {
+        onApplyPromo();
+      }
     }
   };
 
@@ -218,7 +262,7 @@ export const PosCounterPanel = ({
                   id="pos-movie-search"
                   type="text"
                   value={movieSearch}
-                  onChange={(e) => setMovieSearch(e.target.value)}
+                  onChange={(e) => handleMovieSearchChange(e.target.value)}
                   placeholder="Tìm nhanh theo tên phim..."
                   aria-label="Tìm nhanh theo tên phim"
                   className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40 transition-colors"
@@ -226,7 +270,7 @@ export const PosCounterPanel = ({
                 {movieSearch && (
                   <button
                     type="button"
-                    onClick={() => setMovieSearch('')}
+                    onClick={() => handleMovieSearchChange('')}
                     aria-label="Xóa từ khóa tìm phim"
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                   >
@@ -246,7 +290,7 @@ export const PosCounterPanel = ({
               {movieSearch && (
                 <button
                   type="button"
-                  onClick={() => setMovieSearch('')}
+                  onClick={() => handleMovieSearchChange('')}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
                 >
                   Xóa bộ lọc tìm kiếm
@@ -254,8 +298,9 @@ export const PosCounterPanel = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {filteredMovies.map((movie) => {
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {paginatedMovies.map((movie) => {
                 const isSelected = movie.MovieID === effectiveMovieId;
                 const ageStyle =
                   AGE_RATING_STYLES[movie.AgeRating] ||
@@ -344,6 +389,47 @@ export const PosCounterPanel = ({
                   </button>
                 );
               })}
+              </div>
+
+              {filteredMovies.length > MOVIES_PER_PAGE && (
+                <div
+                  aria-label="Phân trang danh sách phim"
+                  className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80"
+                >
+                  <span className="text-xs text-slate-400">
+                    Trang{' '}
+                    <strong className="text-white tabular-nums">{safeMoviePage}</strong> /{' '}
+                    <strong className="text-slate-200 tabular-nums">{totalMoviePages}</strong>
+                    <span className="ml-2 text-[11px] text-slate-500">
+                      ({filteredMovies.length} phim)
+                    </span>
+                  </span>
+
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeMoviePage <= 1}
+                      onClick={() => setMoviePage((p) => Math.max(1, Math.min(p, totalMoviePages) - 1))}
+                      aria-label="Trang trước"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B0E17] px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-800/80 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="size-3.5" aria-hidden="true" />
+                      <span>Trước</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={safeMoviePage >= totalMoviePages}
+                      onClick={() => setMoviePage((p) => Math.min(totalMoviePages, Math.min(p, totalMoviePages) + 1))}
+                      aria-label="Trang sau"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B0E17] px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-800/80 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <span>Sau</span>
+                      <ChevronRight className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -626,16 +712,13 @@ export const PosCounterPanel = ({
           </div>
         </div>
 
-        {/* CUSTOMER (OPTIONAL) */}
-        <div className="space-y-2 pb-4 border-b border-slate-800">
+        {/* CUSTOMER (WALK-IN OR MEMBER) */}
+        <div className="space-y-2.5 pb-4 border-b border-slate-800">
           <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="pos-cust-search"
-              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300"
-            >
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
               <Users className="size-3.5 text-slate-400" aria-hidden="true" />
-              <span>Khách hàng (Tùy chọn)</span>
-            </label>
+              <span>Khách hàng</span>
+            </span>
             <button
               type="button"
               onClick={onOpenQuickCustomer}
@@ -646,58 +729,211 @@ export const PosCounterPanel = ({
             </button>
           </div>
 
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              id="pos-cust-search"
-              type="text"
-              value={customerPhoneQuery}
-              onChange={(e) => onCustomerPhoneQueryChange(e.target.value)}
-              placeholder="Tìm SĐT hoặc tên thành viên..."
-              className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40"
-            />
-            {customerPhoneQuery && (
-              <button
-                type="button"
-                onClick={() => onCustomerPhoneQueryChange('')}
-                aria-label="Xóa tìm khách hàng"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
+          <div
+            role="radiogroup"
+            aria-label="Loại khách hàng"
+            className="grid grid-cols-1 gap-2"
+          >
+            <label
+              className={cn(
+                'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer transition-colors',
+                customerMode === 'walkin'
+                  ? 'border-[#3B82F6] bg-[#3B82F6]/12 text-white'
+                  : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-700'
+              )}
+            >
+              <input
+                type="radio"
+                name="pos-customer-mode"
+                value="walkin"
+                checked={customerMode === 'walkin'}
+                onChange={() => onCustomerModeChange?.('walkin')}
+                className="accent-[#3B82F6] size-3.5 cursor-pointer"
+              />
+              <span>Khách vãng lai (Không gắn tài khoản)</span>
+            </label>
+
+            <label
+              className={cn(
+                'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer transition-colors',
+                customerMode === 'member'
+                  ? 'border-[#3B82F6] bg-[#3B82F6]/12 text-white'
+                  : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-700'
+              )}
+            >
+              <input
+                type="radio"
+                name="pos-customer-mode"
+                value="member"
+                checked={customerMode === 'member'}
+                onChange={() => onCustomerModeChange?.('member')}
+                className="accent-[#3B82F6] size-3.5 cursor-pointer"
+              />
+              <span>Khách hàng có tài khoản</span>
+            </label>
           </div>
 
-          <select
-            aria-label="Chọn khách hàng"
-            value={selectedCustomerId ? String(selectedCustomerId) : ''}
-            onChange={(e) => onSelectCustomer(e.target.value ? Number(e.target.value) : null)}
-            className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40"
-          >
-            <option value="">Khách vãng lai (Không gắn tài khoản)</option>
-            {matchingCustomers.map((c) => (
-              <option key={c.CustomerID} value={String(c.CustomerID)}>
-                {c.account.FullName} · {c.account.Phone}
-              </option>
-            ))}
-          </select>
+          {customerMode === 'member' && (
+            <div className="space-y-2 pt-0.5">
+              {selectedCustomer ? (
+                <div className="flex items-start justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2
+                        className="size-3.5 shrink-0 text-emerald-400"
+                        aria-hidden="true"
+                      />
+                      <span className="font-bold text-white truncate">
+                        {selectedCustomer.account?.FullName || 'Khách hàng thành viên'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-200 font-mono">
+                      SĐT: {selectedCustomer.account?.Phone || '—'}
+                    </p>
+                    {selectedCustomer.account?.Email && (
+                      <p className="text-[11px] text-slate-300 truncate">
+                        {selectedCustomer.account.Email}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectCustomer?.(null)}
+                    aria-label="Đổi tài khoản khách hàng"
+                    className="shrink-0 rounded-lg border border-white/15 bg-black/25 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-black/40 hover:text-white cursor-pointer"
+                  >
+                    Đổi khách
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-1.5">
+                    <div className="relative flex-1">
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="pos-cust-search"
+                        type="tel"
+                        value={customerPhoneQuery}
+                        onChange={(e) => onCustomerPhoneQueryChange?.(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            onSearchCustomer?.();
+                          }
+                        }}
+                        placeholder="Nhập số điện thoại khách hàng..."
+                        aria-label="Tìm khách hàng theo số điện thoại"
+                        className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40"
+                      />
+                      {customerPhoneQuery && (
+                        <button
+                          type="button"
+                          onClick={() => onCustomerPhoneQueryChange?.('')}
+                          aria-label="Xóa tìm khách hàng"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={customerSearchLoading || !customerPhoneQuery.trim()}
+                      onClick={() => onSearchCustomer?.()}
+                      className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      {customerSearchLoading ? 'Đang tìm...' : 'Tìm'}
+                    </button>
+                  </div>
+
+                  {customerSearchLoading ? (
+                    <p className="text-[11px] text-slate-400 italic px-1">
+                      Đang tìm kiếm tài khoản khách hàng...
+                    </p>
+                  ) : hasSearchedCustomer && matchingCustomers.length > 0 ? (
+                    <div
+                      role="listbox"
+                      aria-label="Kết quả tìm kiếm khách hàng"
+                      className="max-h-40 overflow-y-auto rounded-xl border border-slate-800 bg-[#0B0E17] divide-y divide-slate-800/80"
+                    >
+                      {matchingCustomers.map((c) => (
+                        <button
+                          key={c.CustomerID}
+                          type="button"
+                          onClick={() => onSelectCustomer?.(c)}
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[#3B82F6]/15 transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white truncate">
+                              {c.account?.FullName || '—'}
+                            </p>
+                            <p className="text-[11px] text-slate-400 font-mono truncate">
+                              {c.account?.Phone || '—'}
+                              {c.account?.Email ? ` · ${c.account.Email}` : ''}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-[#3B82F6]/20 border border-[#3B82F6]/40 px-2 py-0.5 text-[10px] font-bold text-blue-200">
+                            Chọn
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : hasSearchedCustomer && customerPhoneQuery.trim() ? (
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                      Không tìm thấy khách hàng nào với SĐT &ldquo;{customerPhoneQuery.trim()}&rdquo;. Bạn có thể bấm <strong>+ Thêm khách nhanh</strong> để tạo tài khoản mới.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-amber-300/90 px-1">
+                      Vui lòng nhập số điện thoại để tìm kiếm và chọn tài khoản khách hàng trước khi thanh toán.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* STEP 4: NHẬP MÃ KHUYẾN MÃI */}
         <div className="space-y-2 pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[11px] font-extrabold text-blue-200">
-              4
-            </span>
-            <label
-              htmlFor="pos-promo-code"
-              className="text-xs font-bold uppercase tracking-wider text-slate-200"
-            >
-              Nhập mã khuyến mãi
-            </label>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[11px] font-extrabold text-blue-200">
+                4
+              </span>
+              <label
+                htmlFor="pos-promo-code"
+                className="text-xs font-bold uppercase tracking-wider text-slate-200"
+              >
+                Nhập mã khuyến mãi
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-[10px] font-bold border',
+                  isVoucherLimitReached
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    : appliedVouchers.length > 0
+                      ? 'border-emerald-500/40 bg-emerald-600/20 text-emerald-300'
+                      : 'border-slate-700 bg-slate-800/80 text-slate-400'
+                )}
+              >
+                {appliedVouchers.length}/{maxVouchers} mã
+              </span>
+              {appliedVouchers.length > 1 && onRemoveAllPromos && (
+                <button
+                  type="button"
+                  disabled={isValidatingPromo}
+                  onClick={onRemoveAllPromos}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-red-300 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Gỡ tất cả
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex gap-2">
@@ -712,11 +948,18 @@ export const PosCounterPanel = ({
                 value={promoCodeInput}
                 onChange={(e) => onPromoCodeInputChange(e.target.value.toUpperCase())}
                 onKeyDown={handlePromoKeyDown}
-                placeholder="VD: VIBE50K, SUMMER20"
+                disabled={isValidatingPromo || isVoucherLimitReached}
+                placeholder={
+                  isVoucherLimitReached
+                    ? `Đã đạt tối đa ${maxVouchers} mã voucher`
+                    : canStackMore
+                      ? 'Nhập thêm mã cộng dồn...'
+                      : 'VD: VIBE50K, SUMMER20'
+                }
                 aria-invalid={Boolean(promoError)}
                 aria-describedby={promoError ? 'pos-promo-error' : undefined}
                 className={cn(
-                  'w-full rounded-xl border bg-[#0B0E17] pl-8 pr-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-100 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-1 transition-colors',
+                  'w-full rounded-xl border bg-[#0B0E17] pl-8 pr-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-100 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                   promoError
                     ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/40'
                     : 'border-slate-800 focus:border-[#3B82F6] focus:ring-[#3B82F6]/40'
@@ -725,10 +968,11 @@ export const PosCounterPanel = ({
             </div>
             <button
               type="button"
+              disabled={isValidatingPromo || isVoucherLimitReached}
               onClick={() => onApplyPromo()}
-              className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
+              className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              Áp dụng
+              {isValidatingPromo ? 'Đang kiểm...' : 'Áp dụng'}
             </button>
           </div>
 
@@ -739,23 +983,26 @@ export const PosCounterPanel = ({
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {eligiblePromotions.map((promo) => {
-                  const isApplied =
-                    appliedPromo?.promotion?.Code &&
-                    String(appliedPromo.promotion.Code).toUpperCase() ===
-                      String(promo.code || '').toUpperCase();
+                  const upperCode = String(promo.code || '').toUpperCase();
+                  const isApplied = appliedCodeSet.has(upperCode);
                   const minOrder =
                     promo.minOrderAmount != null ? Number(promo.minOrderAmount) : 0;
+                  const chipDisabled = isValidatingPromo || (!isApplied && isVoucherLimitReached);
                   return (
                     <button
                       key={promo.voucherId ?? promo.promotionId ?? promo.code}
                       type="button"
-                      onClick={() => onApplyPromo(promo.code)}
+                      disabled={chipDisabled}
+                      onClick={() =>
+                        isApplied ? onRemovePromo(upperCode) : onApplyPromo(promo.code)
+                      }
                       title={
-                        promo.promotionName ||
-                        `Áp dụng mã voucher ${promo.code}`
+                        isApplied
+                          ? `Bấm để gỡ mã ${promo.code}`
+                          : promo.promotionName || `Áp dụng mã voucher ${promo.code}`
                       }
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer',
+                        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                         isApplied
                           ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200'
                           : 'border-[#3B82F6]/40 bg-[#3B82F6]/10 text-blue-200 hover:border-[#3B82F6]/70 hover:bg-[#3B82F6]/20'
@@ -763,6 +1010,11 @@ export const PosCounterPanel = ({
                     >
                       <Tag className="size-3 shrink-0" aria-hidden="true" />
                       <span className="font-bold tracking-wide">{promo.code}</span>
+                      {promo.promotionIsStackable && (
+                        <span className="rounded bg-blue-500/20 border border-blue-400/35 px-1 py-0.2 text-[9px] font-bold text-blue-200">
+                          Cộng dồn
+                        </span>
+                      )}
                       {promo.estimatedDiscount > 0 && (
                         <span className="text-emerald-300">
                           (-{formatCurrencyVND(promo.estimatedDiscount)})
@@ -791,45 +1043,59 @@ export const PosCounterPanel = ({
             </p>
           )}
 
-          {appliedPromo && (
-            <div
-              className={cn(
-                'rounded-xl border p-2.5 flex items-start justify-between gap-2 text-xs',
-                appliedPromoWarning
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-                  : 'border-emerald-500/40 bg-emerald-600/15 text-emerald-200'
-              )}
+          {appliedPromoWarning && (
+            <p
+              role="alert"
+              className="flex items-start gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-200"
             >
-              <div className="flex items-start gap-2 min-w-0">
-                {appliedPromoWarning ? (
-                  <AlertCircle className="size-4 shrink-0 text-amber-400 mt-0.5" aria-hidden="true" />
-                ) : (
-                  <CheckCircle2 className="size-4 shrink-0 text-emerald-400 mt-0.5" aria-hidden="true" />
-                )}
-                <div className="min-w-0">
-                  <p className="font-bold">
-                    {appliedPromo.promotion.Code}
-                    {!appliedPromoWarning && posDiscount > 0 && (
-                      <span className="ml-1.5 text-emerald-300">
-                        (-{formatCurrencyVND(posDiscount)})
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-[11px] opacity-85 truncate">
-                    {appliedPromoWarning ||
-                      appliedPromo.promotion.PromotionName ||
-                      appliedPromo.promotion.Description}
-                  </p>
+              <AlertCircle className="size-4 shrink-0 text-amber-400 mt-0.5" aria-hidden="true" />
+              <span>{appliedPromoWarning}</span>
+            </p>
+          )}
+
+          {appliedVouchers.length > 0 && (
+            <div className="space-y-1.5">
+              {appliedVouchers.map((v) => (
+                <div
+                  key={v.code}
+                  className="rounded-xl border border-emerald-500/40 bg-emerald-600/15 p-2.5 flex items-start justify-between gap-2 text-xs text-emerald-200"
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <CheckCircle2
+                      className="size-4 shrink-0 text-emerald-400 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold tracking-wide text-emerald-100">
+                          {v.code}
+                        </span>
+                        {v.isStackable && (
+                          <span className="rounded border border-blue-400/40 bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-blue-200">
+                            Cộng dồn
+                          </span>
+                        )}
+                        <span className="font-bold text-emerald-300">
+                          (-{formatCurrencyVND(v.discountAmount)})
+                        </span>
+                      </div>
+                      {v.promotionName && (
+                        <p className="text-[11px] opacity-85 truncate">{v.promotionName}</p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isValidatingPromo}
+                    onClick={() => onRemovePromo(v.code)}
+                    aria-label={`Gỡ mã ${v.code}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-current/25 px-2 py-1 text-[11px] font-semibold hover:bg-black/20 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                    <span>Gỡ</span>
+                  </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={onRemovePromo}
-                className="inline-flex items-center gap-1 rounded-lg border border-current/25 px-2 py-1 text-[11px] font-semibold hover:bg-black/20 shrink-0 cursor-pointer"
-              >
-                <X className="size-3" aria-hidden="true" />
-                <span>Gỡ</span>
-              </button>
+              ))}
             </div>
           )}
         </div>
@@ -963,7 +1229,10 @@ export const PosCounterPanel = ({
               </span>
             </div>
             <div className="flex items-center justify-between text-emerald-400">
-              <span>Giảm giá khuyến mãi:</span>
+              <span>
+                Giảm giá khuyến mãi
+                {appliedVouchers.length > 0 ? ` (${appliedVouchers.length} mã)` : ''}:
+              </span>
               <span className="font-semibold">
                 {posDiscount > 0 ? `-${formatCurrencyVND(posDiscount)}` : '0 đ'}
               </span>

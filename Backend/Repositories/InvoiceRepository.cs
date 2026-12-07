@@ -9,6 +9,7 @@ namespace Backend.Repositories;
 public interface IInvoiceRepository
 {
     Task<(List<Invoice> Items, int Total)> SearchAsync(int? cinemaId, string? keyword, string? status, DateTime? from, DateTime? to, PageQuery paging, CancellationToken ct = default);
+    Task<(List<Invoice> Items, int Total)> SearchByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default);
     Task<Invoice?> GetByIdAsync(int id, int? cinemaId, CancellationToken ct = default);   // có tracking, kèm Booking
     Task SaveAsync(CancellationToken ct = default);
 }
@@ -50,6 +51,24 @@ public class InvoiceRepository : IInvoiceRepository
             _ => throw PagingExtensions.UnknownSort("id, createDate, totalPrice, status")
         };
         return await ordered.ThenBy(i => i.InvoiceId).ToPagedAsync(paging, ct);
+    }
+
+    public async Task<(List<Invoice> Items, int Total)> SearchByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default)
+    {
+        var q = _db.Invoices.AsNoTracking()
+            .Include(i => i.Booking).ThenInclude(b => b!.Customer).ThenInclude(c => c!.User)
+            .Where(i => i.Booking != null && i.Booking.Customer != null && i.Booking.Customer.UserId == userId);
+
+        var desc = paging.IsDesc(true);
+        IOrderedQueryable<Invoice> ordered = paging.GetSortKey() switch
+        {
+            null or "createdate" => q.By(i => i.CreateDate, desc),
+            "id"                 => q.By(i => i.InvoiceId, desc),
+            "totalprice"         => q.By(i => i.TotalPrice, desc),
+            "status"             => q.By(i => i.Status, desc),
+            _ => throw PagingExtensions.UnknownSort("id, createDate, totalPrice, status")
+        };
+        return await ordered.ThenByDescending(i => i.InvoiceId).ToPagedAsync(paging, ct);
     }
 
     public Task<Invoice?> GetByIdAsync(int id, int? cinemaId, CancellationToken ct = default) =>
