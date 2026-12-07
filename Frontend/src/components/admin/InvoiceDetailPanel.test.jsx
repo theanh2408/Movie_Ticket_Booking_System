@@ -65,7 +65,7 @@ describe('InvoiceDetailPanel', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it('renders full invoice details, masks email for Staff, and triggers print/PDF callbacks', async () => {
+  it('renders invoice details and triggers print/PDF callbacks', async () => {
     const user = userEvent.setup();
     const onPrint = vi.fn();
     const onExportPdf = vi.fn();
@@ -74,14 +74,14 @@ describe('InvoiceDetailPanel', () => {
       <InvoiceDetailPanel
         selectedInvoiceId={12}
         invoice={sampleInvoice}
-        isStaff={true}
         onPrint={onPrint}
         onExportPdf={onExportPdf}
       />
     );
 
-    expect(screen.getByText('Nguyễn Văn A')).toBeInTheDocument();
-    expect(screen.queryByText('nguyenvana@gmail.com')).not.toBeInTheDocument();
+    expect(screen.getByText('INV-00012')).toBeInTheDocument();
+    expect(screen.queryByText('Thông tin hóa đơn')).not.toBeInTheDocument();
+    expect(screen.queryByText('Thông tin khách hàng')).not.toBeInTheDocument();
     expect(screen.getByText('Trại Giam Hạnh Phúc')).toBeInTheDocument();
     expect(screen.getByText('SAVE20')).toBeInTheDocument();
     expect(screen.getByText('A1')).toBeInTheDocument();

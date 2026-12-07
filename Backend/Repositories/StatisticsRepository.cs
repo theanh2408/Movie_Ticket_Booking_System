@@ -7,14 +7,58 @@ namespace Backend.Repositories;
 
 public interface IStatisticsRepository
 {
+    /// <summary>
+    /// Lấy danh sách các giao dịch thanh toán thành công trong khoảng thời gian (chỉ lấy ngày thanh toán và số tiền).
+    /// Dùng để thống kê tổng doanh thu, doanh thu theo ngày và doanh thu theo tháng.
+    /// </summary>
     Task<List<PaymentRow>> GetSuccessfulPaymentsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy danh sách các giao dịch thanh toán thành công kèm thông tin phim (MovieId, MovieTitle) trong khoảng thời gian.
+    /// Dùng để thống kê doanh thu theo từng bộ phim và xếp hạng Top phim ăn khách.
+    /// </summary>
     Task<List<PaymentRow>> GetSuccessfulPaymentsByMovieAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy chi tiết các giao dịch thanh toán thành công kèm cả thông tin phim và rạp (cho phép lọc từ ngày/đến ngày tùy chọn).
+    /// Dùng cho báo cáo doanh thu theo quý (nhóm theo phim hoặc theo rạp) và báo cáo doanh thu theo năm.
+    /// </summary>
     Task<List<PaymentDetailRow>> GetSuccessfulPaymentDetailsAsync(int? cinemaId, DateTime? from, DateTime? to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy danh sách các vé đã bán hợp lệ (đơn đã xác nhận thanh toán và suất chiếu chưa bị hủy).
+    /// Dùng để thống kê số lượng vé bán ra theo ngày, tháng, năm và theo từng bộ phim.
+    /// </summary>
     Task<List<SoldTicketRow>> GetSoldTicketsAsync(int? cinemaId, DateTime? from, DateTime? to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy danh sách các đơn đặt vé (Booking) được tạo trong khoảng thời gian kèm trạng thái đơn.
+    /// Dùng để thống kê tổng số lượt đặt vé theo ngày và phân loại theo trạng thái (Confirmed, Pending, Cancelled,...).
+    /// </summary>
     Task<List<BookingRow>> GetBookingsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy tổng số ghế khả dụng và số ghế đã bán của từng suất chiếu trong khoảng ngày.
+    /// Dùng để tính tỷ lệ lấp đầy phòng chiếu (Occupancy Rate).
+    /// </summary>
     Task<List<OccupancyRow>> GetOccupancyAsync(int? cinemaId, DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy thông tin hiệu suất chi tiết của từng suất chiếu (phim, rạp, phòng, ngày giờ, tổng ghế, vé đã bán, doanh thu thực thu).
+    /// Dùng cho bảng thống kê và xuất báo cáo hiệu suất suất chiếu (Showtime Performance).
+    /// </summary>
     Task<List<ShowtimePerfRow>> GetShowtimePerformanceAsync(int? cinemaId, DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy danh sách các đơn bán vé thành công do một nhân viên cụ thể xử lý thanh toán trong khoảng thời gian.
+    /// Dùng để thống kê doanh số và số lượng vé bán theo quý của nhân viên (Staff Quarterly Revenue).
+    /// </summary>
     Task<List<StaffQuarterlySaleRow>> GetStaffSuccessfulSalesAsync(int staffUserId, DateTime from, DateTime to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Truy vấn tên rạp chiếu dựa theo mã rạp (CinemaId).
+    /// Dùng để hiển thị tên rạp trên tiêu đề khi xuất báo cáo Excel xu hướng doanh thu.
+    /// </summary>
     Task<string?> GetCinemaNameAsync(int cinemaId, CancellationToken ct = default);
 }
 
@@ -44,6 +88,10 @@ public class StatisticsRepository : IStatisticsRepository
             .Where(p => p.PaymentStatus == PaymentStatusValues.Success && p.PaymentDate >= from && p.PaymentDate < to)
             .InCinema(cinemaId);
 
+    /// <summary>
+    /// Hàm lấy danh sách các giao dịch thanh toán thành công (ngày thanh toán và số tiền thực thu) theo rạp và khoảng thời gian.
+    /// Dùng để tính tổng doanh thu, biểu đồ doanh thu theo ngày và thống kê doanh thu theo tháng.
+    /// </summary>
     public async Task<List<PaymentRow>> GetSuccessfulPaymentsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         var rows = await SuccessfulPayments(cinemaId, from, to)
@@ -52,6 +100,10 @@ public class StatisticsRepository : IStatisticsRepository
         return rows.Select(r => new PaymentRow(r.PaymentDate, r.Amount ?? 0, null, null)).ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy danh sách các giao dịch thanh toán thành công gắn với thông tin phim (MovieId, MovieTitle) theo rạp và khoảng thời gian.
+    /// Dùng để thống kê doanh thu theo từng bộ phim và lập bảng xếp hạng Top phim có doanh thu cao nhất.
+    /// </summary>
     public async Task<List<PaymentRow>> GetSuccessfulPaymentsByMovieAsync(int? cinemaId, DateTime fromDate, DateTime toDate, CancellationToken ct = default)
     {
         // Một truy vấn JOIN Payment -> Ticket duy nhất (thay cho subquery tương quan chạy riêng cho từng giao dịch).
@@ -82,6 +134,10 @@ public class StatisticsRepository : IStatisticsRepository
             .ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy chi tiết giao dịch thanh toán thành công kèm đầy đủ thông tin phim và rạp (hỗ trợ lọc thời gian tùy chọn).
+    /// Dùng để tổng hợp báo cáo doanh thu theo quý (nhóm theo phim hoặc theo rạp) và báo cáo tăng trưởng doanh thu qua các năm.
+    /// </summary>
     public async Task<List<PaymentDetailRow>> GetSuccessfulPaymentDetailsAsync(int? cinemaId, DateTime? fromDate, DateTime? toDate, CancellationToken ct = default)
     {
         var query =
@@ -112,6 +168,10 @@ public class StatisticsRepository : IStatisticsRepository
             .ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy danh sách các đơn bán vé thành công do một nhân viên (staffUserId) trực tiếp xử lý thanh toán trong khoảng thời gian.
+    /// Dùng để thống kê doanh thu và sản lượng vé bán ra theo từng quý của cá nhân nhân viên đó.
+    /// </summary>
     public async Task<List<StaffQuarterlySaleRow>> GetStaffSuccessfulSalesAsync(int staffUserId, DateTime fromDate, DateTime toDate, CancellationToken ct = default)
     {
         var rawPayments = await _db.Payments.AsNoTracking()
@@ -158,6 +218,10 @@ public class StatisticsRepository : IStatisticsRepository
             .ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy danh sách các vé đã bán hợp lệ (thuộc đơn đặt vé đã Confirmed và suất chiếu chưa bị hủy).
+    /// Dùng để đếm tổng số vé bán ra theo ngày, tháng, năm, thống kê vé theo phim và xuất báo cáo xu hướng doanh thu.
+    /// </summary>
     public async Task<List<SoldTicketRow>> GetSoldTicketsAsync(int? cinemaId, DateTime? from, DateTime? to, CancellationToken ct = default)
     {
         // BUG-09: điều kiện đếm vé THỐNG NHẤT cho TicketsSold / Occupancy / ShowtimePerformance:
@@ -180,6 +244,10 @@ public class StatisticsRepository : IStatisticsRepository
         return rows.Select(r => new SoldTicketRow(r.CreatedDate, r.MovieId, r.Title)).ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy danh sách các đơn đặt vé (Booking) phát sinh trong khoảng thời gian theo rạp (gồm ngày tạo và trạng thái).
+    /// Dùng để thống kê lưu lượng đặt vé theo ngày và tỷ trọng các trạng thái đơn đặt vé.
+    /// </summary>
     public async Task<List<BookingRow>> GetBookingsAsync(int? cinemaId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         var rows = await _db.Bookings.AsNoTracking()
@@ -199,7 +267,10 @@ public class StatisticsRepository : IStatisticsRepository
         return q;
     }
 
-    /// <summary>Tổng số ghế dùng được (không tính ghế Disabled) của từng suất: 1 truy vấn GROUP BY cho tất cả suất.</summary>
+    /// <summary>
+    /// Hàm nội bộ đếm tổng số ghế khả dụng (không tính ghế bị khóa/Disabled) của từng suất chiếu bằng 1 câu truy vấn GROUP BY.
+    /// Dùng làm dữ liệu mẫu số để tính tỷ lệ lấp đầy (Occupancy) và hiệu suất suất chiếu (ShowtimePerformance).
+    /// </summary>
     private async Task<Dictionary<int, int>> SeatTotalsAsync(IQueryable<Showtime> showtimes, CancellationToken ct = default)
     {
         var rows = await (
@@ -212,8 +283,8 @@ public class StatisticsRepository : IStatisticsRepository
     }
 
     /// <summary>
-    /// Số vé đã bán của từng suất: 1 truy vấn GROUP BY. Điều kiện đếm vé THỐNG NHẤT (BUG-09):
-    /// đơn đã thanh toán (Confirmed) và suất chưa bị hủy (đã loại ở ShowtimesIn).
+    /// Hàm nội bộ đếm số lượng vé đã bán hợp lệ (đơn Confirmed, suất chưa hủy) của từng suất chiếu bằng 1 câu truy vấn GROUP BY.
+    /// Dùng làm dữ liệu tử số để tính tỷ lệ lấp đầy (Occupancy) và số vé bán của từng suất chiếu (ShowtimePerformance).
     /// </summary>
     private async Task<Dictionary<int, int>> SoldCountsAsync(IQueryable<Showtime> showtimes, CancellationToken ct = default)
     {
@@ -227,6 +298,10 @@ public class StatisticsRepository : IStatisticsRepository
         return rows.ToDictionary(x => x.Id, x => x.Count);
     }
 
+    /// <summary>
+    /// Hàm lấy dữ liệu tổng ghế khả dụng và số ghế đã bán cho từng suất chiếu trong khoảng ngày.
+    /// Dùng để tính toán chỉ số tỷ lệ lấp đầy phòng chiếu (Occupancy Rate) toàn hệ thống hoặc theo từng rạp.
+    /// </summary>
     public async Task<List<OccupancyRow>> GetOccupancyAsync(int? cinemaId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         var showtimes = ShowtimesIn(cinemaId, from, to);
@@ -239,6 +314,10 @@ public class StatisticsRepository : IStatisticsRepository
         return ids.Select(id => new OccupancyRow(id, totals.GetValueOrDefault(id), sold.GetValueOrDefault(id))).ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy báo cáo hiệu suất chi tiết của từng suất chiếu (thông tin phim, rạp, phòng, lịch chiếu, tổng ghế, vé bán và doanh thu thực thu).
+    /// Dùng để hiển thị bảng đánh giá hiệu quả hoạt động của các suất chiếu và xuất file báo cáo CSV.
+    /// </summary>
     public async Task<List<ShowtimePerfRow>> GetShowtimePerformanceAsync(int? cinemaId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         var showtimes = ShowtimesIn(cinemaId, from, to);
@@ -280,6 +359,10 @@ public class StatisticsRepository : IStatisticsRepository
             revenue.GetValueOrDefault(x.ShowtimeId))).ToList();
     }
 
+    /// <summary>
+    /// Hàm lấy tên rạp chiếu phim theo mã rạp (CinemaId).
+    /// Dùng để hiển thị thông tin phạm vi rạp trên phần tiêu đề khi xuất file Excel báo cáo doanh thu.
+    /// </summary>
     public Task<string?> GetCinemaNameAsync(int cinemaId, CancellationToken ct = default) =>
         _db.Cinemas.AsNoTracking()
             .Where(c => c.CinemaId == cinemaId)

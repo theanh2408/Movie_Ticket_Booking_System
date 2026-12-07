@@ -33,32 +33,36 @@ public class MovieRepository : IMovieRepository
     }
 
     public async Task<(List<Movie> Items, int Total)> SearchAsync(
-        string? keyword, string? status, int? genreId, string? ageRating, PageQuery paging, CancellationToken ct = default)
+    string? keyword, string? status, int? genreId, string? ageRating,
+    PageQuery paging, CancellationToken ct = default)
     {
-        var q = _context.Movies
-            .Include(m => m.Genres)
-            .AsNoTracking()
-            .AsQueryable();
+        // 1. DỰNG KHUNG TRUY VẤN (chỉ đọc, kèm thể loại, CHƯA chạy SQL)
+        var q = _context.Movies.Include(m => m.Genres).AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(keyword))
-        {
-            var k = keyword.Trim();
-            q = q.Where(m => m.Title!.Contains(k));
-        }
+        // 2. LỌC ĐỘNG (chỉ nối thêm WHERE khi người dùng có truyền tham số)
+        if (!string.IsNullOrWhiteSpace(keyword)) q = q.Where(m => m.Title!.Contains(keyword.Trim()));
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(m => m.Status == status);
         if (!string.IsNullOrWhiteSpace(ageRating)) q = q.Where(m => m.AgeRating == ageRating);
         if (genreId.HasValue) q = q.Where(m => m.Genres.Any(g => g.GenreId == genreId));
 
+
+        // 3. SẮP XẾP ĐỘNG (mặc định giảm dần theo MovieId; báo lỗi nếu truyền tên cột sai)
         var desc = paging.IsDesc(true);
-        IOrderedQueryable<Movie> ordered = paging.GetSortKey() switch
+        var ordered = paging.GetSortKey()
+        switch
         {
             null or "id" => q.By(m => m.MovieId, desc),
             "title" => q.By(m => m.Title, desc),
             "releasedate" => q.By(m => m.ReleaseDate, desc),
             "duration" => q.By(m => m.Duration, desc),
             "status" => q.By(m => m.Status, desc),
+
             _ => throw PagingExtensions.UnknownSort("id, title, releaseDate, duration, status")
+
         };
+
+
+        // 4. PHÂN TRANG & THỰC THI SQL (ThenBy MovieId giúp thứ tự ổn định, tránh lặp dòng khi chuyển trang)
         return await ordered.ThenBy(m => m.MovieId).ToPagedAsync(paging, ct);
     }
 
@@ -99,7 +103,7 @@ public class MovieRepository : IMovieRepository
             .Include(m => m.Showtimes)
             .FirstOrDefaultAsync(m => m.MovieId == movieId, ct);
     }
-
+ 
     public Task<Movie?> GetForUpdateAsync(int id, CancellationToken ct = default) =>
         _context.Movies
             .Include(m => m.Genres)

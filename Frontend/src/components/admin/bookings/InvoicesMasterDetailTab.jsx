@@ -256,15 +256,18 @@ export const InvoicesMasterDetailTab = ({
                 key: 'invoiceId',
                 label: 'Mã hóa đơn',
                 render: (row) => (
-                  <div>
-                    <p className="font-mono font-bold text-white">
-                      {formatInvoiceCode(row.invoiceId)}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Đơn {formatBookingCode(row.bookingId)} ·{' '}
-                      {formatDateTimeVN(row.createDate ?? row.createdDate)}
-                    </p>
-                  </div>
+                  <p className="font-mono font-bold text-white whitespace-nowrap">
+                    {formatInvoiceCode(row.invoiceId)}
+                  </p>
+                ),
+              },
+              {
+                key: 'createdDate',
+                label: 'Ngày phát hành',
+                render: (row) => (
+                  <p className="font-medium text-white whitespace-nowrap">
+                    {formatDateTimeVN(row.createDate ?? row.createdDate)}
+                  </p>
                 ),
               },
               {
@@ -284,7 +287,7 @@ export const InvoicesMasterDetailTab = ({
                 label: 'Tổng tiền',
                 align: 'right',
                 render: (row) => (
-                  <span className="font-semibold text-secondary">
+                  <span className="font-semibold text-secondary whitespace-nowrap">
                     {formatCurrencyVND(row.totalPrice ?? row.totalAmount ?? 0)}
                   </span>
                 ),
@@ -348,7 +351,6 @@ export const InvoicesMasterDetailTab = ({
             }
             loading={Boolean(activeSelectedInvoiceId && invoiceDetailLoading)}
             error={activeSelectedInvoiceId ? invoiceDetailError : ''}
-            isStaff={isStaff}
             onRetry={() => setInvoiceDetailReloadTick((t) => t + 1)}
             onPrint={(bookingId) => onPrintBooking(bookingId)}
             onExportPdf={(inv) => handleExportInvoicePdf(inv)}

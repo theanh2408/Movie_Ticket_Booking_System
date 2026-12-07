@@ -731,7 +731,7 @@ export const ManagePromotions = () => {
             </select>
           </FilterBar>
 
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[45fr_55fr]">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[55fr_45fr]">
             <div className="min-w-0">
               <DataTable
                 rowKey="PromotionID"
@@ -746,10 +746,27 @@ export const ManagePromotions = () => {
                     render: (row) => (
                       <div className="min-w-0 max-w-[200px]">
                         <p className="font-semibold text-white truncate" title={row.Name}>{row.Name}</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                          {row.Rules.length} điều kiện · {row.VoucherCount} mã ({row.TotalUsedCount} lượt)
-                        </p>
                       </div>
+                    ),
+                  },
+                  {
+                    key: 'rulesCount',
+                    label: 'Điều kiện',
+                    align: 'center',
+                    render: (row) => (
+                      <span className="font-medium text-white tabular-nums whitespace-nowrap">
+                        {row.Rules?.length ?? 0}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'voucherCount',
+                    label: 'Mã',
+                    align: 'center',
+                    render: (row) => (
+                      <span className="font-medium text-white tabular-nums whitespace-nowrap">
+                        {row.VoucherCount ?? 0}
+                      </span>
                     ),
                   },
                   {

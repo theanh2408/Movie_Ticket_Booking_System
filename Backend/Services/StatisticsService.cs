@@ -46,7 +46,9 @@ public class StatisticsService : IStatisticsService
 
         return new RevenueStatsDto
         {
-            From = r.From, To = r.To, CinemaId = r.CinemaId,
+            From = r.From,
+            To = r.To,
+            CinemaId = r.CinemaId,
             TotalRevenue = rows.Sum(x => x.Amount),
             PaymentCount = rows.Count,
             Daily = BuildDaily(r.From, r.To, rows.Where(x => x.Date.HasValue)
@@ -61,7 +63,9 @@ public class StatisticsService : IStatisticsService
 
         return new TicketStatsDto
         {
-            From = r.From, To = r.To, CinemaId = r.CinemaId,
+            From = r.From,
+            To = r.To,
+            CinemaId = r.CinemaId,
             TotalTickets = rows.Count,
             Daily = BuildDaily(r.From, r.To, rows.Where(x => x.Date.HasValue)
                 .Select(x => (DateOnly.FromDateTime(AppClock.ToLocal(x.Date!.Value)), 0m))),
@@ -78,7 +82,9 @@ public class StatisticsService : IStatisticsService
 
         return new BookingStatsDto
         {
-            From = r.From, To = r.To, CinemaId = r.CinemaId,
+            From = r.From,
+            To = r.To,
+            CinemaId = r.CinemaId,
             TotalBookings = rows.Count,
             ByStatus = rows.GroupBy(x => x.Status ?? "(Không xác định)")
                 .Select(g => new NamedCountDto { Name = g.Key, Count = g.Count() })
@@ -98,7 +104,9 @@ public class StatisticsService : IStatisticsService
 
         return new OccupancyStatsDto
         {
-            From = r.From, To = r.To, CinemaId = r.CinemaId,
+            From = r.From,
+            To = r.To,
+            CinemaId = r.CinemaId,
             ShowtimeCount = rows.Count,
             TotalSeats = total,
             SoldSeats = sold,
@@ -125,7 +133,9 @@ public class StatisticsService : IStatisticsService
 
         return new MovieRevenueStatsDto
         {
-            From = r.From, To = r.To, CinemaId = r.CinemaId,
+            From = r.From,
+            To = r.To,
+            CinemaId = r.CinemaId,
             TotalRevenue = movies.Sum(x => x.Revenue),
             Movies = movies
         };
@@ -386,51 +396,56 @@ public class StatisticsService : IStatisticsService
         };
     }
 
-    public async Task<TopMoviesStatsDto> TopMoviesAsync(DateOnly? from, DateOnly? to, int? cinemaId, int limit = 10, CancellationToken ct = default)
+    public async Task<TopMoviesStatsDto> TopMoviesAsync(
+    DateOnly? from, DateOnly? to, int? cinemaId, int limit = 10, CancellationToken ct = default)
     {
-        var r = Resolve(from, to, cinemaId);
-        var take = Math.Clamp(limit, 1, 50);
+        // 1. CHUẨN HÓA ĐẦU VÀO
+        var r = Resolve(from, to, cinemaId);          // Chuẩn hóa ngày lọc và đổi sang DateTime
+        var take = Math.Clamp(limit, 1, 50);          // Ép số lượng top nằm trong khoảng [1..50]
 
+        // 2. LẤY 2 NGUỒN DỮ LIỆU THÔ TỪ DB
         var payments = await _repo.GetSuccessfulPaymentsByMovieAsync(r.CinemaId, r.FromDt, r.ToDt, ct);
         var tickets = await _repo.GetSoldTicketsAsync(r.CinemaId, r.FromDt, r.ToDt, ct);
 
+        // 3. TẠO BẢNG TRA CỨU SỐ VÉ BÁN THEO TỪNG PHIM (Dictionary để tra nhanh O(1))
         var tktByMovie = tickets
-            .GroupBy(t => new { t.MovieId, Title = t.MovieTitle ?? "(Không xác định)" })
-            .ToDictionary(g => (g.Key.MovieId, g.Key.Title), g => g.Count());
+            .GroupBy(t => (t.MovieId, Title: t.MovieTitle ?? "(Không xác định)"))
+            .ToDictionary(g => g.Key, g => g.Count());
 
+        // 4. GOM DOANH THU THEO PHIM -> GHÉP SỐ VÉ -> XẾP HẠNG
         var grouped = payments
-            .GroupBy(p => new { p.MovieId, Title = p.MovieTitle ?? "(Không xác định)" })
-            .Select(g =>
+            .GroupBy(p => (p.MovieId, Title: p.MovieTitle ?? "(Không xác định)"))
+            .Select(g => new
             {
-                tktByMovie.TryGetValue((g.Key.MovieId, g.Key.Title), out var tktCount);
-                return new
-                {
-                    g.Key.MovieId,
-                    g.Key.Title,
-                    Revenue = g.Sum(x => x.Amount),
-                    PaymentCount = g.Count(),
-                    TicketsSold = tktCount
-                };
+                g.Key.MovieId,
+                g.Key.Title,
+                Revenue = g.Sum(x => x.Amount),
+                PaymentCount = g.Count(),
+                TicketsSold = tktByMovie.GetValueOrDefault(g.Key) // Không có vé thì trả về 0
             })
-            .OrderByDescending(x => x.Revenue)
-            .ThenByDescending(x => x.TicketsSold)
+            .OrderByDescending(x => x.Revenue)        // Ưu tiên 1: Doanh thu cao nhất
+            .ThenByDescending(x => x.TicketsSold)     // Ưu tiên 2: Nếu bằng doanh thu thì ai bán nhiều vé hơn đứng trên
             .ToList();
 
+        // 5. TÍNH TỔNG DOANH THU TOÀN BỘ & CẮT LẤY TOP N
         var totalRevenue = grouped.Sum(x => x.Revenue);
         var topMovies = grouped
             .Take(take)
             .Select((x, idx) => new TopMovieItemDto
             {
-                Rank = idx + 1,
+                Rank = idx + 1,                       // Thứ hạng (idx bắt đầu từ 0 nên phải +1)
                 MovieId = x.MovieId,
                 MovieTitle = x.Title,
                 Revenue = x.Revenue,
                 PaymentCount = x.PaymentCount,
                 TicketsSold = x.TicketsSold,
-                SharePercent = totalRevenue > 0 ? Math.Round((double)(x.Revenue / totalRevenue * 100m), 2) : 0
+                SharePercent = totalRevenue > 0
+                    ? Math.Round((double)(x.Revenue / totalRevenue * 100m), 2)
+                    : 0                               // Chặn lỗi chia cho 0 khi chưa có doanh thu
             })
             .ToList();
 
+        // 6. ĐÓNG GÓI DTO TRẢ VỀ
         return new TopMoviesStatsDto
         {
             From = r.From,
