@@ -121,7 +121,7 @@ export const BookingDetailDrawer = ({
                         variant: 'warning',
                       })
                     }
-                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer"
                   >
                     Xác nhận Thanh toán thủ công
                   </button>
@@ -136,7 +136,7 @@ export const BookingDetailDrawer = ({
                         variant: 'danger',
                       })
                     }
-                    className="rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                    className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition-colors cursor-pointer"
                   >
                     Hủy &amp; Nhả ghế
                   </button>
@@ -154,7 +154,7 @@ export const BookingDetailDrawer = ({
                       variant: 'danger',
                     })
                   }
-                  className="rounded-xl border border-red-500/40 bg-red-950/40 px-3.5 py-2 text-xs font-bold text-red-200 hover:bg-red-900/50 cursor-pointer"
+                  className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition-colors cursor-pointer"
                 >
                   Hoàn tiền đơn vé
                 </button>
@@ -165,13 +165,13 @@ export const BookingDetailDrawer = ({
       >
         {activeDetail && (
           <div className="space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
               <div>
-                <p className="text-slate-400">
-                  Khách hàng: <strong className="text-white">{activeDetail.customerName}</strong>
+                <p className="text-gray-500">
+                  Khách hàng: <strong className="text-gray-900">{activeDetail.customerName}</strong>
                 </p>
-                <p className="text-slate-400 mt-0.5">
-                  SĐT: <strong className="text-white">{activeDetail.customerPhone}</strong>
+                <p className="text-gray-500 mt-0.5">
+                  SĐT: <strong className="text-gray-900">{activeDetail.customerPhone}</strong>
                 </p>
               </div>
               <StatusBadge status={activeDetail.Status} />
@@ -179,32 +179,32 @@ export const BookingDetailDrawer = ({
 
             {!canReconcile &&
               (activeDetail.Status === 'FAILED' || activeDetail.Status === 'PENDING') && (
-                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-amber-200">
+                <div className="rounded-xl border border-amber-200/70 bg-amber-50 p-3 text-amber-700">
                   Giao dịch này đang gặp lỗi/chờ đối soát. Chỉ <strong>Quản trị viên (Admin)</strong> mới có quyền đối soát và hoàn tiền với cổng thanh toán.
                 </div>
               )}
 
-            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2">
-              <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2">
+              <p className="font-bold uppercase tracking-wider text-gray-500 text-[11px]">
                 Thông tin Phim &amp; Suất chiếu
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                 <div className="sm:col-span-2">
-                  <span className="block text-[11px] text-slate-400">Tên phim</span>
-                  <strong className="text-sm text-white">{activeDetail.movieTitle}</strong>
+                  <span className="block text-[11px] text-gray-500">Tên phim</span>
+                  <strong className="text-sm text-gray-900">{activeDetail.movieTitle}</strong>
                 </div>
                 <div>
-                  <span className="block text-[11px] text-slate-400">Rạp chiếu</span>
-                  <strong className="text-slate-100">{activeDetail.cinemaName}</strong>
+                  <span className="block text-[11px] text-gray-500">Rạp chiếu</span>
+                  <strong className="text-gray-900">{activeDetail.cinemaName}</strong>
                 </div>
                 <div>
-                  <span className="block text-[11px] text-slate-400">Phòng chiếu</span>
-                  <strong className="text-slate-100">{activeDetail.roomName}</strong>
+                  <span className="block text-[11px] text-gray-500">Phòng chiếu</span>
+                  <strong className="text-gray-900">{activeDetail.roomName}</strong>
                 </div>
                 {activeDetail.showtime && (
                   <div className="sm:col-span-2">
-                    <span className="block text-[11px] text-slate-400">Suất chiếu</span>
-                    <strong className="text-slate-200">
+                    <span className="block text-[11px] text-gray-500">Suất chiếu</span>
+                    <strong className="text-gray-700">
                       {formatDateVN(activeDetail.showtime.Date)}
                       {activeDetail.showtime.Start_hour ? ` · ${activeDetail.showtime.Start_hour}` : ''}
                     </strong>
@@ -213,27 +213,27 @@ export const BookingDetailDrawer = ({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2">
-              <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2">
+              <p className="font-bold uppercase tracking-wider text-gray-500 text-[11px]">
                 Danh sách Vé ({activeDetail.tickets.length})
               </p>
               {activeDetail.tickets.length === 0 ? (
-                <p className="text-slate-500 italic">Đơn chưa phát sinh vé (Giao dịch thất bại trước khi cấp vé).</p>
+                <p className="text-gray-500 italic">Đơn chưa phát sinh vé (Giao dịch thất bại trước khi cấp vé).</p>
               ) : (
                 activeDetail.tickets.map((t) => (
                   <div
                     key={t.TicketID}
-                    className="flex items-center justify-between border-b border-white/5 py-1.5 last:border-none"
+                    className="flex items-center justify-between border-b border-gray-100 py-1.5 last:border-none"
                   >
                     <div>
-                      <span className="font-bold text-white">Ghế {t.seatLabel || '—'}</span>
-                      <span className="block font-mono text-[10px] text-slate-400">
+                      <span className="font-bold text-gray-900">Ghế {t.seatLabel || '—'}</span>
+                      <span className="block font-mono text-[10px] text-gray-500">
                         {t.Barcode || 'Chưa cấp barcode'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={t.Status} size="xs" />
-                      <span className="font-semibold text-secondary">
+                      <span className="font-semibold text-[#005198]">
                         {formatCurrencyVND(t.Price)}
                       </span>
                     </div>
@@ -242,20 +242,20 @@ export const BookingDetailDrawer = ({
               )}
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2">
-              <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2">
+              <p className="font-bold uppercase tracking-wider text-gray-500 text-[11px]">
                 Lịch sử Thanh toán &amp; Hóa đơn
               </p>
               {activeDetail.payList.length === 0 && !activeDetail.invoice && (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-gray-500">
                   Chưa ghi nhận giao dịch thanh toán hoặc hóa đơn cho đơn này.
                 </p>
               )}
               {activeDetail.payList.map((p) => (
                 <div key={p.PaymentID} className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono text-white">{p.TransactionNo}</p>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="font-mono text-gray-900">{p.TransactionNo}</p>
+                    <p className="text-[10px] text-gray-500">
                       {p.PaymentMethod} · {formatDateTimeVN(p.PaymentDate)}
                     </p>
                   </div>
@@ -263,9 +263,9 @@ export const BookingDetailDrawer = ({
                 </div>
               ))}
               {activeDetail.invoice && (
-                <p className="pt-2 border-t border-white/10 text-slate-300">
+                <p className="pt-2 border-t border-gray-100 text-gray-700">
                   Hóa đơn:{' '}
-                  <strong className="font-mono text-white">
+                  <strong className="font-mono text-gray-900">
                     {formatInvoiceCode(activeDetail.invoice.InvoiceID)}
                   </strong>
                 </p>

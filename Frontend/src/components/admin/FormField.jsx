@@ -1,12 +1,11 @@
+import { AlertCircle } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
 export const FormFieldError = ({ id, error }) => {
   if (!error) return null;
   return (
-    <p id={id} className="mt-1.5 flex items-center gap-1.5 text-xs text-red-400" role="alert">
-      <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
-        error_outline
-      </span>
+    <p id={id} className="mt-1.5 flex items-center gap-1.5 text-xs text-red-600" role="alert">
+      <AlertCircle size={14} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
       <span>{error}</span>
     </p>
   );
@@ -29,15 +28,15 @@ export const FormField = ({
       {label && (
         <label
           htmlFor={id}
-          className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+          className="block text-xs font-medium text-gray-700"
         >
           {label}
-          {required && <span className="ml-1 text-primary">*</span>}
+          {required && <span className="ml-1 text-red-500">*</span>}
         </label>
       )}
       {children}
       {hint && !error && (
-        <p id={hintId} className="text-[11px] text-slate-400">
+        <p id={hintId} className="text-[11px] text-gray-500">
           {hint}
         </p>
       )}

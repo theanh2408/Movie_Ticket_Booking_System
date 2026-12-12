@@ -143,12 +143,14 @@ export const PaymentsHistoryTab = ({
 
         <DateInput
           aria-label="Từ ngày"
+          theme="light"
           value={paymentFromDate}
           onChange={(e) => setPaymentFromDate(e.target.value)}
           className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
         />
         <DateInput
           aria-label="Đến ngày"
+          theme="light"
           value={paymentToDate}
           onChange={(e) => setPaymentToDate(e.target.value)}
           className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
@@ -167,8 +169,10 @@ export const PaymentsHistoryTab = ({
             label: 'Mã giao dịch & Đơn',
             render: (row) => (
               <div>
-                <p className="font-mono font-bold text-white">{row.transactionNo || '—'}</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="admin-mono text-sm font-semibold text-gray-900">
+                  {row.transactionNo || '—'}
+                </p>
+                <p className="admin-mono mt-0.5 text-xs text-gray-500">
                   Đơn {formatBookingCode(row.bookingId)} · {formatDateTimeVN(row.paymentDate)}
                 </p>
               </div>
@@ -177,14 +181,14 @@ export const PaymentsHistoryTab = ({
           {
             key: 'paymentMethod',
             label: 'Phương thức',
-            render: (row) => <span className="text-xs text-slate-200">{row.paymentMethod || '—'}</span>,
+            render: (row) => <span className="text-sm text-gray-700">{row.paymentMethod || '—'}</span>,
           },
           {
             key: 'amount',
             label: 'Số tiền',
             align: 'right',
             render: (row) => (
-              <span className="font-semibold text-secondary">
+              <span className="admin-mono text-sm font-semibold text-[#005198]">
                 {formatCurrencyVND(row.amount || 0)}
               </span>
             ),
@@ -207,7 +211,7 @@ export const PaymentsHistoryTab = ({
               <button
                 type="button"
                 onClick={() => setDetailPayment(row)}
-                className="rounded-lg border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-surface-high cursor-pointer"
+                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors duration-150 cursor-pointer admin-focus-ring"
               >
                 Chi tiết
               </button>
@@ -230,7 +234,7 @@ export const PaymentsHistoryTab = ({
                 setDetailPayment(null);
                 onOpenBookingDetail(bId);
               }}
-              className="rounded-xl bg-active px-4 py-2 text-xs font-bold text-on-active shadow-glow-active hover:bg-active-hover cursor-pointer"
+              className="rounded-xl bg-[#005198] px-4 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               Xem chi tiết đơn {formatBookingCode(detailPayment.bookingId)}
             </button>
@@ -239,12 +243,12 @@ export const PaymentsHistoryTab = ({
       >
         {detailPayment && (
           <div className="space-y-4 text-xs">
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-surface p-4">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <p className="text-xs font-medium text-gray-500">
                   Mã giao dịch
                 </p>
-                <p className="mt-1 font-mono text-sm font-bold text-white break-all">
+                <p className="mt-1 admin-mono text-sm font-semibold text-gray-900 break-all">
                   {detailPayment.transactionNo || '—'}
                 </p>
               </div>
@@ -255,43 +259,43 @@ export const PaymentsHistoryTab = ({
               />
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2.5">
+              <p className="text-xs font-medium text-gray-500">
                 Thông tin thanh toán
               </p>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Phương thức</span>
-                <span className="font-semibold text-white">
+                <span className="text-gray-500">Phương thức</span>
+                <span className="font-medium text-gray-900">
                   {detailPayment.paymentMethod || '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Số tiền</span>
-                <span className="font-bold text-secondary">
+                <span className="text-gray-500">Số tiền</span>
+                <span className="admin-mono font-semibold text-[#005198]">
                   {formatCurrencyVND(detailPayment.amount || 0)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Thời gian giao dịch</span>
-                <span className="text-white">
+                <span className="text-gray-500">Thời gian giao dịch</span>
+                <span className="admin-mono text-gray-800">
                   {formatDateTimeVN(detailPayment.paymentDate)}
                 </span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2.5">
+              <p className="text-xs font-medium text-gray-500">
                 Liên kết đơn &amp; hóa đơn
               </p>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Mã đơn đặt vé</span>
-                <span className="font-mono font-bold text-white">
+                <span className="text-gray-500">Mã đơn đặt vé</span>
+                <span className="admin-mono font-semibold text-gray-900">
                   {detailPayment.bookingId ? formatBookingCode(detailPayment.bookingId) : '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Mã hóa đơn</span>
-                <span className="font-mono font-bold text-white">
+                <span className="text-gray-500">Mã hóa đơn</span>
+                <span className="admin-mono font-semibold text-gray-900">
                   {detailPayment.invoiceId ? formatInvoiceCode(detailPayment.invoiceId) : '—'}
                 </span>
               </div>

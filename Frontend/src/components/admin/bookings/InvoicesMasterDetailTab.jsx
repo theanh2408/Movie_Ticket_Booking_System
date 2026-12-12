@@ -227,12 +227,14 @@ export const InvoicesMasterDetailTab = ({
 
             <DateInput
               aria-label="Từ ngày"
+              theme="light"
               value={invoiceFromDate}
               onChange={(e) => setInvoiceFromDate(e.target.value)}
               className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
             />
             <DateInput
               aria-label="Đến ngày"
+              theme="light"
               value={invoiceToDate}
               onChange={(e) => setInvoiceToDate(e.target.value)}
               className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
@@ -256,7 +258,7 @@ export const InvoicesMasterDetailTab = ({
                 key: 'invoiceId',
                 label: 'Mã hóa đơn',
                 render: (row) => (
-                  <p className="font-mono font-bold text-white whitespace-nowrap">
+                  <p className="font-mono font-bold text-gray-900 whitespace-nowrap">
                     {formatInvoiceCode(row.invoiceId)}
                   </p>
                 ),
@@ -265,7 +267,7 @@ export const InvoicesMasterDetailTab = ({
                 key: 'createdDate',
                 label: 'Ngày phát hành',
                 render: (row) => (
-                  <p className="font-medium text-white whitespace-nowrap">
+                  <p className="font-medium text-gray-700 whitespace-nowrap">
                     {formatDateTimeVN(row.createDate ?? row.createdDate)}
                   </p>
                 ),
@@ -275,9 +277,9 @@ export const InvoicesMasterDetailTab = ({
                 label: 'Khách hàng',
                 render: (row) => (
                   <div>
-                    <p className="font-medium text-white">{row.customerName || 'Khách vãng lai'}</p>
+                    <p className="font-semibold text-gray-900">{row.customerName || 'Khách vãng lai'}</p>
                     {row.cinemaName && (
-                      <p className="text-[11px] text-slate-400">{row.cinemaName}</p>
+                      <p className="text-[11px] text-gray-500">{row.cinemaName}</p>
                     )}
                   </div>
                 ),
@@ -287,7 +289,7 @@ export const InvoicesMasterDetailTab = ({
                 label: 'Tổng tiền',
                 align: 'right',
                 render: (row) => (
-                  <span className="font-semibold text-secondary whitespace-nowrap">
+                  <span className="font-semibold text-[#005198] whitespace-nowrap">
                     {formatCurrencyVND(row.totalPrice ?? row.totalAmount ?? 0)}
                   </span>
                 ),
@@ -302,7 +304,7 @@ export const InvoicesMasterDetailTab = ({
                 label: 'Thao tác',
                 align: 'right',
                 render: (row) => (
-                  <div className="inline-flex items-center gap-1.5">
+                  <div className="inline-flex items-center gap-1">
                     {row.bookingId && String(row.status || '').toUpperCase() !== 'CANCELLED' && (
                       <button
                         type="button"
@@ -312,7 +314,7 @@ export const InvoicesMasterDetailTab = ({
                         }}
                         title="Xuất / In Hóa đơn"
                         aria-label="Xuất / In Hóa đơn"
-                        className="rounded-lg border border-white/15 bg-surface-container p-1.5 text-white hover:bg-surface-high cursor-pointer"
+                        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                           print
@@ -327,7 +329,7 @@ export const InvoicesMasterDetailTab = ({
                       }}
                       title="Xuất PDF hóa đơn"
                       aria-label="Xuất PDF hóa đơn"
-                      className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-secondary hover:bg-surface-high cursor-pointer"
+                      className="rounded-lg p-1.5 text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                         picture_as_pdf

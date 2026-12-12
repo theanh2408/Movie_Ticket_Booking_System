@@ -526,7 +526,7 @@ export const ManageAccounts = () => {
     >
       {/* Tabs & Add Button */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-surface-low p-1">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200 bg-white p-1 shadow-sm">
           {availableTabs.map((t) => (
             <button
               key={t.id}
@@ -535,10 +535,10 @@ export const ManageAccounts = () => {
                 setActiveTab(t.id);
                 setSelectedIds([]);
               }}
-              className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
+              className={`rounded-xl px-4 py-2 text-xs sm:text-sm transition-colors cursor-pointer admin-focus-ring ${
                 safeTab === t.id
-                  ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                  : 'text-slate-300 hover:bg-surface-container'
+                  ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                  : 'text-gray-500 font-medium hover:bg-gray-50 hover:text-gray-900'
               }`}
             >
               {t.label}
@@ -550,7 +550,7 @@ export const ManageAccounts = () => {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#005198] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               person_add
@@ -567,8 +567,8 @@ export const ManageAccounts = () => {
       </div>
 
       {isStaff && (
-        <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200 flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-sky-300" aria-hidden="true">
+        <div className="rounded-2xl border border-sky-200/70 bg-sky-50 px-4 py-2.5 text-xs text-[#005198] flex items-center gap-2">
+          <span className="material-symbols-outlined text-[18px] text-[#005198]" aria-hidden="true">
             shield
           </span>
           <span>
@@ -601,22 +601,22 @@ export const ManageAccounts = () => {
       </FilterBar>
 
       {canBulkDelete && selectedValidIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/35 bg-red-950/25 px-4 py-3 text-xs">
-          <span className="text-red-100">
-            Đã chọn <strong className="text-white">{selectedValidIds.length}</strong> tài khoản
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-4 py-3 text-xs">
+          <span className="text-rose-700">
+            Đã chọn <strong className="text-rose-900">{selectedValidIds.length}</strong> tài khoản
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSelectedIds([])}
-              className="rounded-xl border border-white/15 bg-surface-container px-3 py-1.5 font-semibold text-slate-200 hover:bg-surface-high cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Bỏ chọn
             </button>
             <button
               type="button"
               onClick={() => setBulkDeleteConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-1.5 font-bold text-white hover:bg-red-500 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-1.5 font-semibold text-white hover:bg-red-700 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 delete_sweep
@@ -648,7 +648,7 @@ export const ManageAccounts = () => {
                           setSelectedIds(deletableVisible.map((a) => a.UserID));
                         }
                       }}
-                      className="size-4 rounded border-white/20 bg-surface-container accent-primary cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="size-4 rounded border-gray-300 bg-white accent-[#005198] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     />
                   ),
                   headerClassName: 'w-10 px-3',
@@ -669,7 +669,7 @@ export const ManageAccounts = () => {
                               : [...prev, row.UserID]
                           );
                         }}
-                        className="size-4 rounded border-white/20 bg-surface-container accent-primary cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="size-4 rounded border-gray-300 bg-white accent-[#005198] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                       />
                     );
                   },
@@ -682,8 +682,8 @@ export const ManageAccounts = () => {
             sortable: true,
             render: (row) => (
               <div>
-                <p className="font-headline font-bold text-white">{row.FullName}</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="font-headline font-semibold text-gray-900">{row.FullName}</p>
+                <p className="text-[11px] text-gray-500">
                   {isStaff && row.Role === 'CUSTOMER' ? maskEmail(row.Email) : row.Email}
                 </p>
               </div>
@@ -695,11 +695,11 @@ export const ManageAccounts = () => {
             label: safeTab === 'CUSTOMER' ? 'Lịch sử vé' : 'Phạm vi Rạp',
             render: (row) =>
               safeTab === 'CUSTOMER' ? (
-                <span className="text-xs text-slate-300">
+                <span className="text-xs text-gray-700">
                   {row.bookingsCount != null ? `${row.bookingsCount} hóa đơn` : '—'}
                 </span>
               ) : (
-                <span className="text-xs text-slate-300">{row.cinemaName}</span>
+                <span className="text-xs text-gray-700">{row.cinemaName}</span>
               ),
           },
           {
@@ -712,14 +712,14 @@ export const ManageAccounts = () => {
             label: 'Thao tác',
             align: 'right',
             render: (row) => (
-              <div className="inline-flex items-center gap-1.5">
+              <div className="inline-flex items-center justify-end gap-1">
                 <button
                   type="button"
                   onClick={() => setDetailAccount(row)}
                   title="Xem chi tiết"
-                  className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-slate-200 hover:bg-surface-high cursor-pointer"
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer admin-focus-ring"
                 >
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     visibility
                   </span>
                 </button>
@@ -729,9 +729,9 @@ export const ManageAccounts = () => {
                       type="button"
                       onClick={() => openEditModal(row)}
                       title="Chỉnh sửa thông tin"
-                      className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer"
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer admin-focus-ring"
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         edit
                       </span>
                     </button>
@@ -741,13 +741,13 @@ export const ManageAccounts = () => {
                         onClick={() => setConfirmAction({ type: 'LOCK', account: row })}
                         title={row.accountStatus === 'ACTIVE' ? 'Khóa tài khoản (Locked)' : 'Mở khóa tài khoản (Active)'}
                         aria-label={row.accountStatus === 'ACTIVE' ? `Khóa ${row.FullName}` : `Mở khóa ${row.FullName}`}
-                        className={`rounded-lg border p-1.5 cursor-pointer ${
+                        className={`inline-flex size-8 items-center justify-center rounded-lg text-gray-400 transition-colors cursor-pointer admin-focus-ring ${
                           row.accountStatus === 'ACTIVE'
-                            ? 'border-amber-500/30 bg-amber-950/30 text-amber-300 hover:bg-amber-900/40'
-                            : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                            ? 'hover:bg-amber-50 hover:text-amber-600'
+                            : 'hover:bg-emerald-50 hover:text-emerald-600'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                           {row.accountStatus === 'ACTIVE' ? 'lock' : 'lock_open'}
                         </span>
                       </button>
@@ -758,9 +758,9 @@ export const ManageAccounts = () => {
                         onClick={() => setConfirmAction({ type: 'ACTIVATE', account: row })}
                         title="Kích hoạt lại tài khoản (Active)"
                         aria-label={`Kích hoạt ${row.FullName}`}
-                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 p-1.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-emerald-50 hover:text-emerald-600 transition-colors cursor-pointer admin-focus-ring"
                       >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                           check_circle
                         </span>
                       </button>
@@ -771,9 +771,9 @@ export const ManageAccounts = () => {
                         onClick={() => setConfirmAction({ type: 'DELETE', account: row })}
                         title="Xóa tài khoản (Inactive)"
                         aria-label={`Xóa ${row.FullName}`}
-                        className="rounded-lg border border-red-500/30 bg-red-950/30 p-1.5 text-red-300 hover:bg-red-900/40 cursor-pointer"
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer admin-focus-ring"
                       >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                           delete
                         </span>
                       </button>
@@ -797,14 +797,14 @@ export const ManageAccounts = () => {
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="account-crud-form"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+              className="rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer"
             >
               {editingAccount ? 'Lưu cập nhật' : 'Tạo tài khoản'}
             </button>
@@ -876,6 +876,7 @@ export const ManageAccounts = () => {
             <FormField id="DOB" label="Ngày sinh" error={touched.DOB ? errors.DOB : ''}>
               <DateInput
                 id="DOB"
+                theme="light"
                 value={formValues.DOB}
                 onChange={(e) => handleFieldChange('DOB', e.target.value)}
                 onBlur={() => handleFieldBlur('DOB')}
@@ -976,37 +977,37 @@ export const ManageAccounts = () => {
               <StatusBadge status={detailAccount.accountStatus} />
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2">
+            <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 space-y-2">
               <p>
-                <span className="text-slate-400">Email:</span>{' '}
-                <strong className="text-white">
+                <span className="text-gray-500">Email:</span>{' '}
+                <strong className="text-gray-900">
                   {isStaff && detailAccount.Role === 'CUSTOMER'
                     ? maskEmail(detailAccount.Email)
                     : detailAccount.Email}
                 </strong>
               </p>
               <p>
-                <span className="text-slate-400">SĐT:</span>{' '}
-                <strong className="text-white">{detailAccount.Phone}</strong>
+                <span className="text-gray-500">SĐT:</span>{' '}
+                <strong className="text-gray-900">{detailAccount.Phone}</strong>
               </p>
               {detailAccount.DOB && (
                 <p>
-                  <span className="text-slate-400">Ngày sinh:</span>{' '}
-                  <strong className="text-white">{formatDateVN(detailAccount.DOB)}</strong>
+                  <span className="text-gray-500">Ngày sinh:</span>{' '}
+                  <strong className="text-gray-900">{formatDateVN(detailAccount.DOB)}</strong>
                 </p>
               )}
               {detailAccount.Role !== 'CUSTOMER' && (
                 <p>
-                  <span className="text-slate-400">Phạm vi rạp:</span>{' '}
-                  <strong className="text-white">{detailAccount.cinemaName}</strong>
+                  <span className="text-gray-500">Phạm vi rạp:</span>{' '}
+                  <strong className="text-gray-900">{detailAccount.cinemaName}</strong>
                 </p>
               )}
             </div>
 
             {(detailAccount.Role === 'CUSTOMER' || detailAccount.Role === 'STAFF') && (
-              <div className="rounded-2xl border border-white/10 bg-surface p-4 space-y-2.5">
+              <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 space-y-2.5">
                 <div>
-                  <p className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
+                  <p className="font-bold uppercase tracking-wider text-gray-500 text-[11px]">
                     Lịch sử đặt vé (
                     {accountBookingsLoading
                       ? '...'
@@ -1016,24 +1017,24 @@ export const ManageAccounts = () => {
                     )
                   </p>
                   {detailAccount.Role === 'STAFF' && (
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-gray-500 mt-0.5">
                       Các đơn đặt vé do nhân viên tạo hoặc xử lý thanh toán tại quầy (POS)
                     </p>
                   )}
                 </div>
 
                 {accountBookingsLoading ? (
-                  <p className="text-slate-400 italic py-2">Đang tải lịch sử đặt vé...</p>
+                  <p className="text-gray-500 italic py-2">Đang tải lịch sử đặt vé...</p>
                 ) : accountBookingsError ? (
-                  <p className="text-red-300 py-2">{accountBookingsError}</p>
+                  <p className="text-rose-700 py-2">{accountBookingsError}</p>
                 ) : accountBookings.length === 0 ? (
-                  <p className="text-slate-500 italic">
+                  <p className="text-gray-500 italic">
                     {detailAccount.Role === 'CUSTOMER'
                       ? 'Khách hàng chưa có hóa đơn đặt vé nào.'
                       : 'Nhân viên chưa có đơn đặt vé nào được tạo hoặc xử lý.'}
                   </p>
                 ) : (
-                  <div className="divide-y divide-white/5">
+                  <div className="divide-y divide-gray-200/80">
                     {accountBookings.map((b) => (
                       <div
                         key={b.RowKey}
@@ -1041,34 +1042,34 @@ export const ManageAccounts = () => {
                       >
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono font-bold text-white">
+                            <span className="font-mono font-semibold text-gray-900">
                               {b.Code}
                             </span>
                             {b.LinkedBookingCode && (
-                              <span className="font-mono text-[10px] text-slate-400">
+                              <span className="font-mono text-[10px] text-gray-500">
                                 ({b.LinkedBookingCode})
                               </span>
                             )}
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-gray-500">
                               · {formatDateTimeVN(b.CreatedDate)}
                             </span>
                           </div>
-                          <p className="font-semibold text-slate-200 truncate">
+                          <p className="font-semibold text-gray-900 truncate">
                             {b.MovieTitle}
                           </p>
-                          <p className="text-[11px] text-slate-400 truncate">
+                          <p className="text-[11px] text-gray-500 truncate">
                             {b.CinemaName}
                             {b.RoomName && b.RoomName !== '—' ? ` · ${b.RoomName}` : ''}
                             {b.TicketCount > 0 ? ` · ${b.TicketCount} vé` : ''}
                           </p>
                           {detailAccount.Role === 'STAFF' && (
-                            <p className="text-[10px] text-slate-400 truncate">
-                              Khách hàng: <span className="text-slate-300">{b.CustomerName}</span>
+                            <p className="text-[10px] text-gray-500 truncate">
+                              Khách hàng: <span className="text-gray-700">{b.CustomerName}</span>
                             </p>
                           )}
                         </div>
                         <div className="text-right shrink-0 space-y-1">
-                          <p className="font-semibold text-secondary tabular-nums">
+                          <p className="font-semibold text-[#005198] tabular-nums">
                             {formatCurrencyVND(b.TotalAmount)}
                           </p>
                           <StatusBadge status={b.Status} size="xs" />

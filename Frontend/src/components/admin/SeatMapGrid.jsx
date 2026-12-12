@@ -39,7 +39,7 @@ export const SeatMapGrid = ({
     if (isSelected) {
       return {
         disabled: false,
-        cls: 'bg-emerald-600 border-emerald-400 text-white font-bold shadow-[0_0_14px_rgba(5,150,105,0.55)] scale-105',
+        cls: 'bg-[#005198] border-[#005198] text-white font-bold shadow-sm scale-105',
         label: 'Đang chọn',
       };
     }
@@ -47,7 +47,7 @@ export const SeatMapGrid = ({
     if (status === 'MAINTENANCE' || seat.isMaintenance) {
       return {
         disabled: mode === 'pos' || mode === 'readonly',
-        cls: 'bg-slate-800/80 border-slate-500/80 text-slate-300 border-dashed',
+        cls: 'bg-gray-200 border-gray-300 text-gray-500 border-dashed',
         label: 'Bảo trì / Hỏng',
       };
     }
@@ -55,7 +55,7 @@ export const SeatMapGrid = ({
     if (status === 'BOOKED') {
       return {
         disabled: mode !== 'editor',
-        cls: 'bg-[#DC2626]/25 border-[#DC2626]/85 text-red-200 cursor-not-allowed',
+        cls: 'bg-rose-200/75 border-rose-300 text-rose-700 cursor-not-allowed',
         label: 'Đã bán',
       };
     }
@@ -63,21 +63,21 @@ export const SeatMapGrid = ({
     if (status === 'HELD') {
       return {
         disabled: mode !== 'editor',
-        cls: 'bg-amber-500/15 border-amber-400/75 text-amber-300 cursor-not-allowed',
+        cls: 'bg-amber-50 border-amber-300 text-amber-800 cursor-not-allowed',
         label: 'Đang giữ chỗ',
       };
     }
 
     return {
       disabled: false,
-      cls: 'bg-[#0B0E17] border-slate-700 text-slate-200 hover:border-slate-300 hover:bg-slate-800/90 hover:text-white',
+      cls: 'bg-gray-100 border-gray-300 text-gray-700 hover:border-[#005198] hover:bg-[#005198]/10 hover:text-[#005198]',
       label: 'Ghế trống',
     };
   };
 
   if (seats.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0B0E17] p-8 text-center text-xs text-slate-400">
+      <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 p-8 text-center text-xs text-gray-500">
         Phòng chiếu chưa có dữ liệu ghế ngồi.
       </div>
     );
@@ -85,26 +85,26 @@ export const SeatMapGrid = ({
 
   return (
     <div className={cn('space-y-5', className)}>
-      {/* Glowing Cinema Screen Bar */}
+      {/* Cinema Screen Bar */}
       <div className="mx-auto max-w-lg text-center space-y-2 pt-1">
         <div className="relative mx-auto w-full">
-          <div className="h-2 w-full rounded-full bg-gradient-to-r from-transparent via-amber-400/90 to-transparent shadow-[0_0_24px_rgba(251,191,36,0.55)]" />
-          <div className="mx-auto h-4 w-4/5 rounded-b-full bg-gradient-to-b from-amber-400/15 to-transparent blur-sm" />
+          <div className="h-2 w-full rounded-full bg-gradient-to-r from-transparent via-[#005198]/45 to-transparent" />
+          <div className="mx-auto h-3.5 w-4/5 rounded-b-full bg-gradient-to-b from-[#005198]/12 to-transparent blur-sm" />
         </div>
-        <p className="text-[11px] font-headline font-semibold uppercase tracking-[0.28em] text-slate-400">
+        <p className="text-[11px] font-headline font-semibold uppercase tracking-[0.28em] text-gray-500">
           Màn hình chiếu
         </p>
       </div>
 
       {/* Scrollable Matrix */}
-      <p className="sm:hidden text-[11px] text-center text-slate-400">
+      <p className="sm:hidden text-[11px] text-center text-gray-500">
         Vuốt ngang để xem đầy đủ sơ đồ ghế nếu phòng có nhiều cột
       </p>
       <div className="overflow-x-auto pb-2">
         <div className="inline-flex min-w-full flex-col items-center gap-2.5 sm:gap-3 px-2">
           {groupedRows.map(([rowLabel, rowSeats]) => (
             <div key={rowLabel} className="flex items-center gap-2.5 sm:gap-3.5">
-              <span className="w-6 text-center font-headline text-xs font-bold text-slate-400 shrink-0">
+              <span className="w-6 text-center font-headline text-xs font-bold text-gray-500 shrink-0">
                 {rowLabel}
               </span>
               <div className="flex items-center gap-2.5 sm:gap-3">
@@ -142,7 +142,7 @@ export const SeatMapGrid = ({
                   );
                 })}
               </div>
-              <span className="w-6 text-center font-headline text-xs font-bold text-slate-400 shrink-0">
+              <span className="w-6 text-center font-headline text-xs font-bold text-gray-500 shrink-0">
                 {rowLabel}
               </span>
             </div>
@@ -151,31 +151,31 @@ export const SeatMapGrid = ({
       </div>
 
       {/* Accessible Legend (Icon/Border + Text, not color alone) */}
-      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-xl border border-slate-800 bg-[#0B0E17] px-4 py-3 text-xs text-slate-300">
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-xs text-gray-600">
         <span className="inline-flex items-center gap-2">
-          <span className="size-4 rounded border border-slate-700 bg-[#0B0E17]" />
+          <span className="size-4 rounded border border-gray-300 bg-gray-100" />
           <span>{mode === 'editor' && !showBookingLegend ? 'Ghế trống / Hoạt động' : 'Ghế trống'}</span>
         </span>
         {mode === 'pos' && (
           <span className="inline-flex items-center gap-2">
-            <span className="size-4 rounded border border-emerald-400 bg-emerald-600" />
+            <span className="size-4 rounded border border-[#005198] bg-[#005198]" />
             <span>Đang chọn</span>
           </span>
         )}
         {showBookingLegend && (
           <>
             <span className="inline-flex items-center gap-2">
-              <span className="size-4 rounded border border-amber-400/75 bg-amber-500/15" />
+              <span className="size-4 rounded border border-amber-300 bg-amber-50" />
               <span>Đang giữ chỗ</span>
             </span>
             <span className="inline-flex items-center gap-2">
-              <span className="size-4 rounded border border-[#DC2626]/85 bg-[#DC2626]/25" />
+              <span className="size-4 rounded border border-rose-300 bg-rose-200/75" />
               <span>Đã bán</span>
             </span>
           </>
         )}
         <span className="inline-flex items-center gap-2">
-          <span className="size-4 rounded border border-dashed border-slate-500/80 bg-slate-800/80 inline-flex items-center justify-center text-slate-300">
+          <span className="size-4 rounded border border-dashed border-gray-300 bg-gray-200 inline-flex items-center justify-center text-gray-500">
             <Wrench className="size-2.5" aria-hidden="true" />
           </span>
           <span>Bảo trì / Hỏng</span>

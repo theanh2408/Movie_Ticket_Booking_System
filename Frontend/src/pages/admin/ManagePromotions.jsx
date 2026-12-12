@@ -590,14 +590,14 @@ export const ManagePromotions = () => {
     >
       {/* Tabs + Primary Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-white/10 bg-surface-container p-1">
+        <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
           <button
             type="button"
             onClick={() => setActiveTab('PROMOTIONS')}
-            className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            className={`rounded-lg px-4 py-2 text-xs sm:text-sm transition-colors cursor-pointer ${
               activeTab === 'PROMOTIONS'
-                ? 'bg-active text-on-active shadow-glow-nav hover:bg-active-hover'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                : 'font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900'
             }`}
           >
             Chương trình & Điều kiện ({loading ? '...' : promotions.length})
@@ -605,10 +605,10 @@ export const ManagePromotions = () => {
           <button
             type="button"
             onClick={() => setActiveTab('VOUCHERS')}
-            className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            className={`rounded-lg px-4 py-2 text-xs sm:text-sm transition-colors cursor-pointer ${
               activeTab === 'VOUCHERS'
-                ? 'bg-active text-on-active shadow-glow-nav hover:bg-active-hover'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                : 'font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900'
             }`}
           >
             Mã Voucher ({loading ? '...' : vouchers.length})
@@ -620,7 +620,7 @@ export const ManagePromotions = () => {
             <button
               type="button"
               onClick={openCreatePromoModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#005198] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
               <span>Tạo chương trình</span>
@@ -630,7 +630,7 @@ export const ManagePromotions = () => {
               type="button"
               onClick={() => openCreateVoucherModal()}
               disabled={promotions.length === 0}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#005198] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#337ABF] transition-colors disabled:opacity-50 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">confirmation_number</span>
               <span>Phát hành Voucher</span>
@@ -640,8 +640,8 @@ export const ManagePromotions = () => {
       </div>
 
       {!canManage && (
-        <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200 flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-sky-300" aria-hidden="true">visibility</span>
+        <div className="rounded-2xl border border-sky-200/70 bg-sky-50 px-4 py-2.5 text-xs text-[#005198] flex items-center gap-2">
+          <span className="material-symbols-outlined text-[18px] text-[#005198]" aria-hidden="true">visibility</span>
           <span>
             Vai trò của bạn đang xem ở chế độ <strong>Chỉ đọc (Read-only)</strong>. Chỉ Quản trị viên mới có quyền thêm, sửa, xóa chương trình, điều kiện và voucher.
           </span>
@@ -745,7 +745,7 @@ export const ManagePromotions = () => {
                     sortable: true,
                     render: (row) => (
                       <div className="min-w-0 max-w-[200px]">
-                        <p className="font-semibold text-white truncate" title={row.Name}>{row.Name}</p>
+                        <p className="font-semibold text-gray-900 truncate" title={row.Name}>{row.Name}</p>
                       </div>
                     ),
                   },
@@ -754,7 +754,7 @@ export const ManagePromotions = () => {
                     label: 'Điều kiện',
                     align: 'center',
                     render: (row) => (
-                      <span className="font-medium text-white tabular-nums whitespace-nowrap">
+                      <span className="font-medium text-gray-900 tabular-nums whitespace-nowrap">
                         {row.Rules?.length ?? 0}
                       </span>
                     ),
@@ -764,7 +764,7 @@ export const ManagePromotions = () => {
                     label: 'Mã',
                     align: 'center',
                     render: (row) => (
-                      <span className="font-medium text-white tabular-nums whitespace-nowrap">
+                      <span className="font-medium text-gray-900 tabular-nums whitespace-nowrap">
                         {row.VoucherCount ?? 0}
                       </span>
                     ),
@@ -774,8 +774,8 @@ export const ManagePromotions = () => {
                     label: 'Thời gian',
                     render: (row) => (
                       <div className="text-xs whitespace-nowrap tabular-nums space-y-0.5">
-                        <p className="text-white">{formatDateVN(row.StartDate)}</p>
-                        <p className="text-slate-400">→ {formatDateVN(row.EndDate)}</p>
+                        <p className="text-gray-900">{formatDateVN(row.StartDate)}</p>
+                        <p className="text-gray-500">→ {formatDateVN(row.EndDate)}</p>
                       </div>
                     ),
                   },
@@ -789,7 +789,7 @@ export const ManagePromotions = () => {
                     label: 'Thao tác',
                     align: 'right',
                     render: (row) => (
-                      <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                         <PermissionGate allowedRoles={['ADMIN']}>
                           <button
                             type="button"
@@ -798,7 +798,7 @@ export const ManagePromotions = () => {
                               openEditPromoModal(row);
                             }}
                             title="Chỉnh sửa chương trình"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-sky-300 hover:bg-surface-high transition-colors cursor-pointer"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer"
                           >
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
                           </button>
@@ -810,8 +810,10 @@ export const ManagePromotions = () => {
                                 setTogglePromoTarget(row);
                               }}
                               title={row.IsActive ? 'Tạm dừng' : 'Kích hoạt'}
-                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container hover:bg-surface-high transition-colors cursor-pointer ${
-                                row.IsActive ? 'text-amber-300' : 'text-emerald-300'
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors cursor-pointer ${
+                                row.IsActive
+                                  ? 'hover:bg-amber-50 hover:text-amber-600'
+                                  : 'hover:bg-emerald-50 hover:text-emerald-600'
                               }`}
                             >
                               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -826,7 +828,7 @@ export const ManagePromotions = () => {
                               setDeletePromoTarget(row);
                             }}
                             title="Xóa chương trình"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30 text-red-300 hover:bg-red-900/40 transition-colors cursor-pointer"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer"
                           >
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
                           </button>
@@ -919,14 +921,14 @@ export const ManagePromotions = () => {
                 sortable: true,
                 render: (row) => (
                   <div className="flex items-center gap-1.5">
-                    <span className="rounded-lg border border-secondary/40 bg-amber-500/10 px-2 py-1 font-mono text-xs font-bold text-secondary whitespace-nowrap">
+                    <span className="rounded-lg border border-amber-200/70 bg-amber-50 px-2 py-1 font-mono text-xs font-bold text-amber-700 whitespace-nowrap">
                       {row.Code}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyCode(row.Code)}
                       title="Sao chép mã"
-                      className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+                      className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
                     </button>
@@ -938,11 +940,11 @@ export const ManagePromotions = () => {
                 label: 'Chương trình khuyến mãi',
                 render: (row) => (
                   <div className="max-w-[240px]">
-                    <p className="font-semibold text-white truncate" title={row.PromotionName}>
+                    <p className="font-semibold text-gray-900 truncate" title={row.PromotionName}>
                       {row.PromotionName}
                     </p>
                     {row.Rules[0] && (
-                      <p className="text-[11px] text-emerald-300 truncate">{formatRuleSummary(row.Rules[0])}</p>
+                      <p className="text-[11px] text-emerald-700 truncate">{formatRuleSummary(row.Rules[0])}</p>
                     )}
                   </div>
                 ),
@@ -952,15 +954,15 @@ export const ManagePromotions = () => {
                 label: 'Lượt sử dụng',
                 align: 'center',
                 render: (row) => (
-                  <div className="text-xs whitespace-nowrap tabular-nums">
+                  <div className="text-xs whitespace-nowrap tabular-nums text-gray-700">
                     <span className="font-headline font-semibold">
-                      <strong className={row.UsedCount >= row.MaxUses ? 'text-red-300' : 'text-white'}>
+                      <strong className={row.UsedCount >= row.MaxUses ? 'text-rose-700' : 'text-gray-900'}>
                         {row.UsedCount}
                       </strong>{' '}
                       / {row.MaxUses}
                     </span>
                     {row.MaxUsesPerCustomer != null && (
-                      <p className="text-[11px] text-slate-400">Tối đa {row.MaxUsesPerCustomer}/khách</p>
+                      <p className="text-[11px] text-gray-500">Tối đa {row.MaxUsesPerCustomer}/khách</p>
                     )}
                   </div>
                 ),
@@ -969,7 +971,7 @@ export const ManagePromotions = () => {
                 key: 'ExpiresAt',
                 label: 'Hạn sử dụng',
                 render: (row) => (
-                  <span className="text-xs text-white tabular-nums whitespace-nowrap">
+                  <span className="text-xs text-gray-700 tabular-nums whitespace-nowrap">
                     {formatDateTimeVN(row.ExpiresAt)}
                   </span>
                 ),
@@ -984,12 +986,12 @@ export const ManagePromotions = () => {
                 label: 'Thao tác',
                 align: 'right',
                 render: (row) => (
-                  <div className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+                  <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => openUsageHistoryModal(row)}
                       title="Xem lịch sử sử dụng"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-slate-200 hover:bg-surface-high transition-colors cursor-pointer"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[16px]" aria-hidden="true">history</span>
                     </button>
@@ -998,7 +1000,7 @@ export const ManagePromotions = () => {
                         type="button"
                         onClick={() => openEditVoucherModal(row)}
                         title="Chỉnh sửa voucher"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-sky-300 hover:bg-surface-high transition-colors cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
                       </button>
@@ -1006,8 +1008,10 @@ export const ManagePromotions = () => {
                         type="button"
                         onClick={() => setToggleVoucherTarget(row)}
                         title={row.IsActive ? 'Tạm dừng voucher' : 'Kích hoạt voucher'}
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-surface-container hover:bg-surface-high transition-colors cursor-pointer ${
-                          row.IsActive ? 'text-amber-300' : 'text-emerald-300'
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors cursor-pointer ${
+                          row.IsActive
+                            ? 'hover:bg-amber-50 hover:text-amber-600'
+                            : 'hover:bg-emerald-50 hover:text-emerald-600'
                         }`}
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -1018,7 +1022,7 @@ export const ManagePromotions = () => {
                         type="button"
                         onClick={() => setDeleteVoucherTarget(row)}
                         title="Xóa voucher"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30 text-red-300 hover:bg-red-900/40 transition-colors cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
                       </button>
@@ -1046,7 +1050,7 @@ export const ManagePromotions = () => {
               type="button"
               disabled={promoSaving}
               onClick={() => setPromoModalOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface disabled:opacity-50 cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
             >
               Hủy
             </button>
@@ -1054,7 +1058,7 @@ export const ManagePromotions = () => {
               type="submit"
               form="promotion-unified-form"
               disabled={promoSaving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {promoSaving && (
                 <span className="size-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden="true" />
@@ -1084,14 +1088,14 @@ export const ManagePromotions = () => {
             <button
               type="button"
               onClick={() => setVoucherModalOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="voucher-crud-form"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+              className="rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               {editingVoucher ? 'Lưu thay đổi' : 'Tạo Voucher'}
             </button>
@@ -1169,6 +1173,7 @@ export const ManagePromotions = () => {
             <FormField id="VoucherExpiresAt" label="Thời hạn sử dụng" required error={voucherTouched.ExpiresAt ? voucherErrors.ExpiresAt : ''}>
               <DateTimeInput
                 id="VoucherExpiresAt"
+                theme="light"
                 value={voucherForm.ExpiresAt}
                 onChange={(e) => setVoucherForm((p) => ({ ...p, ExpiresAt: e.target.value }))}
                 onBlur={() => setVoucherTouched((p) => ({ ...p, ExpiresAt: true }))}
@@ -1177,12 +1182,12 @@ export const ManagePromotions = () => {
             </FormField>
           </div>
 
-          <label className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-surface-container px-3.5 py-2.5 text-xs text-slate-200 cursor-pointer">
+          <label className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-gray-50/70 px-3.5 py-2.5 text-xs text-gray-700 cursor-pointer">
             <input
               type="checkbox"
               checked={voucherForm.IsActive}
               onChange={(e) => setVoucherForm((p) => ({ ...p, IsActive: e.target.checked }))}
-              className="size-4 accent-primary"
+              className="size-4 accent-[#005198]"
             />
             <span>Kích hoạt voucher (IsActive)</span>
           </label>
@@ -1198,30 +1203,30 @@ export const ManagePromotions = () => {
           <button
             type="button"
             onClick={() => setUsageModalVoucher(null)}
-            className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+            className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
           >
             Đóng
           </button>
         }
       >
         {usagesLoading ? (
-          <p className="py-6 text-center text-xs text-slate-400">Đang tải lịch sử sử dụng...</p>
+          <p className="py-6 text-center text-xs text-gray-500">Đang tải lịch sử sử dụng...</p>
         ) : usages.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-400">Voucher này chưa có lượt sử dụng nào.</p>
+          <p className="py-6 text-center text-xs text-gray-500">Voucher này chưa có lượt sử dụng nào.</p>
         ) : (
-          <div className="max-h-80 overflow-y-auto divide-y divide-white/10">
+          <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
             {usages.map((u) => (
               <div key={u.usageId} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                 <div>
-                  <p className="font-semibold text-white">
+                  <p className="font-semibold text-gray-900">
                     {u.customerName || (u.customerId ? `Khách hàng #${u.customerId}` : 'Khách vãng lai (POS)')}
                     {u.customerPhone ? ` (${u.customerPhone})` : ''}
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-gray-500">
                     Đơn #{u.bookingId} · {formatDateTimeVN(u.usedAt)}
                   </p>
                 </div>
-                <span className="font-bold text-emerald-300 whitespace-nowrap">
+                <span className="font-bold text-emerald-700 whitespace-nowrap">
                   -{formatCurrencyVND(u.discountAmount)}
                 </span>
               </div>

@@ -4,39 +4,48 @@ export const KpiCard = ({
   title,
   value,
   subtitle = '',
-  icon = 'analytics',
-  tone = 'primary', // 'primary' | 'secondary' | 'success' | 'info'
+  metaTag = '',
+  ticketStub = null, // { left, right }
+  monoSubtitle = false,
   className = '',
 }) => {
-  const toneMap = {
-    primary: 'bg-primary/15 text-primary-light border-primary/30',
-    secondary: 'bg-amber-500/15 text-secondary border-amber-500/30',
-    success: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    info: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  };
-
   return (
     <div
       className={cn(
-        'rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors hover:border-white/20',
+        'relative overflow-hidden rounded-2xl border border-gray-100 bg-white p-5 shadow-sm flex flex-col justify-between transition-colors duration-150 hover:border-gray-200',
         className
       )}
     >
-      <div className="min-w-0 space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{title}</p>
-        <p className="font-headline text-xl sm:text-2xl font-bold text-white truncate">{value}</p>
-        {subtitle && <p className="text-xs text-slate-400 leading-relaxed">{subtitle}</p>}
-      </div>
-      <div
-        className={cn(
-          'flex size-11 shrink-0 items-center justify-center rounded-2xl border',
-          toneMap[tone] || toneMap.primary
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] font-medium text-gray-500 leading-5">{title}</p>
+          {metaTag && (
+            <span className="admin-mono text-xs text-gray-500 shrink-0">{metaTag}</span>
+          )}
+        </div>
+
+        <p className="mt-3 text-[28px] sm:text-[32px] leading-none font-semibold tracking-[-0.02em] text-gray-900 tabular-nums truncate">
+          {value}
+        </p>
+
+        {subtitle && (
+          <p
+            className={cn(
+              'mt-3 text-xs text-gray-500 leading-4',
+              monoSubtitle && 'admin-mono'
+            )}
+          >
+            {subtitle}
+          </p>
         )}
-      >
-        <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-          {icon}
-        </span>
       </div>
+
+      {ticketStub && (
+        <div className="admin-ticket-seam mt-4 pt-3 flex items-center justify-between gap-2 text-xs">
+          <span className="text-gray-500">{ticketStub.left}</span>
+          <span className="admin-mono font-medium text-[#005198] truncate">{ticketStub.right}</span>
+        </div>
+      )}
     </div>
   );
 };

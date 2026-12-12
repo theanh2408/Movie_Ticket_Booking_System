@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AlertCircle, AlertTriangle, OctagonAlert } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
 
@@ -45,7 +46,7 @@ const ConfirmDialogContent = ({
 
   return (
     <div
-      className="admin-no-print fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in"
+      className="admin-no-print fixed inset-0 z-[80] flex items-center justify-center bg-gray-900/40 backdrop-blur-[2px] p-4 animate-fade-in"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -54,25 +55,27 @@ const ConfirmDialogContent = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-surface-low p-6 shadow-2xl animate-modal-scale space-y-4">
+      <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white text-gray-900 p-6 shadow-xl animate-modal-scale space-y-4">
         <div className="flex items-start gap-3.5">
           <div
             className={cn(
-              'flex size-11 shrink-0 items-center justify-center rounded-2xl border',
+              'flex size-10 shrink-0 items-center justify-center rounded-xl border',
               isDanger
-                ? 'bg-red-500/15 border-red-500/35 text-red-400'
-                : 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+                ? 'bg-rose-50 border-rose-200/70 text-rose-600'
+                : 'bg-amber-50 border-amber-200/70 text-amber-600'
             )}
           >
-            <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
-              {isDanger ? 'dangerous' : 'warning'}
-            </span>
+            {isDanger ? (
+              <OctagonAlert size={20} strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={20} strokeWidth={1.5} aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 id="confirm-dialog-title" className="font-headline text-base font-bold text-white">
+            <h3 id="confirm-dialog-title" className="text-base font-semibold text-gray-900">
               {title}
             </h3>
-            <p id="confirm-dialog-desc" className="mt-1.5 text-xs leading-relaxed text-slate-300">
+            <p id="confirm-dialog-desc" className="mt-1.5 text-xs leading-relaxed text-gray-600">
               {message}
             </p>
           </div>
@@ -82,9 +85,9 @@ const ConfirmDialogContent = ({
           <div className="space-y-1.5">
             <label
               htmlFor="confirm-reason-input"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+              className="block text-xs font-medium text-gray-700"
             >
-              {reasonLabel} <span className="text-primary">*</span>
+              {reasonLabel} <span className="text-red-500">*</span>
             </label>
             <textarea
               id="confirm-reason-input"
@@ -98,22 +101,20 @@ const ConfirmDialogContent = ({
         )}
 
         {requireAck && (
-          <label className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-surface-container p-3 text-xs text-slate-200 cursor-pointer">
+          <label className="flex items-start gap-2.5 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700 cursor-pointer">
             <input
               type="checkbox"
               checked={ackChecked}
               onChange={(e) => setAckChecked(e.target.checked)}
-              className="mt-0.5 size-4 accent-primary rounded cursor-pointer"
+              className="mt-0.5 size-4 accent-[#005198] rounded cursor-pointer"
             />
             <span>{ackLabel}</span>
           </label>
         )}
 
         {errorMsg && (
-          <p className="text-xs text-red-400 flex items-center gap-1.5" role="alert">
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              error
-            </span>
+          <p className="text-xs text-red-600 flex items-center gap-1.5" role="alert">
+            <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" />
             <span>{errorMsg}</span>
           </p>
         )}
@@ -122,7 +123,7 @@ const ConfirmDialogContent = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-high transition-colors cursor-pointer admin-focus-ring"
+            className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors duration-150 cursor-pointer admin-focus-ring"
           >
             {cancelLabel}
           </button>
@@ -130,10 +131,10 @@ const ConfirmDialogContent = ({
             type="button"
             onClick={handleConfirmClick}
             className={cn(
-              'rounded-xl px-4 py-2 text-xs font-bold text-white transition-all cursor-pointer admin-focus-ring',
+              'rounded-xl px-4 py-2 text-xs font-medium text-white transition-colors duration-150 cursor-pointer admin-focus-ring',
               isDanger
-                ? 'bg-primary hover:bg-primary-hover shadow-glow-primary'
-                : 'bg-amber-600 hover:bg-amber-500'
+                ? 'bg-red-600 hover:bg-red-700'
+                : 'bg-amber-600 hover:bg-amber-700'
             )}
           >
             {confirmLabel}

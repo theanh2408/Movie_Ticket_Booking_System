@@ -1,26 +1,27 @@
+import { AlertTriangle, CheckCircle2, Info, OctagonAlert, X } from 'lucide-react';
 import { useToast } from '../../context/toastContextValue';
 import { cn } from '../../lib/cn';
 
 const VARIANT_MAP = {
   success: {
-    icon: 'check_circle',
-    box: 'border-emerald-500/40 bg-[#11241c]/95 text-emerald-100',
-    iconColor: 'text-emerald-400',
+    Icon: CheckCircle2,
+    box: 'border-emerald-200 bg-white text-gray-800',
+    iconColor: 'text-emerald-600',
   },
   error: {
-    icon: 'error',
-    box: 'border-red-500/50 bg-[#2a1215]/95 text-red-100',
-    iconColor: 'text-red-400',
+    Icon: OctagonAlert,
+    box: 'border-rose-200 bg-white text-gray-800',
+    iconColor: 'text-rose-600',
   },
   warning: {
-    icon: 'warning',
-    box: 'border-amber-500/45 bg-[#292012]/95 text-amber-100',
-    iconColor: 'text-amber-400',
+    Icon: AlertTriangle,
+    box: 'border-amber-200 bg-white text-gray-800',
+    iconColor: 'text-amber-600',
   },
   info: {
-    icon: 'info',
-    box: 'border-sky-500/40 bg-[#12202d]/95 text-sky-100',
-    iconColor: 'text-sky-400',
+    Icon: Info,
+    box: 'border-sky-200 bg-white text-gray-800',
+    iconColor: 'text-[#005198]',
   },
 };
 
@@ -37,38 +38,37 @@ export const ToastContainer = () => {
     >
       {toasts.map((toast) => {
         const style = VARIANT_MAP[toast.type] || VARIANT_MAP.info;
+        const Icon = style.Icon;
         return (
           <div
             key={toast.id}
             role={toast.type === 'error' ? 'alert' : 'status'}
             className={cn(
-              'pointer-events-auto flex items-start gap-3 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md animate-fade-in-down',
+              'pointer-events-auto flex items-start gap-3 rounded-2xl border p-3.5 shadow-lg animate-fade-in-down',
               style.box
             )}
           >
-            <span
-              className={cn('material-symbols-outlined text-[20px] shrink-0 mt-0.5', style.iconColor)}
+            <Icon
+              size={18}
+              strokeWidth={1.5}
+              className={cn('shrink-0 mt-0.5', style.iconColor)}
               aria-hidden="true"
-            >
-              {style.icon}
-            </span>
+            />
             <div className="min-w-0 flex-1 space-y-0.5">
               {toast.title && (
-                <p className="font-headline text-xs font-bold tracking-wide uppercase">
+                <p className="text-xs font-semibold text-gray-900">
                   {toast.title}
                 </p>
               )}
-              <p className="text-xs leading-relaxed opacity-95 break-words">{toast.message}</p>
+              <p className="text-xs leading-relaxed text-gray-600 break-words">{toast.message}</p>
             </div>
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Đóng thông báo"
-              className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0 admin-focus-ring"
+              className="inline-flex size-6 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors duration-150 cursor-pointer shrink-0 admin-focus-ring"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                close
-              </span>
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
         );

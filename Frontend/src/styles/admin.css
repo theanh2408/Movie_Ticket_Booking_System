@@ -1,33 +1,175 @@
-/* Admin Subsystem Supplementary Styles (isolated from Customer CSS) */
+/* Admin Subsystem Light Mode Design Tokens & Supplementary Styles (isolated from Customer CSS) */
+
+.admin-scope {
+  color-scheme: light;
+
+  /* Light Mode Surfaces */
+  --color-surface-lowest: #f3f4f6;
+  --color-surface: #F8F8F8;
+  --color-surface-dim: #F8F8F8;
+  --color-surface-low: #ffffff;
+  --color-surface-container-low: #ffffff;
+  --color-surface-container: #f9fafb;
+  --color-surface-container-high: #f3f4f6;
+  --color-surface-high: #f3f4f6;
+  --color-surface-container-highest: #e5e7eb;
+  --color-surface-highest: #e5e7eb;
+  --color-surface-bright: #ffffff;
+
+  /* Text Roles */
+  --color-on-surface: #111827;
+  --admin-text-primary: #111827;
+  --admin-text-secondary: #374151;
+  --admin-text-muted: #6b7280;
+
+  /* Borders */
+  --admin-border: #f3f4f6;
+  --admin-border-strong: #e5e7eb;
+
+  /* Vibe Cinema Primary Accent */
+  --color-active: #005198;
+  --color-active-hover: #337ABF;
+  --color-active-border: #005198;
+  --color-on-active: #ffffff;
+  --color-secondary: #005198;
+  --admin-accent: #005198;
+  --admin-accent-hover: #337ABF;
+  --admin-accent-soft: rgba(0, 81, 152, 0.1);
+
+  /* Toned Semantic Hues for Light Mode */
+  --admin-positive: #059669;
+  --admin-negative: #dc2626;
+
+  /* Neutralize dark glow shadows */
+  --shadow-glow-nav: none;
+  --shadow-glow-active: none;
+  --shadow-glow-primary: none;
+  --shadow-glow-primary-lg: none;
+
+  /* Typography & Motion */
+  --font-headline: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-admin-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --admin-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  background-color: #F8F8F8;
+  color: #111827;
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, sans-serif;
+}
 
 .admin-scope ::selection,
 .admin-scope::selection {
-  background-color: #3B82F6;
-  color: #FFFFFF;
+  background-color: rgba(0, 81, 152, 0.16);
+  color: #005198;
 }
 
 .admin-scope ::-moz-selection,
 .admin-scope::-moz-selection {
-  background-color: #3B82F6;
-  color: #FFFFFF;
+  background-color: rgba(0, 81, 152, 0.16);
+  color: #005198;
+}
+
+/* Light scrollbars inside admin */
+.admin-scope ::-webkit-scrollbar-track {
+  background: #f3f4f6;
+}
+
+.admin-scope ::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+
+.admin-scope ::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+.admin-mono {
+  font-family: var(--font-admin-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-glass {
-  background: rgba(23, 27, 38, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: #ffffff;
+}
+
+/* Soft tinted active surface for nav & segmented controls */
+.admin-active-surface {
+  background-color: rgba(0, 81, 152, 0.1);
+  color: #005198;
+}
+
+/* Cinema signature: perforated 35mm ticket-stub hairline on light card */
+.admin-ticket-seam {
+  position: relative;
+  border-top: 1px dashed #e5e7eb;
+}
+
+.admin-ticket-seam::before,
+.admin-ticket-seam::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-color: #F8F8F8;
+  border: 1px solid #f3f4f6;
+}
+
+.admin-ticket-seam::before {
+  left: -25px;
+}
+
+.admin-ticket-seam::after {
+  right: -25px;
 }
 
 .admin-focus-ring:focus-visible {
-  outline: 2px solid var(--color-secondary);
+  outline: 2px solid #005198;
   outline-offset: 2px;
+}
+
+/* Single restrained page entrance */
+@keyframes adminFadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.admin-enter {
+  animation: adminFadeRise 320ms var(--admin-ease) both;
+}
+
+.admin-enter-1 {
+  animation: adminFadeRise 320ms var(--admin-ease) 40ms both;
+}
+
+.admin-enter-2 {
+  animation: adminFadeRise 320ms var(--admin-ease) 80ms both;
+}
+
+.admin-enter-3 {
+  animation: adminFadeRise 320ms var(--admin-ease) 120ms both;
+}
+
+.admin-enter-4 {
+  animation: adminFadeRise 320ms var(--admin-ease) 160ms both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
   .animate-modal-scale,
   .animate-fade-in-down,
-  .admin-transition {
+  .admin-transition,
+  .admin-enter,
+  .admin-enter-1,
+  .admin-enter-2,
+  .admin-enter-3,
+  .admin-enter-4 {
     animation: none !important;
     transition: none !important;
   }

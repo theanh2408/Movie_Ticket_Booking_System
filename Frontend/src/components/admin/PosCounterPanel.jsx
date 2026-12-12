@@ -34,13 +34,13 @@ import {
 } from '../../utils/adminFormatters';
 
 const AGE_RATING_STYLES = {
-  P: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-  C13: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-  T13: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-  C16: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
-  T16: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
-  C18: 'bg-red-600/25 text-red-300 border-red-500/40',
-  T18: 'bg-red-600/25 text-red-300 border-red-500/40',
+  P: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+  C13: 'bg-amber-50 text-amber-700 border-amber-200/70',
+  T13: 'bg-amber-50 text-amber-700 border-amber-200/70',
+  C16: 'bg-orange-50 text-orange-700 border-orange-200/70',
+  T16: 'bg-orange-50 text-orange-700 border-orange-200/70',
+  C18: 'bg-rose-50 text-rose-700 border-rose-200/70',
+  T18: 'bg-rose-50 text-rose-700 border-rose-200/70',
 };
 
 const MOVIES_PER_PAGE = 4;
@@ -62,17 +62,17 @@ function formatDatePillParts(isoDate) {
 
 function StepSectionHeader({ stepNumber, title, subtitle, rightContent }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/90">
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-xs font-extrabold text-blue-200 shadow-sm">
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#005198]/10 border border-[#005198]/25 text-xs font-extrabold text-[#005198]">
           {stepNumber}
         </span>
         <div className="min-w-0">
-          <h2 className="font-headline text-sm sm:text-base font-bold text-white leading-tight truncate">
+          <h2 className="font-headline text-sm sm:text-base font-bold text-gray-900 leading-tight truncate">
             {title}
           </h2>
           {subtitle && (
-            <p className="text-xs text-slate-300 truncate mt-0.5">{subtitle}</p>
+            <p className="text-xs text-gray-500 truncate mt-0.5">{subtitle}</p>
           )}
         </div>
       </div>
@@ -246,7 +246,7 @@ export const PosCounterPanel = ({
         {/* STEP 1: CHỌN PHIM MUỐN XEM */}
         <section
           aria-label="Bước 1: Chọn phim muốn xem"
-          className="rounded-2xl border border-slate-800 bg-[#131826] p-4 sm:p-5 space-y-4 shadow-sm"
+          className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 space-y-4 shadow-sm"
         >
           <StepSectionHeader
             stepNumber={1}
@@ -255,7 +255,7 @@ export const PosCounterPanel = ({
             rightContent={
               <div className="relative w-full sm:w-64">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-gray-400"
                   aria-hidden="true"
                 />
                 <input
@@ -265,14 +265,14 @@ export const PosCounterPanel = ({
                   onChange={(e) => handleMovieSearchChange(e.target.value)}
                   placeholder="Tìm nhanh theo tên phim..."
                   aria-label="Tìm nhanh theo tên phim"
-                  className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40 transition-colors"
+                  className="w-full rounded-xl border border-gray-200 bg-white pl-9 pr-8 py-2 text-xs text-gray-900 placeholder:text-gray-400 hover:border-gray-300 focus:border-[#005198] focus:outline-none focus:ring-2 focus:ring-[#005198]/15 transition-colors"
                 />
                 {movieSearch && (
                   <button
                     type="button"
                     onClick={() => handleMovieSearchChange('')}
                     aria-label="Xóa từ khóa tìm phim"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -282,16 +282,16 @@ export const PosCounterPanel = ({
           />
 
           {filteredMovies.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-800 bg-[#0B0E17] p-6 text-center space-y-2">
-              <Film className="size-7 text-slate-400 mx-auto" aria-hidden="true" />
-              <p className="text-xs text-slate-300">
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-6 text-center space-y-2">
+              <Film className="size-7 text-gray-400 mx-auto" aria-hidden="true" />
+              <p className="text-xs text-gray-600">
                 Không tìm thấy phim đang chiếu phù hợp với từ khóa &ldquo;{movieSearch}&rdquo;.
               </p>
               {movieSearch && (
                 <button
                   type="button"
                   onClick={() => handleMovieSearchChange('')}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
                 >
                   Xóa bộ lọc tìm kiếm
                 </button>
@@ -304,7 +304,7 @@ export const PosCounterPanel = ({
                 const isSelected = movie.MovieID === effectiveMovieId;
                 const ageStyle =
                   AGE_RATING_STYLES[movie.AgeRating] ||
-                  'bg-slate-700/60 text-slate-200 border-slate-600';
+                  'bg-gray-100 text-gray-700 border-gray-200';
                 const posterFailed = Boolean(brokenPosters[movie.MovieID]);
 
                 return (
@@ -316,12 +316,12 @@ export const PosCounterPanel = ({
                     className={cn(
                       'group relative flex items-stretch gap-3 rounded-xl border p-2.5 text-left transition-all cursor-pointer admin-focus-ring',
                       isSelected
-                        ? 'border-[#3B82F6] bg-[#3B82F6]/12 ring-1 ring-[#3B82F6]/45 shadow-[0_0_20px_rgba(59,130,246,0.18)]'
-                        : 'border-slate-800 bg-[#0B0E17] hover:border-slate-600 hover:bg-slate-900/80'
+                        ? 'border-[#005198] bg-[#005198]/5 ring-1 ring-[#005198]/25'
+                        : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/70'
                     )}
                   >
                     {/* Poster */}
-                    <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-800 bg-slate-900 flex items-center justify-center">
+                    <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-gray-100 flex items-center justify-center">
                       {movie.PosterURL && !posterFailed ? (
                         <img
                           src={movie.PosterURL}
@@ -333,10 +333,10 @@ export const PosCounterPanel = ({
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
-                        <Film className="size-6 text-slate-500" aria-hidden="true" />
+                        <Film className="size-6 text-gray-400" aria-hidden="true" />
                       )}
                       {isSelected && (
-                        <span className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-[#3B82F6] text-white shadow">
+                        <span className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded-full bg-[#005198] text-white shadow">
                           <Check className="size-3" strokeWidth={3} />
                         </span>
                       )}
@@ -346,7 +346,7 @@ export const PosCounterPanel = ({
                     <div className="flex flex-1 flex-col justify-between min-w-0 py-0.5">
                       <div className="space-y-1">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-headline text-sm font-bold text-white leading-snug line-clamp-1">
+                          <h3 className="font-headline text-sm font-bold text-gray-900 leading-snug line-clamp-1">
                             {movie.Title}
                           </h3>
                           <span
@@ -359,13 +359,13 @@ export const PosCounterPanel = ({
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
                           <span className="inline-flex items-center gap-1">
-                            <Clock className="size-3 text-amber-400" aria-hidden="true" />
+                            <Clock className="size-3 text-amber-600" aria-hidden="true" />
                             {movie.Duration} phút
                           </span>
-                          <span className="inline-flex items-center gap-1 text-slate-200">
-                            <Ticket className="size-3 text-blue-400" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 text-gray-700">
+                            <Ticket className="size-3 text-[#005198]" aria-hidden="true" />
                             {movie.openShowtimeCount} suất mở
                           </span>
                         </div>
@@ -376,13 +376,13 @@ export const PosCounterPanel = ({
                           movie.genreNames.slice(0, 3).map((genre) => (
                             <span
                               key={genre}
-                              className="rounded-md border border-slate-700/80 bg-[#131826] px-1.5 py-0.5 text-[10px] font-medium text-slate-200"
+                              className="rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-medium text-gray-600"
                             >
                               {genre}
                             </span>
                           ))
                         ) : (
-                          <span className="text-[10px] text-slate-400">Chưa phân loại</span>
+                          <span className="text-[10px] text-gray-500">Chưa phân loại</span>
                         )}
                       </div>
                     </div>
@@ -394,13 +394,13 @@ export const PosCounterPanel = ({
               {filteredMovies.length > MOVIES_PER_PAGE && (
                 <div
                   aria-label="Phân trang danh sách phim"
-                  className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80"
+                  className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100"
                 >
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-gray-500">
                     Trang{' '}
-                    <strong className="text-white tabular-nums">{safeMoviePage}</strong> /{' '}
-                    <strong className="text-slate-200 tabular-nums">{totalMoviePages}</strong>
-                    <span className="ml-2 text-[11px] text-slate-500">
+                    <strong className="text-gray-900 tabular-nums">{safeMoviePage}</strong> /{' '}
+                    <strong className="text-gray-700 tabular-nums">{totalMoviePages}</strong>
+                    <span className="ml-2 text-[11px] text-gray-500">
                       ({filteredMovies.length} phim)
                     </span>
                   </span>
@@ -411,7 +411,7 @@ export const PosCounterPanel = ({
                       disabled={safeMoviePage <= 1}
                       onClick={() => setMoviePage((p) => Math.max(1, Math.min(p, totalMoviePages) - 1))}
                       aria-label="Trang trước"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B0E17] px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-800/80 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
                       <ChevronLeft className="size-3.5" aria-hidden="true" />
                       <span>Trước</span>
@@ -422,7 +422,7 @@ export const PosCounterPanel = ({
                       disabled={safeMoviePage >= totalMoviePages}
                       onClick={() => setMoviePage((p) => Math.min(totalMoviePages, Math.min(p, totalMoviePages) + 1))}
                       aria-label="Trang sau"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B0E17] px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-800/80 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
                       <span>Sau</span>
                       <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -437,7 +437,7 @@ export const PosCounterPanel = ({
         {/* STEP 2: CHỌN SUẤT CHIẾU */}
         <section
           aria-label="Bước 2: Chọn suất chiếu"
-          className="rounded-2xl border border-slate-800 bg-[#131826] p-4 sm:p-5 space-y-4 shadow-sm"
+          className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 space-y-4 shadow-sm"
         >
           <StepSectionHeader
             stepNumber={2}
@@ -450,9 +450,9 @@ export const PosCounterPanel = ({
           />
 
           {availableDates.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-800 bg-[#0B0E17] p-6 text-center space-y-1.5">
-              <Calendar className="size-6 text-slate-500 mx-auto" aria-hidden="true" />
-              <p className="text-xs text-slate-400">
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-6 text-center space-y-1.5">
+              <Calendar className="size-6 text-gray-400 mx-auto" aria-hidden="true" />
+              <p className="text-xs text-gray-500">
                 Phim này hiện chưa có suất chiếu nào đang mở bán tại rạp.
               </p>
             </div>
@@ -477,8 +477,8 @@ export const PosCounterPanel = ({
                       className={cn(
                         'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer admin-focus-ring',
                         isActiveDate
-                          ? 'border-active-border bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                          : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-600 hover:text-white'
+                          ? 'border-[#005198]/30 bg-[#005198]/10 text-[#005198]'
+                          : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900'
                       )}
                     >
                       <Calendar className="size-3.5 shrink-0 opacity-85" aria-hidden="true" />
@@ -486,7 +486,7 @@ export const PosCounterPanel = ({
                       <span
                         className={cn(
                           'rounded-md px-1.5 py-0.5 text-[11px] font-bold',
-                          isActiveDate ? 'bg-black/20 text-white' : 'bg-slate-800 text-slate-300'
+                          isActiveDate ? 'bg-[#005198] text-white' : 'bg-gray-100 text-gray-600'
                         )}
                       >
                         {parts.bottom}
@@ -512,44 +512,44 @@ export const PosCounterPanel = ({
                       className={cn(
                         'flex flex-col justify-between gap-2 rounded-xl border p-3.5 text-left transition-all cursor-pointer admin-focus-ring',
                         isSelected
-                          ? 'border-[#3B82F6] bg-[#3B82F6]/12 ring-1 ring-[#3B82F6]/45 shadow-[0_0_18px_rgba(59,130,246,0.18)]'
-                          : 'border-slate-800 bg-[#0B0E17] hover:border-slate-600 hover:bg-slate-900/75'
+                          ? 'border-[#005198] bg-[#005198]/5 ring-1 ring-[#005198]/25'
+                          : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/70'
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-headline text-xl font-extrabold tracking-tight text-white leading-none">
+                          <p className="font-headline text-xl font-extrabold tracking-tight text-gray-900 leading-none">
                             {formatTimeShort(st.Start_hour)}
                           </p>
-                          <p className="mt-1.5 text-xs font-semibold text-slate-200">
+                          <p className="mt-1.5 text-xs font-semibold text-gray-700">
                             {st.roomName}
                           </p>
                           {isAdmin && (
-                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-300 line-clamp-1">
-                              <MapPin className="size-3 shrink-0 text-slate-400" aria-hidden="true" />
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-gray-500 line-clamp-1">
+                              <MapPin className="size-3 shrink-0 text-gray-400" aria-hidden="true" />
                               <span className="truncate">{st.cinemaName}</span>
                             </p>
                           )}
                         </div>
                         {isSelected && (
-                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#3B82F6] text-white">
+                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#005198] text-white">
                             <Check className="size-3" strokeWidth={3} />
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-800/90 pt-2 text-[11px]">
-                        <span className="font-bold text-amber-400">
+                      <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-2 text-[11px]">
+                        <span className="font-bold text-[#005198]">
                           {formatCurrencyVND(st.BasePrice)}
                         </span>
                         <span
                           className={cn(
                             'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold',
                             isSoldOut
-                              ? 'bg-[#DC2626]/20 text-red-200 border border-[#DC2626]/60'
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200/70'
                               : isLowSeats
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              : 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/30'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200/70'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
                           )}
                         >
                           <Armchair className="size-3" aria-hidden="true" />
@@ -567,7 +567,7 @@ export const PosCounterPanel = ({
         {/* STEP 3: CHỌN GHẾ TRỰC QUAN */}
         <section
           aria-label="Bước 3: Chọn ghế trực quan"
-          className="rounded-2xl border border-slate-800 bg-[#131826] p-4 sm:p-5 space-y-4 shadow-sm"
+          className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 space-y-4 shadow-sm"
         >
           <StepSectionHeader
             stepNumber={3}
@@ -580,15 +580,15 @@ export const PosCounterPanel = ({
             rightContent={
               <>
                 {activePosShowtime && (
-                  <span className="rounded-lg border border-slate-800 bg-[#0B0E17] px-2.5 py-1 text-xs text-slate-300">
+                  <span className="rounded-lg border border-gray-200 bg-gray-50/70 px-2.5 py-1 text-xs text-gray-600">
                     Giá chuẩn:{' '}
-                    <strong className="text-amber-400">
+                    <strong className="text-[#005198]">
                       {formatCurrencyVND(activePosShowtime.BasePrice)}
                     </strong>
                   </span>
                 )}
                 {holdSecondsLeft > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/70 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">
                     <Timer className="size-3.5" aria-hidden="true" />
                     {holdMin}:{holdSec}
                   </span>
@@ -597,7 +597,7 @@ export const PosCounterPanel = ({
                   <button
                     type="button"
                     onClick={onClearSeats}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-600/10 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-600/20 hover:text-red-200 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200/70 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
                   >
                     <Trash2 className="size-3.5" aria-hidden="true" />
                     Bỏ chọn tất cả
@@ -610,9 +610,9 @@ export const PosCounterPanel = ({
           {seatError && (
             <div
               role="alert"
-              className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-200"
+              className="flex items-center gap-2 rounded-xl border border-rose-200/70 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
             >
-              <AlertCircle className="size-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle className="size-4 shrink-0 text-rose-600" aria-hidden="true" />
               <span>{seatError}</span>
             </div>
           )}
@@ -625,7 +625,7 @@ export const PosCounterPanel = ({
               onSeatClick={onToggleSeat}
             />
           ) : (
-            <div className="rounded-xl border border-dashed border-slate-800 bg-[#0B0E17] p-8 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-8 text-center text-xs text-gray-500">
               Vui lòng chọn phim và suất chiếu để hiển thị sơ đồ ghế.
             </div>
           )}
@@ -635,53 +635,53 @@ export const PosCounterPanel = ({
       {/* RIGHT STICKY WORKSPACE: SUMMARY, CUSTOMER, STEP 4, STEP 5 */}
       <aside
         aria-label="Tóm tắt đơn vé và thanh toán"
-        className="xl:col-span-5 2xl:col-span-4 rounded-2xl border border-slate-800 bg-[#131826] p-4 sm:p-5 space-y-4 xl:sticky xl:top-20 shadow-lg"
+        className="xl:col-span-5 2xl:col-span-4 rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 space-y-4 xl:sticky xl:top-20 shadow-sm"
       >
         {/* TICKET SUMMARY */}
-        <div className="space-y-3 pb-4 border-b border-slate-800">
+        <div className="space-y-3 pb-4 border-b border-gray-100">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-headline text-sm sm:text-base font-bold text-white flex items-center gap-2">
-              <Receipt className="size-4 text-amber-400" aria-hidden="true" />
+            <h2 className="font-headline text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
+              <Receipt className="size-4 text-[#005198]" aria-hidden="true" />
               <span>Tóm tắt đơn vé</span>
             </h2>
             <span
               className={cn(
                 'rounded-full px-2.5 py-0.5 text-xs font-bold border',
                 selectedSeatObjects.length > 0
-                  ? 'border-emerald-500/40 bg-emerald-600/20 text-emerald-300'
-                  : 'border-slate-700 bg-slate-800/80 text-slate-400'
+                  ? 'border-emerald-200/70 bg-emerald-50 text-emerald-700'
+                  : 'border-gray-200 bg-gray-50 text-gray-500'
               )}
             >
               {selectedSeatObjects.length}/8 ghế
             </span>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#0B0E17] p-3.5 space-y-2.5">
+          <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-2.5">
             {activePosShowtime ? (
               <div className="space-y-1">
-                <p className="font-headline text-sm font-bold text-white leading-snug">
+                <p className="font-headline text-sm font-bold text-gray-900 leading-snug">
                   {activePosShowtime.movieTitle}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-gray-600">
                   <span>{formatDateVN(activePosShowtime.Date)}</span>
-                  <span className="text-slate-500">•</span>
-                  <strong className="text-amber-400">
+                  <span className="text-gray-500">•</span>
+                  <strong className="text-[#005198]">
                     {formatTimeShort(activePosShowtime.Start_hour)}
                   </strong>
-                  <span className="text-slate-500">•</span>
-                  <span className="text-slate-200">{activePosShowtime.roomName}</span>
+                  <span className="text-gray-500">•</span>
+                  <span className="text-gray-700">{activePosShowtime.roomName}</span>
                 </div>
                 {isAdmin && (
-                  <p className="text-[11px] text-slate-400">{activePosShowtime.cinemaName}</p>
+                  <p className="text-[11px] text-gray-500">{activePosShowtime.cinemaName}</p>
                 )}
               </div>
             ) : (
-              <p className="text-xs text-slate-400 italic">Chưa chọn suất chiếu.</p>
+              <p className="text-xs text-gray-500 italic">Chưa chọn suất chiếu.</p>
             )}
 
-            <div className="border-t border-slate-800/90 pt-2.5">
+            <div className="border-t border-gray-200 pt-2.5">
               {selectedSeatObjects.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">
+                <p className="text-xs text-gray-500 italic">
                   Chạm vào ghế trống trên sơ đồ để thêm vào đơn.
                 </p>
               ) : (
@@ -691,7 +691,7 @@ export const PosCounterPanel = ({
                     return (
                       <span
                         key={seat.Showtime_SeatID}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-600/20 pl-2.5 pr-1.5 py-1 text-xs font-bold text-emerald-200"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200/70 bg-emerald-50 pl-2.5 pr-1.5 py-1 text-xs font-bold text-emerald-700"
                       >
                         <span>{seatCode}</span>
                         <button
@@ -699,7 +699,7 @@ export const PosCounterPanel = ({
                           onClick={() => onRemoveSeat(seat.Showtime_SeatID)}
                           aria-label={`Bỏ chọn ghế ${seatCode}`}
                           title={`Bỏ chọn ghế ${seatCode}`}
-                          className="inline-flex size-4 items-center justify-center rounded hover:bg-emerald-500/30 text-emerald-200 hover:text-white transition-colors cursor-pointer"
+                          className="inline-flex size-4 items-center justify-center rounded hover:bg-emerald-200/60 text-emerald-700 hover:text-emerald-900 transition-colors cursor-pointer"
                         >
                           <X className="size-3" />
                         </button>
@@ -713,16 +713,16 @@ export const PosCounterPanel = ({
         </div>
 
         {/* CUSTOMER (WALK-IN OR MEMBER) */}
-        <div className="space-y-2.5 pb-4 border-b border-slate-800">
+        <div className="space-y-2.5 pb-4 border-b border-gray-100">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
-              <Users className="size-3.5 text-slate-400" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-700">
+              <Users className="size-3.5 text-gray-400" aria-hidden="true" />
               <span>Khách hàng</span>
             </span>
             <button
               type="button"
               onClick={onOpenQuickCustomer}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#005198] hover:text-[#337ABF] transition-colors cursor-pointer"
             >
               <UserPlus className="size-3.5" aria-hidden="true" />
               <span>+ Thêm khách nhanh</span>
@@ -738,8 +738,8 @@ export const PosCounterPanel = ({
               className={cn(
                 'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer transition-colors',
                 customerMode === 'walkin'
-                  ? 'border-[#3B82F6] bg-[#3B82F6]/12 text-white'
-                  : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-700'
+                  ? 'border-[#005198] bg-[#005198]/10 text-[#005198]'
+                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
               )}
             >
               <input
@@ -748,7 +748,7 @@ export const PosCounterPanel = ({
                 value="walkin"
                 checked={customerMode === 'walkin'}
                 onChange={() => onCustomerModeChange?.('walkin')}
-                className="accent-[#3B82F6] size-3.5 cursor-pointer"
+                className="accent-[#005198] size-3.5 cursor-pointer"
               />
               <span>Khách vãng lai (Không gắn tài khoản)</span>
             </label>
@@ -757,8 +757,8 @@ export const PosCounterPanel = ({
               className={cn(
                 'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer transition-colors',
                 customerMode === 'member'
-                  ? 'border-[#3B82F6] bg-[#3B82F6]/12 text-white'
-                  : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-700'
+                  ? 'border-[#005198] bg-[#005198]/10 text-[#005198]'
+                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
               )}
             >
               <input
@@ -767,7 +767,7 @@ export const PosCounterPanel = ({
                 value="member"
                 checked={customerMode === 'member'}
                 onChange={() => onCustomerModeChange?.('member')}
-                className="accent-[#3B82F6] size-3.5 cursor-pointer"
+                className="accent-[#005198] size-3.5 cursor-pointer"
               />
               <span>Khách hàng có tài khoản</span>
             </label>
@@ -776,22 +776,22 @@ export const PosCounterPanel = ({
           {customerMode === 'member' && (
             <div className="space-y-2 pt-0.5">
               {selectedCustomer ? (
-                <div className="flex items-start justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50 px-3 py-2.5 text-xs">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5">
                       <CheckCircle2
-                        className="size-3.5 shrink-0 text-emerald-400"
+                        className="size-3.5 shrink-0 text-emerald-600"
                         aria-hidden="true"
                       />
-                      <span className="font-bold text-white truncate">
+                      <span className="font-bold text-gray-900 truncate">
                         {selectedCustomer.account?.FullName || 'Khách hàng thành viên'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-emerald-200 font-mono">
+                    <p className="text-[11px] text-emerald-700 font-mono">
                       SĐT: {selectedCustomer.account?.Phone || '—'}
                     </p>
                     {selectedCustomer.account?.Email && (
-                      <p className="text-[11px] text-slate-300 truncate">
+                      <p className="text-[11px] text-gray-600 truncate">
                         {selectedCustomer.account.Email}
                       </p>
                     )}
@@ -800,7 +800,7 @@ export const PosCounterPanel = ({
                     type="button"
                     onClick={() => onSelectCustomer?.(null)}
                     aria-label="Đổi tài khoản khách hàng"
-                    className="shrink-0 rounded-lg border border-white/15 bg-black/25 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-black/40 hover:text-white cursor-pointer"
+                    className="shrink-0 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
                   >
                     Đổi khách
                   </button>
@@ -810,7 +810,7 @@ export const PosCounterPanel = ({
                   <div className="flex gap-1.5">
                     <div className="relative flex-1">
                       <Search
-                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400"
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-gray-400"
                         aria-hidden="true"
                       />
                       <input
@@ -826,14 +826,14 @@ export const PosCounterPanel = ({
                         }}
                         placeholder="Nhập số điện thoại khách hàng..."
                         aria-label="Tìm khách hàng theo số điện thoại"
-                        className="w-full rounded-xl border border-slate-800 bg-[#0B0E17] pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40"
+                        className="w-full rounded-xl border border-gray-200 bg-white pl-8 pr-8 py-2 text-xs text-gray-900 placeholder:text-gray-400 hover:border-gray-300 focus:border-[#005198] focus:outline-none focus:ring-2 focus:ring-[#005198]/15"
                       />
                       {customerPhoneQuery && (
                         <button
                           type="button"
                           onClick={() => onCustomerPhoneQueryChange?.('')}
                           aria-label="Xóa tìm khách hàng"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                         >
                           <X className="size-3.5" />
                         </button>
@@ -843,50 +843,50 @@ export const PosCounterPanel = ({
                       type="button"
                       disabled={customerSearchLoading || !customerPhoneQuery.trim()}
                       onClick={() => onSearchCustomer?.()}
-                      className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-[#005198] hover:border-[#005198]/30 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       {customerSearchLoading ? 'Đang tìm...' : 'Tìm'}
                     </button>
                   </div>
 
                   {customerSearchLoading ? (
-                    <p className="text-[11px] text-slate-400 italic px-1">
+                    <p className="text-[11px] text-gray-500 italic px-1">
                       Đang tìm kiếm tài khoản khách hàng...
                     </p>
                   ) : hasSearchedCustomer && matchingCustomers.length > 0 ? (
                     <div
                       role="listbox"
                       aria-label="Kết quả tìm kiếm khách hàng"
-                      className="max-h-40 overflow-y-auto rounded-xl border border-slate-800 bg-[#0B0E17] divide-y divide-slate-800/80"
+                      className="max-h-40 overflow-y-auto rounded-xl border border-gray-200 bg-white divide-y divide-gray-100"
                     >
                       {matchingCustomers.map((c) => (
                         <button
                           key={c.CustomerID}
                           type="button"
                           onClick={() => onSelectCustomer?.(c)}
-                          className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[#3B82F6]/15 transition-colors cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[#005198]/5 transition-colors cursor-pointer"
                         >
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-white truncate">
+                            <p className="text-xs font-semibold text-gray-900 truncate">
                               {c.account?.FullName || '—'}
                             </p>
-                            <p className="text-[11px] text-slate-400 font-mono truncate">
+                            <p className="text-[11px] text-gray-500 font-mono truncate">
                               {c.account?.Phone || '—'}
                               {c.account?.Email ? ` · ${c.account.Email}` : ''}
                             </p>
                           </div>
-                          <span className="shrink-0 rounded-lg bg-[#3B82F6]/20 border border-[#3B82F6]/40 px-2 py-0.5 text-[10px] font-bold text-blue-200">
+                          <span className="shrink-0 rounded-lg bg-[#005198]/10 border border-[#005198]/25 px-2 py-0.5 text-[10px] font-bold text-[#005198]">
                             Chọn
                           </span>
                         </button>
                       ))}
                     </div>
                   ) : hasSearchedCustomer && customerPhoneQuery.trim() ? (
-                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                    <p className="rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
                       Không tìm thấy khách hàng nào với SĐT &ldquo;{customerPhoneQuery.trim()}&rdquo;. Bạn có thể bấm <strong>+ Thêm khách nhanh</strong> để tạo tài khoản mới.
                     </p>
                   ) : (
-                    <p className="text-[11px] text-amber-300/90 px-1">
+                    <p className="text-[11px] text-amber-700 px-1">
                       Vui lòng nhập số điện thoại để tìm kiếm và chọn tài khoản khách hàng trước khi thanh toán.
                     </p>
                   )}
@@ -897,15 +897,15 @@ export const PosCounterPanel = ({
         </div>
 
         {/* STEP 4: NHẬP MÃ KHUYẾN MÃI */}
-        <div className="space-y-2 pb-4 border-b border-slate-800">
+        <div className="space-y-2 pb-4 border-b border-gray-100">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[11px] font-extrabold text-blue-200">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#005198]/10 border border-[#005198]/25 text-[11px] font-extrabold text-[#005198]">
                 4
               </span>
               <label
                 htmlFor="pos-promo-code"
-                className="text-xs font-bold uppercase tracking-wider text-slate-200"
+                className="text-xs font-bold uppercase tracking-wider text-gray-700"
               >
                 Nhập mã khuyến mãi
               </label>
@@ -915,10 +915,10 @@ export const PosCounterPanel = ({
                 className={cn(
                   'rounded-full px-2 py-0.5 text-[10px] font-bold border',
                   isVoucherLimitReached
-                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    ? 'border-amber-200/70 bg-amber-50 text-amber-700'
                     : appliedVouchers.length > 0
-                      ? 'border-emerald-500/40 bg-emerald-600/20 text-emerald-300'
-                      : 'border-slate-700 bg-slate-800/80 text-slate-400'
+                      ? 'border-emerald-200/70 bg-emerald-50 text-emerald-700'
+                      : 'border-gray-200 bg-gray-50 text-gray-500'
                 )}
               >
                 {appliedVouchers.length}/{maxVouchers} mã
@@ -928,7 +928,7 @@ export const PosCounterPanel = ({
                   type="button"
                   disabled={isValidatingPromo}
                   onClick={onRemoveAllPromos}
-                  className="text-[11px] font-semibold text-slate-400 hover:text-red-300 transition-colors cursor-pointer disabled:opacity-50"
+                  className="text-[11px] font-semibold text-gray-500 hover:text-red-600 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Gỡ tất cả
                 </button>
@@ -939,7 +939,7 @@ export const PosCounterPanel = ({
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Tag
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-gray-400"
                 aria-hidden="true"
               />
               <input
@@ -959,10 +959,10 @@ export const PosCounterPanel = ({
                 aria-invalid={Boolean(promoError)}
                 aria-describedby={promoError ? 'pos-promo-error' : undefined}
                 className={cn(
-                  'w-full rounded-xl border bg-[#0B0E17] pl-8 pr-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-100 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+                  'w-full rounded-xl border bg-white pl-8 pr-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-900 placeholder:normal-case placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-2 transition-colors disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed',
                   promoError
-                    ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/40'
-                    : 'border-slate-800 focus:border-[#3B82F6] focus:ring-[#3B82F6]/40'
+                    ? 'border-red-400 bg-red-50/40 focus:border-red-500 focus:ring-red-500/15'
+                    : 'border-gray-200 hover:border-gray-300 focus:border-[#005198] focus:ring-[#005198]/15'
                 )}
               />
             </div>
@@ -970,7 +970,7 @@ export const PosCounterPanel = ({
               type="button"
               disabled={isValidatingPromo || isVoucherLimitReached}
               onClick={() => onApplyPromo()}
-              className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+              className="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-[#005198] hover:border-[#005198]/30 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {isValidatingPromo ? 'Đang kiểm...' : 'Áp dụng'}
             </button>
@@ -978,7 +978,7 @@ export const PosCounterPanel = ({
 
           {eligiblePromotions.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-slate-300">
+              <p className="text-[11px] font-medium text-gray-500">
                 Mã phù hợp với đơn ({formatCurrencyVND(posSubTotal)}):
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -1004,24 +1004,24 @@ export const PosCounterPanel = ({
                       className={cn(
                         'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                         isApplied
-                          ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200'
-                          : 'border-[#3B82F6]/40 bg-[#3B82F6]/10 text-blue-200 hover:border-[#3B82F6]/70 hover:bg-[#3B82F6]/20'
+                          ? 'border-emerald-200/70 bg-emerald-50 text-emerald-700'
+                          : 'border-sky-200/70 bg-sky-50 text-[#005198] hover:bg-[#005198]/15'
                       )}
                     >
                       <Tag className="size-3 shrink-0" aria-hidden="true" />
                       <span className="font-bold tracking-wide">{promo.code}</span>
                       {promo.promotionIsStackable && (
-                        <span className="rounded bg-blue-500/20 border border-blue-400/35 px-1 py-0.2 text-[9px] font-bold text-blue-200">
+                        <span className="rounded bg-[#005198]/10 border border-[#005198]/25 px-1 py-0.2 text-[9px] font-bold text-[#005198]">
                           Cộng dồn
                         </span>
                       )}
                       {promo.estimatedDiscount > 0 && (
-                        <span className="text-emerald-300">
+                        <span className="text-emerald-700">
                           (-{formatCurrencyVND(promo.estimatedDiscount)})
                         </span>
                       )}
                       {minOrder > 0 && (
-                        <span className="text-[10px] text-slate-300">
+                        <span className="text-[10px] text-gray-500">
                           · từ {formatCurrencyVND(minOrder)}
                         </span>
                       )}
@@ -1036,7 +1036,7 @@ export const PosCounterPanel = ({
             <p
               id="pos-promo-error"
               role="alert"
-              className="flex items-start gap-1.5 text-xs text-red-400"
+              className="flex items-start gap-1.5 text-xs text-rose-700"
             >
               <AlertCircle className="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
               <span>{promoError}</span>
@@ -1046,9 +1046,9 @@ export const PosCounterPanel = ({
           {appliedPromoWarning && (
             <p
               role="alert"
-              className="flex items-start gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-200"
+              className="flex items-start gap-1.5 rounded-xl border border-amber-200/70 bg-amber-50 p-2.5 text-xs text-amber-700"
             >
-              <AlertCircle className="size-4 shrink-0 text-amber-400 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="size-4 shrink-0 text-amber-600 mt-0.5" aria-hidden="true" />
               <span>{appliedPromoWarning}</span>
             </p>
           )}
@@ -1058,29 +1058,29 @@ export const PosCounterPanel = ({
               {appliedVouchers.map((v) => (
                 <div
                   key={v.code}
-                  className="rounded-xl border border-emerald-500/40 bg-emerald-600/15 p-2.5 flex items-start justify-between gap-2 text-xs text-emerald-200"
+                  className="rounded-xl border border-emerald-200/70 bg-emerald-50 p-2.5 flex items-start justify-between gap-2 text-xs text-emerald-700"
                 >
                   <div className="flex items-start gap-2 min-w-0">
                     <CheckCircle2
-                      className="size-4 shrink-0 text-emerald-400 mt-0.5"
+                      className="size-4 shrink-0 text-emerald-600 mt-0.5"
                       aria-hidden="true"
                     />
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-bold tracking-wide text-emerald-100">
+                        <span className="font-mono font-bold tracking-wide text-emerald-900">
                           {v.code}
                         </span>
                         {v.isStackable && (
-                          <span className="rounded border border-blue-400/40 bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-blue-200">
+                          <span className="rounded border border-sky-200/70 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#005198]">
                             Cộng dồn
                           </span>
                         )}
-                        <span className="font-bold text-emerald-300">
+                        <span className="font-bold text-emerald-700">
                           (-{formatCurrencyVND(v.discountAmount)})
                         </span>
                       </div>
                       {v.promotionName && (
-                        <p className="text-[11px] opacity-85 truncate">{v.promotionName}</p>
+                        <p className="text-[11px] text-emerald-700/80 truncate">{v.promotionName}</p>
                       )}
                     </div>
                   </div>
@@ -1089,7 +1089,7 @@ export const PosCounterPanel = ({
                     disabled={isValidatingPromo}
                     onClick={() => onRemovePromo(v.code)}
                     aria-label={`Gỡ mã ${v.code}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-current/25 px-2 py-1 text-[11px] font-semibold hover:bg-black/20 shrink-0 cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100/60 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     <X className="size-3" aria-hidden="true" />
                     <span>Gỡ</span>
@@ -1103,10 +1103,10 @@ export const PosCounterPanel = ({
         {/* STEP 5: PHƯƠNG THỨC THANH TOÁN & XUẤT HÓA ĐƠN */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#3B82F6]/20 border border-[#3B82F6]/50 text-[11px] font-extrabold text-blue-200">
+            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-[#005198]/10 border border-[#005198]/25 text-[11px] font-extrabold text-[#005198]">
               5
             </span>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
+            <p className="text-xs font-bold uppercase tracking-wider text-gray-700">
               Chọn phương thức thanh toán
             </p>
           </div>
@@ -1127,12 +1127,12 @@ export const PosCounterPanel = ({
                   className={cn(
                     'flex flex-col items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 text-xs font-semibold transition-all cursor-pointer admin-focus-ring',
                     active
-                      ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-white ring-1 ring-[#3B82F6]/45 shadow-[0_0_16px_rgba(59,130,246,0.16)]'
-                      : 'border-slate-800 bg-[#0B0E17] text-slate-300 hover:border-slate-600 hover:text-white'
+                      ? 'border-[#005198] bg-[#005198]/10 text-[#005198] ring-1 ring-[#005198]/25'
+                      : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900'
                   )}
                 >
                   <Icon
-                    className={cn('size-4', active ? 'text-[#3B82F6]' : 'text-slate-400')}
+                    className={cn('size-4', active ? 'text-[#005198]' : 'text-gray-400')}
                     aria-hidden="true"
                   />
                   <span>{label}</span>
@@ -1143,11 +1143,11 @@ export const PosCounterPanel = ({
 
           {/* CASHIER CHANGE CALCULATOR (Tiền mặt) */}
           {paymentMethod === 'CASH' && posTotalAmount > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-[#0B0E17] p-3 space-y-2.5">
+            <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="pos-cash-received"
-                  className="text-xs font-semibold text-slate-300"
+                  className="text-xs font-semibold text-gray-700"
                 >
                   Tiền khách đưa (VNĐ)
                 </label>
@@ -1155,7 +1155,7 @@ export const PosCounterPanel = ({
                   <button
                     type="button"
                     onClick={() => onCashReceivedChange('')}
-                    className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                    className="text-[11px] text-gray-500 hover:text-gray-900 cursor-pointer"
                   >
                     Xóa
                   </button>
@@ -1172,10 +1172,10 @@ export const PosCounterPanel = ({
                 aria-invalid={isCashInsufficient}
                 aria-describedby={isCashInsufficient ? 'pos-cash-error' : undefined}
                 className={cn(
-                  'w-full rounded-lg border bg-[#131826] px-3 py-2 text-sm font-bold text-white placeholder:text-xs placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-1',
+                  'w-full rounded-lg border bg-white px-3 py-2 text-sm font-bold text-gray-900 placeholder:text-xs placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-2',
                   isCashInsufficient
-                    ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/40'
-                    : 'border-slate-700 focus:border-[#3B82F6] focus:ring-[#3B82F6]/35'
+                    ? 'border-red-400 bg-red-50/40 focus:border-red-500 focus:ring-red-500/15'
+                    : 'border-gray-200 hover:border-gray-300 focus:border-[#005198] focus:ring-[#005198]/15'
                 )}
               />
 
@@ -1186,7 +1186,7 @@ export const PosCounterPanel = ({
                     key={opt.label}
                     type="button"
                     onClick={() => onCashReceivedChange(String(opt.value))}
-                    className="rounded-lg border border-slate-700 bg-[#131826] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-amber-400/60 hover:text-amber-300 transition-colors cursor-pointer"
+                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:border-[#005198]/40 hover:bg-[#005198]/5 hover:text-[#005198] transition-colors cursor-pointer"
                   >
                     {opt.label}
                   </button>
@@ -1197,20 +1197,20 @@ export const PosCounterPanel = ({
                 <p
                   id="pos-cash-error"
                   role="alert"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-red-400"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-rose-700"
                 >
                   <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>Tiền khách đưa còn thiếu {formatCurrencyVND(cashShortage)}.</span>
                 </p>
               ) : (
-                <div className="flex items-center justify-between border-t border-slate-800/90 pt-2 text-xs">
-                  <span className="text-slate-400">Tiền thối lại:</span>
+                <div className="flex items-center justify-between border-t border-gray-200 pt-2 text-xs">
+                  <span className="text-gray-500">Tiền thối lại:</span>
                   <span
                     className={cn(
                       'font-headline text-sm font-bold',
                       numericCash !== null && cashChange > 0
-                        ? 'text-emerald-400'
-                        : 'text-slate-300'
+                        ? 'text-emerald-700'
+                        : 'text-gray-700'
                     )}
                   >
                     {numericCash !== null ? formatCurrencyVND(cashChange) : '0 đ'}
@@ -1221,14 +1221,14 @@ export const PosCounterPanel = ({
           )}
 
           {/* PRICE BREAKDOWN */}
-          <div className="rounded-xl border border-slate-800 bg-[#0B0E17] p-3.5 space-y-2 text-xs">
-            <div className="flex items-center justify-between text-slate-300">
+          <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between text-gray-600">
               <span>Tạm tính ({selectedSeatObjects.length} vé):</span>
-              <span className="font-semibold text-slate-100">
+              <span className="font-semibold text-gray-900">
                 {formatCurrencyVND(posSubTotal)}
               </span>
             </div>
-            <div className="flex items-center justify-between text-emerald-400">
+            <div className="flex items-center justify-between text-emerald-700">
               <span>
                 Giảm giá khuyến mãi
                 {appliedVouchers.length > 0 ? ` (${appliedVouchers.length} mã)` : ''}:
@@ -1237,9 +1237,9 @@ export const PosCounterPanel = ({
                 {posDiscount > 0 ? `-${formatCurrencyVND(posDiscount)}` : '0 đ'}
               </span>
             </div>
-            <div className="flex items-center justify-between border-t border-slate-800 pt-2.5">
-              <span className="text-sm font-bold text-white">Tổng thu khách:</span>
-              <span className="font-headline text-xl font-extrabold text-amber-400">
+            <div className="flex items-center justify-between border-t border-gray-200 pt-2.5">
+              <span className="text-sm font-bold text-gray-900">Tổng thu khách:</span>
+              <span className="font-headline text-xl font-extrabold text-[#005198]">
                 {formatCurrencyVND(posTotalAmount)}
               </span>
             </div>
@@ -1248,9 +1248,9 @@ export const PosCounterPanel = ({
           {lastPosError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-red-950/40 p-3 text-xs text-red-200"
+              className="flex items-start gap-2 rounded-xl border border-rose-200/70 bg-rose-50 p-3 text-xs text-rose-700"
             >
-              <AlertCircle className="size-4 shrink-0 text-red-400 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="size-4 shrink-0 text-rose-600 mt-0.5" aria-hidden="true" />
               <span>{lastPosError}</span>
             </div>
           )}
@@ -1259,7 +1259,7 @@ export const PosCounterPanel = ({
             type="button"
             disabled={!canSubmitCheckout}
             onClick={onCheckout}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-3.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(59,130,246,0.35)] hover:bg-blue-500 active:scale-[0.99] transition-all disabled:opacity-40 disabled:shadow-none cursor-pointer disabled:cursor-not-allowed admin-focus-ring"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#005198] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#337ABF] active:scale-[0.99] transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed admin-focus-ring"
           >
             <Receipt className="size-4" aria-hidden="true" />
             <span>Xác nhận Thanh toán &amp; Xuất hóa đơn</span>

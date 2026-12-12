@@ -330,14 +330,14 @@ export const ManageRooms = () => {
     >
       {/* Tabs & Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-surface-low p-1">
+        <div className="flex items-center gap-1.5 rounded-2xl border border-gray-200 bg-white p-1 shadow-sm">
           <button
             type="button"
             onClick={() => setActiveTab('rooms')}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm transition-colors cursor-pointer admin-focus-ring ${
               activeTab === 'rooms'
-                ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                : 'text-slate-300 hover:bg-surface-container'
+                ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                : 'text-gray-500 font-medium hover:bg-gray-50 hover:text-gray-900'
             }`}
           >
             Phòng chiếu & Sơ đồ ghế
@@ -346,10 +346,10 @@ export const ManageRooms = () => {
             <button
               type="button"
               onClick={() => setActiveTab('cinemas')}
-              className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
+              className={`rounded-xl px-4 py-2 text-xs sm:text-sm transition-colors cursor-pointer admin-focus-ring ${
                 activeTab === 'cinemas'
-                  ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                  : 'text-slate-300 hover:bg-surface-container'
+                  ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                  : 'text-gray-500 font-medium hover:bg-gray-50 hover:text-gray-900'
               }`}
             >
               Rạp ({loading ? '...' : cinemas.length})
@@ -362,7 +362,7 @@ export const ManageRooms = () => {
             <button
               type="button"
               onClick={openCreateRoom}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#005198] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 add
@@ -373,7 +373,7 @@ export const ManageRooms = () => {
             <button
               type="button"
               onClick={() => openCinemaModal(null)}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#005198] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 add_business
@@ -420,8 +420,8 @@ export const ManageRooms = () => {
                 cellClassName: 'w-[28%] px-4 sm:px-5',
                 render: (row) => (
                   <p
-                    className={`font-headline font-bold ${
-                      activeRoom?.RoomID === row.RoomID ? 'text-secondary' : 'text-white'
+                    className={`font-headline font-semibold ${
+                      activeRoom?.RoomID === row.RoomID ? 'text-[#005198]' : 'text-gray-900'
                     }`}
                   >
                     {row.RoomName}
@@ -432,7 +432,7 @@ export const ManageRooms = () => {
                 key: 'CinemaName',
                 label: 'Rạp',
                 headerClassName: 'w-[26%] px-4',
-                cellClassName: 'w-[26%] px-4 text-slate-300',
+                cellClassName: 'w-[26%] px-4 text-gray-700',
                 render: (row) => <span>{row.CinemaName}</span>,
               },
               {
@@ -442,10 +442,10 @@ export const ManageRooms = () => {
                 headerClassName: 'w-[14%] px-4',
                 cellClassName: 'w-[14%] px-4',
                 render: (row) => (
-                  <span className="text-xs">
-                    <strong>{row.totalSeats}</strong> ghế
+                  <span className="text-xs text-gray-700">
+                    <strong className="text-gray-900">{row.totalSeats}</strong> ghế
                     {row.maintenanceCount > 0 && (
-                      <span className="block text-[10px] text-amber-300">
+                      <span className="block text-[10px] text-amber-700">
                         {row.maintenanceCount} bảo trì
                       </span>
                     )}
@@ -468,7 +468,7 @@ export const ManageRooms = () => {
                 cellClassName: 'w-[16%] px-4 sm:px-5',
                 render: (row) => (
                   <div
-                    className="inline-flex items-center gap-1.5"
+                    className="inline-flex items-center justify-end gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
                         <button
@@ -479,9 +479,9 @@ export const ManageRooms = () => {
                           }}
                           title="Xem sơ đồ ghế"
                           aria-label={`Xem sơ đồ ghế ${row.RoomName}`}
-                          className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer admin-focus-ring"
                         >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             grid_view
                           </span>
                         </button>
@@ -490,9 +490,9 @@ export const ManageRooms = () => {
                             type="button"
                             onClick={() => openEditRoom(row)}
                             title="Sửa phòng"
-                            className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer"
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer admin-focus-ring"
                           >
-                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               edit
                             </span>
                           </button>
@@ -500,9 +500,9 @@ export const ManageRooms = () => {
                             type="button"
                             onClick={() => setDeleteRoomTarget(row)}
                             title="Xóa phòng"
-                            className="rounded-lg border border-red-500/25 bg-red-950/30 p-1.5 text-red-300 hover:bg-red-900/40 cursor-pointer"
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer admin-focus-ring"
                           >
-                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               delete
                             </span>
                           </button>
@@ -522,19 +522,19 @@ export const ManageRooms = () => {
             roomsCount: rooms.filter((r) => r.CinemaID === c.CinemaID).length,
           }))}
           columns={[
-            { key: 'CinemaID', label: 'ID', render: (r) => `#${r.CinemaID}` },
+            { key: 'CinemaID', label: 'ID', render: (r) => <span className="text-gray-700">#{r.CinemaID}</span> },
             {
               key: 'CinemaName',
               label: 'Tên rạp',
               sortable: true,
-              render: (r) => <span className="font-headline font-bold text-white">{r.CinemaName}</span>,
+              render: (r) => <span className="font-headline font-semibold text-gray-900">{r.CinemaName}</span>,
             },
             { key: 'Address', label: 'Địa chỉ' },
             {
               key: 'roomsCount',
               label: 'Số phòng',
               align: 'center',
-              render: (r) => <span>{r.roomsCount} phòng</span>,
+              render: (r) => <span className="text-gray-700">{r.roomsCount} phòng</span>,
             },
             {
               key: 'Status',
@@ -549,7 +549,7 @@ export const ManageRooms = () => {
                 <button
                   type="button"
                   onClick={() => openCinemaModal(r)}
-                  className="rounded-lg border border-white/10 bg-surface-container px-2.5 py-1 text-xs text-sky-300 hover:bg-surface-high cursor-pointer"
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-[#005198] hover:bg-[#005198]/10 hover:border-[#005198]/30 transition-colors cursor-pointer"
                 >
                   Chỉnh sửa
                 </button>
@@ -570,14 +570,14 @@ export const ManageRooms = () => {
             <button
               type="button"
               onClick={() => setRoomModalOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="room-crud-form"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+              className="rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer"
             >
               {editingRoom ? 'Lưu phòng chiếu' : 'Tạo phòng & Sinh ghế'}
             </button>
@@ -652,8 +652,8 @@ export const ManageRooms = () => {
           </FormField>
 
           {editingRoom && editingRoom.activeFutureShowtimes > 0 ? (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-start gap-2">
-              <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+            <div className="rounded-xl border border-amber-200/70 bg-amber-50 p-3 text-xs text-amber-800 flex items-start gap-2">
+              <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0" aria-hidden="true">
                 warning
               </span>
               <span>
@@ -661,16 +661,16 @@ export const ManageRooms = () => {
               </span>
             </div>
           ) : (
-            <div className="space-y-3 rounded-2xl border border-white/10 bg-surface p-3.5">
+            <div className="space-y-3 rounded-2xl border border-gray-200 bg-gray-50/70 p-3.5">
               {editingRoom && (
-                <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={roomForm.rebuildMatrix}
                     onChange={(e) =>
                       setRoomForm((p) => ({ ...p, rebuildMatrix: e.target.checked }))
                     }
-                    className="size-4 accent-primary rounded"
+                    className="size-4 accent-[#005198] rounded"
                   />
                   <span>Tái tạo lại toàn bộ ma trận ghế của phòng này</span>
                 </label>
@@ -724,14 +724,14 @@ export const ManageRooms = () => {
             <button
               type="button"
               onClick={() => setCinemaModalOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="cinema-crud-form"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+              className="rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer"
             >
               Lưu rạp
             </button>
@@ -785,7 +785,7 @@ export const ManageRooms = () => {
           <button
             type="button"
             onClick={() => setSeatMapModalOpen(false)}
-            className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-high cursor-pointer"
+            className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
           >
             Đóng
           </button>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { AlertCircle } from 'lucide-react';
 
 export const ErrorSummary = ({
   errors = {},
@@ -32,14 +33,12 @@ export const ErrorSummary = ({
       role="alert"
       tabIndex={-1}
       aria-labelledby="form-error-summary-title"
-      className="rounded-2xl border border-red-500/50 bg-red-950/35 p-4 text-red-100 outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+      className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900 outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
     >
       <div className="flex items-start gap-2.5">
-        <span className="material-symbols-outlined text-[20px] text-red-400 shrink-0 mt-0.5" aria-hidden="true">
-          report
-        </span>
+        <AlertCircle size={18} strokeWidth={1.5} className="text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
         <div className="space-y-1.5 text-xs">
-          <h3 id="form-error-summary-title" className="font-headline text-sm font-bold text-red-200">
+          <h3 id="form-error-summary-title" className="text-sm font-semibold text-rose-900">
             {title} ({entries.length} lỗi)
           </h3>
           <ul className="list-disc pl-4 space-y-1">
@@ -48,9 +47,9 @@ export const ErrorSummary = ({
                 <a
                   href={`#${field}`}
                   onClick={(e) => handleJump(e, field)}
-                  className="underline decoration-red-400/70 underline-offset-2 hover:text-white cursor-pointer"
+                  className="underline decoration-rose-400 underline-offset-2 hover:text-rose-700 cursor-pointer"
                 >
-                  <span className="font-semibold">{fieldLabels[field] || field}:</span> {msg}
+                  <span className="font-medium">{fieldLabels[field] || field}:</span> {msg}
                 </a>
               </li>
             ))}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AlertCircle, ArrowUpRight, Download } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { KpiCard } from '../../components/admin/KpiCard';
 import { ChartCard } from '../../components/admin/ChartCard';
@@ -16,6 +17,13 @@ import {
   getTodayISO,
 } from '../../utils/adminFormatters';
 import { adminInputClasses } from '../../utils/adminUiHelpers';
+
+const PRESET_LABELS = {
+  TODAY: 'Hôm nay',
+  '7D': '7 ngày',
+  '30D': '30 ngày',
+  CUSTOM: 'Tùy chọn',
+};
 
 export const Dashboard = () => {
   const { role, assignedCinemaId } = useAdminAuth();
@@ -38,7 +46,7 @@ export const Dashboard = () => {
   const [occupancyData, setOccupancyData] = useState(null);
   const [showtimePerf, setShowtimePerf] = useState([]);
 
-  // New report tables state
+  // Periodic report state
   const currentYear = Number(today.slice(0, 4)) || new Date().getFullYear();
   const [reportYear, setReportYear] = useState(currentYear);
   const [quarterlyGroupBy, setQuarterlyGroupBy] = useState('movie');
@@ -88,7 +96,7 @@ export const Dashboard = () => {
       setShowtimePerf(Array.isArray(perf) ? perf : []);
       setTopMoviesData(topMov);
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể tải dữ liệu thống kê.'));
+      toastError(getApiErrorMessage(err, 'Không thể tải dữ liệu thống kê'));
     } finally {
       setLoading(false);
     }
@@ -99,7 +107,7 @@ export const Dashboard = () => {
     const id = setTimeout(() => {
       loadDashboard();
     }, 0);
-  return () => clearTimeout(id);
+    return () => clearTimeout(id);
   }, [isStaff, loadDashboard]);
 
   const loadPeriodicReports = useCallback(async () => {
@@ -115,7 +123,7 @@ export const Dashboard = () => {
           });
       setQuarterlyData(qRes);
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể tải báo cáo theo quý.'));
+      toastError(getApiErrorMessage(err, 'Không thể tải báo cáo theo quý'));
     } finally {
       setReportsLoading(false);
     }
@@ -125,7 +133,7 @@ export const Dashboard = () => {
     const id = setTimeout(() => {
       loadPeriodicReports();
     }, 0);
-  return () => clearTimeout(id);
+    return () => clearTimeout(id);
   }, [loadPeriodicReports]);
 
   const availableYears = useMemo(
@@ -153,7 +161,7 @@ export const Dashboard = () => {
     setFromDate(nextFrom);
     setToDate(nextTo);
     if (nextFrom && nextTo && nextFrom > nextTo) {
-      setDateError('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+      setDateError('Ngày bắt đầu không được lớn hơn ngày kết thúc');
     } else {
       setDateError('');
     }
@@ -209,12 +217,13 @@ export const Dashboard = () => {
         ...r,
         pct: r.total > 0 ? Math.round((r.booked / r.total) * 100) : 0,
       }))
+      .sort((a, b) => b.pct - a.pct || b.booked - a.booked)
       .slice(0, 6);
   }, [showtimePerf]);
 
   const handleExportReport = async () => {
     if (dateError) {
-      warning('Vui lòng sửa lỗi khoảng ngày trước khi xuất báo cáo.');
+      warning('Vui lòng sửa lỗi khoảng ngày trước khi xuất báo cáo');
       return;
     }
     try {
@@ -230,9 +239,9 @@ export const Dashboard = () => {
       a.download = `Revenue_Trend_${toFileDate(fromDate)}_den_${toFileDate(toDate)}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
-      success('Đã xuất báo cáo Excel thành công.');
+      success('Đã xuất báo cáo Excel');
     } catch (err) {
-      toastError(getApiErrorMessage(err, 'Không thể xuất báo cáo Excel.'));
+      toastError(getApiErrorMessage(err, 'Không thể xuất báo cáo Excel'));
     }
   };
 
@@ -293,34 +302,34 @@ export const Dashboard = () => {
   if (isStaff) {
     return (
       <AdminLayout
-        title="Báo cáo Doanh thu theo Quý"
-        subtitle="Thống kê kết quả bán vé theo từng quý của bạn (theo Phim)"
+        title="Báo cáo doanh thu theo quý"
+        subtitle="Kết quả bán vé theo từng quý của bạn, phân theo phim"
       >
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-          <section className="xl:col-span-7 rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 space-y-4">
+        <div className="admin-enter grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+          <section className="xl:col-span-7 rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-headline text-base font-bold text-white">
+                <h3 className="text-base font-semibold text-gray-900 leading-6">
                   {staffMetric === 'tickets'
-                    ? `Báo cáo Số vé bán theo Quý (${reportYear})`
-                    : `Báo cáo Doanh thu theo Quý (${reportYear})`}
+                    ? `Số vé bán theo quý (${reportYear})`
+                    : `Doanh thu theo quý (${reportYear})`}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-gray-500 mt-1">
                   {staffMetric === 'tickets'
-                    ? 'Tổng hợp số vé bán được của bạn theo Q1 – Q4, phân theo Phim'
-                    : 'Tổng hợp doanh thu bán vé của bạn theo Q1 – Q4, phân theo Phim'}
+                    ? 'Tổng hợp số vé bán được qua Q1 – Q4 theo phim'
+                    : 'Tổng hợp doanh thu bán vé qua Q1 – Q4 theo phim'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-1">
+                <div className="inline-flex h-9 items-center rounded-xl border border-gray-200 bg-gray-50 p-1">
                   <button
                     type="button"
                     onClick={() => setStaffMetric('revenue')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-7 rounded-lg px-3 text-xs transition-colors duration-150 cursor-pointer admin-focus-ring ${
                       staffMetric === 'revenue'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-300 hover:bg-surface-high'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
                     Theo tiền
@@ -328,10 +337,10 @@ export const Dashboard = () => {
                   <button
                     type="button"
                     onClick={() => setStaffMetric('tickets')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-7 rounded-lg px-3 text-xs transition-colors duration-150 cursor-pointer admin-focus-ring ${
                       staffMetric === 'tickets'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-300 hover:bg-surface-high'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
                     Theo vé
@@ -342,9 +351,9 @@ export const Dashboard = () => {
                   aria-label="Chọn năm báo cáo"
                   value={reportYear}
                   onChange={(e) => setReportYear(Number(e.target.value))}
-                  className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
+                  className={`${adminInputClasses()} w-auto h-9 py-0 text-xs admin-mono`}
                 >
-                  {[currentYear, currentYear - 1, currentYear - 2].map((y) => (
+                  {availableYears.map((y) => (
                     <option key={y} value={y}>
                       Năm {y}
                     </option>
@@ -353,40 +362,51 @@ export const Dashboard = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-white/10">
+            <div className="overflow-x-auto rounded-xl border border-gray-100">
               <table className="w-full min-w-[560px] text-left text-xs">
-                <thead className="bg-white/[0.03] text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10">
+                <thead className="bg-gray-50/80 text-gray-500 border-b border-gray-100">
                   <tr>
-                    <th className="px-3.5 py-3">Phim</th>
-                    <th className="px-3 py-3 text-right">Q1</th>
-                    <th className="px-3 py-3 text-right">Q2</th>
-                    <th className="px-3 py-3 text-right">Q3</th>
-                    <th className="px-3 py-3 text-right">Q4</th>
-                    <th className="px-3.5 py-3 text-right">Tổng cộng</th>
+                    <th className="px-4 py-3 font-medium">Phim</th>
+                    <th className="px-3 py-3 text-right font-medium">Q1</th>
+                    <th className="px-3 py-3 text-right font-medium">Q2</th>
+                    <th className="px-3 py-3 text-right font-medium">Q3</th>
+                    <th className="px-3 py-3 text-right font-medium">Q4</th>
+                    <th className="px-4 py-3 text-right font-medium">Tổng cộng</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10">
+                <tbody className="divide-y divide-gray-100">
                   {reportsLoading ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                      <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
                         Đang tải dữ liệu báo cáo theo quý...
                       </td>
                     </tr>
                   ) : staffQuarterlyRows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                        Bạn chưa có giao dịch thanh toán thành công nào trong năm {reportYear}.
+                      <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                        Chưa có giao dịch thanh toán thành công trong năm {reportYear}
                       </td>
                     </tr>
                   ) : (
                     staffQuarterlyRows.map((row, idx) => (
-                      <tr key={`${row.itemId ?? 'x'}-${idx}`} className="hover:bg-white/[0.02]">
-                        <td className="px-3.5 py-2.5 font-semibold text-white">{row.name}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatStaffCell(row.q1)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatStaffCell(row.q2)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatStaffCell(row.q3)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatStaffCell(row.q4)}</td>
-                        <td className="px-3.5 py-2.5 text-right tabular-nums font-bold text-secondary">
+                      <tr
+                        key={`${row.itemId ?? 'x'}-${idx}`}
+                        className="hover:bg-gray-50/70 transition-colors duration-150"
+                      >
+                        <td className="px-4 py-3 font-semibold text-gray-900">{row.name}</td>
+                        <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                          {formatStaffCell(row.q1)}
+                        </td>
+                        <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                          {formatStaffCell(row.q2)}
+                        </td>
+                        <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                          {formatStaffCell(row.q3)}
+                        </td>
+                        <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                          {formatStaffCell(row.q4)}
+                        </td>
+                        <td className="px-4 py-3 text-right admin-mono font-medium text-gray-900">
                           {formatStaffCell(row.total)}
                         </td>
                       </tr>
@@ -394,14 +414,22 @@ export const Dashboard = () => {
                   )}
                 </tbody>
                 {staffGrandTotal && (
-                  <tfoot className="border-t-2 border-white/15 bg-white/[0.04] font-bold text-white">
+                  <tfoot className="border-t border-gray-200 bg-gray-50 font-medium text-gray-900">
                     <tr>
-                      <td className="px-3.5 py-3">{staffGrandTotal.name}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{formatStaffCell(staffGrandTotal.q1)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{formatStaffCell(staffGrandTotal.q2)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{formatStaffCell(staffGrandTotal.q3)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{formatStaffCell(staffGrandTotal.q4)}</td>
-                      <td className="px-3.5 py-3 text-right tabular-nums text-emerald-300">
+                      <td className="px-4 py-3">{staffGrandTotal.name}</td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatStaffCell(staffGrandTotal.q1)}
+                      </td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatStaffCell(staffGrandTotal.q2)}
+                      </td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatStaffCell(staffGrandTotal.q3)}
+                      </td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatStaffCell(staffGrandTotal.q4)}
+                      </td>
+                      <td className="px-4 py-3 text-right admin-mono font-semibold text-[#005198]">
                         {formatStaffCell(staffGrandTotal.total)}
                       </td>
                     </tr>
@@ -427,25 +455,25 @@ export const Dashboard = () => {
 
   return (
     <AdminLayout
-      title="Tổng quan & Thống kê Báo cáo"
-      subtitle="Theo dõi doanh thu vé, tỷ lệ lấp đầy phòng chiếu và các giao dịch cần đối soát"
+      title="Tổng quan phòng vé"
+      subtitle="Doanh thu, tỷ lệ lấp đầy ghế và hiệu suất phim theo kỳ"
     >
       {/* Filter Toolbar */}
-      <div className="rounded-2xl border border-white/10 bg-surface-low p-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div className="admin-enter rounded-2xl border border-gray-100 bg-white p-4 shadow-sm flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <label
               htmlFor="dash-cinema-filter"
-              className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+              className="block text-xs font-medium text-gray-500"
             >
-              Phạm vi Rạp {role === 'MANAGER' && '(Cố định theo quyền)'}
+              Phạm vi rạp{role === 'MANAGER' ? ' (theo quyền)' : ''}
             </label>
             <select
               id="dash-cinema-filter"
               disabled={role === 'MANAGER'}
               value={effectiveCinemaId ? String(effectiveCinemaId) : 'ALL'}
               onChange={(e) => setSelectedCinemaId(e.target.value)}
-              className={adminInputClasses(false, role === 'MANAGER')}
+              className={`${adminInputClasses(false, role === 'MANAGER')} h-9 py-0 text-xs min-w-[180px]`}
             >
               {role === 'ADMIN' && <option value="ALL">Tất cả rạp</option>}
               {cinemas.map((c) => (
@@ -456,7 +484,7 @@ export const Dashboard = () => {
             </select>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-surface p-1">
+          <div className="inline-flex h-9 items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1">
             {[
               { id: 'TODAY', label: 'Hôm nay' },
               { id: '7D', label: '7 ngày' },
@@ -466,10 +494,10 @@ export const Dashboard = () => {
                 key={p.id}
                 type="button"
                 onClick={() => handlePresetChange(p.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer admin-focus-ring ${
+                className={`h-7 rounded-lg px-3 text-xs transition-colors duration-150 cursor-pointer admin-focus-ring ${
                   presetRange === p.id
-                    ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                    : 'text-slate-300 hover:bg-surface-high'
+                    ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                    : 'text-gray-600 font-normal hover:text-gray-900'
                 }`}
               >
                 {p.label}
@@ -484,30 +512,30 @@ export const Dashboard = () => {
               </label>
               <DateInput
                 id="dash-from"
+                theme="light"
                 value={fromDate}
                 onChange={(e) => handleCustomDate(e.target.value, toDate)}
-                wrapperClassName="w-[144px]"
-                className={`${adminInputClasses(Boolean(dateError))} py-1.5 text-xs ${
-                  presetRange === 'CUSTOM' && !dateError
-                    ? 'border-primary hover:border-primary focus:border-primary ring-1 ring-primary/35'
-                    : ''
+                wrapperClassName="w-36"
+                className={`${adminInputClasses(Boolean(dateError))} h-9 py-0 text-xs admin-mono ${
+                  presetRange === 'CUSTOM' && !dateError ? 'border-[#005198]' : ''
                 }`}
               />
             </div>
-            <span className="text-slate-400 text-xs">→</span>
+            <span className="text-gray-500 text-xs" aria-hidden="true">
+              –
+            </span>
             <div>
               <label htmlFor="dash-to" className="sr-only">
                 Đến ngày
               </label>
               <DateInput
                 id="dash-to"
+                theme="light"
                 value={toDate}
                 onChange={(e) => handleCustomDate(fromDate, e.target.value)}
-                wrapperClassName="w-[144px]"
-                className={`${adminInputClasses(Boolean(dateError))} py-1.5 text-xs ${
-                  presetRange === 'CUSTOM' && !dateError
-                    ? 'border-primary hover:border-primary focus:border-primary ring-1 ring-primary/35'
-                    : ''
+                wrapperClassName="w-36"
+                className={`${adminInputClasses(Boolean(dateError))} h-9 py-0 text-xs admin-mono ${
+                  presetRange === 'CUSTOM' && !dateError ? 'border-[#005198]' : ''
                 }`}
               />
             </div>
@@ -517,141 +545,154 @@ export const Dashboard = () => {
         <button
           type="button"
           onClick={handleExportReport}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-surface-container px-4 py-2.5 text-xs font-bold text-white hover:bg-surface-high transition-colors cursor-pointer shrink-0 admin-focus-ring"
+          className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-[#005198] px-4 text-xs font-medium text-white hover:bg-[#337ABF] active:scale-[0.98] transition-[background-color,transform] duration-150 cursor-pointer shrink-0 admin-focus-ring"
         >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            download
-          </span>
-          <span>Xuất báo cáo Excel</span>
+          <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+          <span>Xuất Excel</span>
         </button>
       </div>
 
       {dateError && (
-        <p className="text-xs text-red-400 flex items-center gap-1.5" role="alert">
-          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-            error
-          </span>
+        <p className="text-xs text-red-600 flex items-center gap-2" role="alert">
+          <AlertCircle size={15} strokeWidth={1.5} aria-hidden="true" />
           <span>{dateError}</span>
         </p>
       )}
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* KPI Row — Pure figures + Box-office ticket stub signature */}
+      <div className="admin-enter-1 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
         <KpiCard
           title="Doanh thu thực thu"
-          value={loading ? '...' : formatCurrencyVND(stats.revenue)}
-          subtitle="Từ các đơn đã thanh toán thành công"
-          icon="payments"
-          tone="success"
+          metaTag={PRESET_LABELS[presetRange]}
+          value={loading ? '—' : formatCurrencyVND(stats.revenue)}
+          subtitle="Đơn thanh toán thành công trong kỳ"
+          ticketStub={{
+            left: 'Phòng vé',
+            right: `${formatDateVN(fromDate)} – ${formatDateVN(toDate)}`,
+          }}
         />
         <KpiCard
-          title="Số vé đã bán"
-          value={loading ? '...' : `${stats.soldTickets} vé`}
-          subtitle="Vé đã thanh toán (theo ngày tạo đơn)"
-          icon="confirmation_number"
-          tone="info"
+          title="Vé đã bán"
+          value={loading ? '—' : `${stats.soldTickets.toLocaleString('vi-VN')} vé`}
+          subtitle="Tính theo ngày phát hành hóa đơn"
         />
         <KpiCard
           title="Tỷ lệ lấp đầy ghế"
-          value={loading ? '...' : `${stats.occupancyRate}%`}
-          subtitle={`${stats.bookedSeatsCount}/${stats.totalOpenSeats} ghế ở ${stats.openShowtimesCount} suất (theo ngày chiếu)`}
-          icon="event_seat"
-          tone="secondary"
+          value={loading ? '—' : `${stats.occupancyRate}%`}
+          subtitle={`${stats.bookedSeatsCount.toLocaleString('vi-VN')}/${stats.totalOpenSeats.toLocaleString('vi-VN')} ghế · ${stats.openShowtimesCount} suất chiếu`}
+          monoSubtitle
         />
       </div>
 
-      {/* Chart + Room Occupancy */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div className="xl:col-span-2">
+      {/* Main Chart (2/3) + Room Occupancy Ranked List (1/3) */}
+      <div className="admin-enter-2 grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="xl:col-span-8">
           <ChartCard
-            title="Xu hướng Doanh thu theo ngày"
-            subtitle={`Khoảng thời gian ${formatDateVN(fromDate)} – ${formatDateVN(toDate)}`}
+            title="Xu hướng doanh thu theo ngày"
+            subtitle={`${formatDateVN(fromDate)} – ${formatDateVN(toDate)}`}
             series={revenueSeries}
           />
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+        <section className="xl:col-span-4 rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="font-headline text-base font-bold text-white">Công suất Phòng chiếu</h3>
-              <p className="text-xs text-slate-400">Tỷ lệ ghế đã bán trên các suất trong kỳ</p>
+              <h3 className="text-base font-semibold text-gray-900 leading-6">
+                Công suất phòng chiếu
+              </h3>
+              <p className="text-xs text-gray-500 mt-1">
+                Tỷ lệ ghế đã bán theo suất trong kỳ
+              </p>
             </div>
             <Link
               to="/admin/rooms"
-              className="text-xs font-semibold text-secondary hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#005198] hover:text-[#337ABF] transition-colors duration-150 shrink-0 admin-focus-ring rounded"
             >
-              Chi tiết
+              <span>Chi tiết</span>
+              <ArrowUpRight size={14} strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="space-y-3.5">
+          <div className="flex-1 space-y-4">
             {roomOccupancyList.length === 0 ? (
-              <p className="text-xs text-slate-400">Chưa có dữ liệu suất chiếu trong khoảng thời gian này.</p>
+              <div className="h-full min-h-[200px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50 flex items-center justify-center p-6 text-center text-xs text-gray-500">
+                Chưa có dữ liệu suất chiếu trong kỳ
+              </div>
             ) : (
-              roomOccupancyList.map((r) => (
-                <div key={r.RoomID} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
+              roomOccupancyList.map((r, index) => (
+                <div key={r.RoomID} className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-white truncate">{r.RoomName}</p>
-                      <p className="text-[11px] text-slate-400 truncate">{r.CinemaName}</p>
+                      <p className="text-[13px] font-medium text-gray-900 truncate">
+                        {r.RoomName}
+                      </p>
+                      <p className="text-xs text-gray-500 truncate">{r.CinemaName}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="font-headline font-bold text-secondary">{r.pct}%</span>
-                      <p className="text-[10px] text-slate-400">
+                      <span
+                        className={`admin-mono text-[13px] font-semibold ${
+                          index === 0 ? 'text-[#005198]' : 'text-gray-900'
+                        }`}
+                      >
+                        {r.pct}%
+                      </span>
+                      <p className="admin-mono text-[11px] text-gray-500">
                         {r.booked}/{r.total} ghế
                       </p>
                     </div>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-container">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-primary to-secondary transition-all"
-                      style={{ width: `${Math.min(100, Math.max(2, r.pct))}%` }}
+                      className={`h-full rounded-full ${
+                        index === 0 ? 'bg-[#005198]' : 'bg-gray-400'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(r.pct > 0 ? 3 : 0, r.pct))}%` }}
                     />
                   </div>
                 </div>
               ))
             )}
           </div>
-        </div>
+        </section>
       </div>
 
-      {/* 1. Báo cáo doanh thu theo quý + Biểu đồ cột nhóm */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <section className="xl:col-span-7 rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 space-y-4">
+      {/* Quarterly Revenue Table (7 cols) + Grouped Bar Chart (5 cols) */}
+      <div className="admin-enter-3 grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <section className="xl:col-span-7 rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-headline text-base font-bold text-white">
-                Báo cáo Doanh thu theo Quý ({reportYear})
+              <h3 className="text-base font-semibold text-gray-900 leading-6">
+                Doanh thu theo quý ({reportYear})
               </h3>
-              <p className="text-xs text-slate-400">
-                Tổng hợp doanh thu thực thu theo Q1 – Q4, phân theo {effectiveQuarterlyGroupBy === 'cinema' ? 'Rạp' : 'Phim'}
+              <p className="text-xs text-gray-500 mt-1">
+                Tổng hợp Q1 – Q4 theo {effectiveQuarterlyGroupBy === 'cinema' ? 'rạp' : 'phim'}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {!isManager && (
-                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-1">
+                <div className="inline-flex h-9 items-center rounded-xl border border-gray-200 bg-gray-50 p-1">
                   <button
                     type="button"
                     onClick={() => setQuarterlyGroupBy('movie')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-7 rounded-lg px-3 text-xs transition-colors duration-150 cursor-pointer admin-focus-ring ${
                       effectiveQuarterlyGroupBy === 'movie'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-300 hover:bg-surface-high'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    Theo Phim
+                    Theo phim
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuarterlyGroupBy('cinema')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-7 rounded-lg px-3 text-xs transition-colors duration-150 cursor-pointer admin-focus-ring ${
                       effectiveQuarterlyGroupBy === 'cinema'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-300 hover:bg-surface-high'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    Theo Rạp
+                    Theo rạp
                   </button>
                 </div>
               )}
@@ -660,7 +701,7 @@ export const Dashboard = () => {
                 aria-label="Chọn năm báo cáo"
                 value={reportYear}
                 onChange={(e) => setReportYear(Number(e.target.value))}
-                className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
+                className={`${adminInputClasses()} w-auto h-9 py-0 text-xs admin-mono`}
               >
                 {availableYears.map((y) => (
                   <option key={y} value={y}>
@@ -671,40 +712,53 @@ export const Dashboard = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-white/10">
+          <div className="overflow-x-auto rounded-xl border border-gray-100">
             <table className="w-full min-w-[560px] text-left text-xs">
-              <thead className="bg-white/[0.03] text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10">
+              <thead className="bg-gray-50/80 text-gray-500 border-b border-gray-100">
                 <tr>
-                  <th className="px-3.5 py-3">{effectiveQuarterlyGroupBy === 'cinema' ? 'Rạp chiếu' : 'Phim'}</th>
-                  <th className="px-3 py-3 text-right">Q1</th>
-                  <th className="px-3 py-3 text-right">Q2</th>
-                  <th className="px-3 py-3 text-right">Q3</th>
-                  <th className="px-3 py-3 text-right">Q4</th>
-                  <th className="px-3.5 py-3 text-right">Tổng cộng</th>
+                  <th className="px-4 py-3 font-medium">
+                    {effectiveQuarterlyGroupBy === 'cinema' ? 'Rạp chiếu' : 'Phim'}
+                  </th>
+                  <th className="px-3 py-3 text-right font-medium">Q1</th>
+                  <th className="px-3 py-3 text-right font-medium">Q2</th>
+                  <th className="px-3 py-3 text-right font-medium">Q3</th>
+                  <th className="px-3 py-3 text-right font-medium">Q4</th>
+                  <th className="px-4 py-3 text-right font-medium">Tổng cộng</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/10">
+              <tbody className="divide-y divide-gray-100">
                 {reportsLoading ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                    <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
                       Đang tải dữ liệu báo cáo theo quý...
                     </td>
                   </tr>
                 ) : (quarterlyData?.rows || []).length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                      Chưa có giao dịch thanh toán thành công trong năm {reportYear}.
+                    <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                      Chưa có giao dịch thanh toán thành công trong năm {reportYear}
                     </td>
                   </tr>
                 ) : (
                   quarterlyData.rows.map((row, idx) => (
-                    <tr key={`${row.itemId ?? 'x'}-${idx}`} className="hover:bg-white/[0.02]">
-                      <td className="px-3.5 py-2.5 font-semibold text-white">{row.name}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatCurrencyVND(row.q1)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatCurrencyVND(row.q2)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatCurrencyVND(row.q3)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-200">{formatCurrencyVND(row.q4)}</td>
-                      <td className="px-3.5 py-2.5 text-right tabular-nums font-bold text-secondary">
+                    <tr
+                      key={`${row.itemId ?? 'x'}-${idx}`}
+                      className="hover:bg-gray-50/70 transition-colors duration-150"
+                    >
+                      <td className="px-4 py-3 font-semibold text-gray-900">{row.name}</td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatCurrencyVND(row.q1)}
+                      </td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatCurrencyVND(row.q2)}
+                      </td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatCurrencyVND(row.q3)}
+                      </td>
+                      <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                        {formatCurrencyVND(row.q4)}
+                      </td>
+                      <td className="px-4 py-3 text-right admin-mono font-medium text-gray-900">
                         {formatCurrencyVND(row.total)}
                       </td>
                     </tr>
@@ -712,14 +766,22 @@ export const Dashboard = () => {
                 )}
               </tbody>
               {quarterlyData?.grandTotal && (
-                <tfoot className="border-t-2 border-white/15 bg-white/[0.04] font-bold text-white">
+                <tfoot className="border-t border-gray-200 bg-gray-50 font-medium text-gray-900">
                   <tr>
-                    <td className="px-3.5 py-3">{quarterlyData.grandTotal.name || 'Tổng cộng'}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatCurrencyVND(quarterlyData.grandTotal.q1)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatCurrencyVND(quarterlyData.grandTotal.q2)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatCurrencyVND(quarterlyData.grandTotal.q3)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatCurrencyVND(quarterlyData.grandTotal.q4)}</td>
-                    <td className="px-3.5 py-3 text-right tabular-nums text-emerald-300">
+                    <td className="px-4 py-3">{quarterlyData.grandTotal.name || 'Tổng cộng'}</td>
+                    <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                      {formatCurrencyVND(quarterlyData.grandTotal.q1)}
+                    </td>
+                    <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                      {formatCurrencyVND(quarterlyData.grandTotal.q2)}
+                    </td>
+                    <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                      {formatCurrencyVND(quarterlyData.grandTotal.q3)}
+                    </td>
+                    <td className="px-3 py-3 text-right admin-mono text-gray-600">
+                      {formatCurrencyVND(quarterlyData.grandTotal.q4)}
+                    </td>
+                    <td className="px-4 py-3 text-right admin-mono font-semibold text-[#005198]">
                       {formatCurrencyVND(quarterlyData.grandTotal.total)}
                     </td>
                   </tr>
@@ -739,73 +801,88 @@ export const Dashboard = () => {
         </div>
       </div>
 
-      {/* TOP 10 Phim doanh thu cao nhất */}
-      <section className="rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Top 10 Movies Revenue Table */}
+      <section className="admin-enter-4 rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h3 className="font-headline text-base font-bold text-white">
-              TOP 10 Phim Doanh thu cao nhất
+            <h3 className="text-base font-semibold text-gray-900 leading-6">
+              Top 10 phim doanh thu cao nhất
             </h3>
-            <p className="text-xs text-slate-400">
-              Xếp hạng trong khoảng thời gian {formatDateVN(fromDate)} – {formatDateVN(toDate)}
+            <p className="admin-mono text-xs text-gray-500 mt-1">
+              {formatDateVN(fromDate)} – {formatDateVN(toDate)}
             </p>
           </div>
-          <span className="text-xs text-slate-400">
-            Tổng doanh thu toàn kỳ:{' '}
-            <strong className="text-emerald-300 tabular-nums">
+          <span className="text-xs text-gray-500">
+            Tổng kỳ{' '}
+            <span className="admin-mono font-semibold text-gray-900 ml-1">
               {formatCurrencyVND(topMoviesData?.totalRevenue || 0)}
-            </strong>
+            </span>
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-white/10">
+        <div className="overflow-x-auto rounded-xl border border-gray-100">
           <table className="w-full min-w-[640px] text-left text-xs">
-            <thead className="bg-white/[0.03] text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10">
+            <thead className="bg-gray-50/80 text-gray-500 border-b border-gray-100">
               <tr>
-                <th className="px-4 py-3 w-16 text-center">Hạng</th>
-                <th className="px-4 py-3">Tên phim</th>
-                <th className="px-4 py-3 text-right">Vé bán</th>
-                <th className="px-4 py-3 text-right">Giao dịch</th>
-                <th className="px-4 py-3 text-right">Tỷ trọng</th>
-                <th className="px-4 py-3 text-right">Doanh thu thực thu</th>
+                <th className="px-4 py-3 w-14 text-right font-medium">Hạng</th>
+                <th className="px-4 py-3 font-medium">Tên phim</th>
+                <th className="px-4 py-3 text-right font-medium">Vé bán</th>
+                <th className="px-4 py-3 text-right font-medium">Giao dịch</th>
+                <th className="px-4 py-3 text-right font-medium">Tỷ trọng</th>
+                <th className="px-4 py-3 text-right font-medium">Doanh thu thực thu</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/10">
+            <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
                     Đang tải xếp hạng phim...
                   </td>
                 </tr>
               ) : (topMoviesData?.movies || []).length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                    Chưa có dữ liệu doanh thu phim trong khoảng thời gian này.
+                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                    Chưa có dữ liệu doanh thu phim trong khoảng thời gian này
                   </td>
                 </tr>
               ) : (
                 topMoviesData.movies.map((m) => (
-                  <tr key={`${m.movieId ?? m.movieTitle}-${m.rank}`} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-2.5 text-center">
+                  <tr
+                    key={`${m.movieId ?? m.movieTitle}-${m.rank}`}
+                    className="hover:bg-gray-50/70 transition-colors duration-150"
+                  >
+                    <td className="px-4 py-3 text-right admin-mono">
                       <span
-                        className={`inline-flex size-6 items-center justify-center rounded-full text-[11px] font-bold ${
-                          m.rank === 1
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                            : m.rank === 2
-                              ? 'bg-slate-300/20 text-slate-200 border border-slate-300/40'
-                              : m.rank === 3
-                                ? 'bg-orange-500/20 text-orange-300 border border-orange-400/40'
-                                : 'bg-surface-container text-slate-400'
-                        }`}
+                        className={
+                          m.rank === 1 ? 'text-[#005198] font-semibold' : 'text-gray-500'
+                        }
                       >
-                        {m.rank}
+                        {String(m.rank).padStart(2, '0')}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 font-semibold text-white">{m.movieTitle}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{m.ticketsSold}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{m.paymentCount}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-sky-300">{m.sharePercent}%</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums font-bold text-secondary">
+                    <td className="px-4 py-3 font-semibold text-gray-900">{m.movieTitle}</td>
+                    <td className="px-4 py-3 text-right admin-mono text-gray-600">
+                      {Number(m.ticketsSold || 0).toLocaleString('vi-VN')}
+                    </td>
+                    <td className="px-4 py-3 text-right admin-mono text-gray-600">
+                      {Number(m.paymentCount || 0).toLocaleString('vi-VN')}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <span className="hidden sm:inline-block h-1.5 w-14 overflow-hidden rounded-full bg-gray-100">
+                          <span
+                            className={`block h-full rounded-full ${
+                              m.rank === 1 ? 'bg-[#005198]' : 'bg-gray-400'
+                            }`}
+                            style={{ width: `${Math.min(100, Math.max(2, Number(m.sharePercent || 0)))}%` }}
+                          />
+                        </span>
+                        <span className="admin-mono text-gray-600 w-11 text-right">
+                          {m.sharePercent}%
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right admin-mono font-medium text-gray-900">
                       {formatCurrencyVND(m.revenue)}
                     </td>
                   </tr>
@@ -815,7 +892,6 @@ export const Dashboard = () => {
           </table>
         </div>
       </section>
-
     </AdminLayout>
   );
 };

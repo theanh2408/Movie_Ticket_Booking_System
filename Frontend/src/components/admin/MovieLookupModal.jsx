@@ -155,7 +155,7 @@ export const MovieLookupModal = ({
       zIndexClass="z-[80]"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-gray-500">
             {totalItems > 0
               ? `Trang ${page} / ${totalPages} · Tổng ${totalItems} phim`
               : '0 phim phù hợp'}
@@ -165,7 +165,7 @@ export const MovieLookupModal = ({
               type="button"
               disabled={loading || page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-surface-container px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-high disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 chevron_left
@@ -176,7 +176,7 @@ export const MovieLookupModal = ({
               type="button"
               disabled={loading || page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-surface-container px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-high disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <span>Sau</span>
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -186,7 +186,7 @@ export const MovieLookupModal = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-high cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Đóng
             </button>
@@ -199,7 +199,7 @@ export const MovieLookupModal = ({
         <div className="flex flex-col md:flex-row md:items-center gap-2.5">
           <div className="relative flex-1 min-w-[220px]">
             <span
-              className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400"
+              className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-gray-400"
               aria-hidden="true"
             >
               search
@@ -217,7 +217,7 @@ export const MovieLookupModal = ({
                 type="button"
                 aria-label="Xóa từ khóa tìm kiếm"
                 onClick={() => setSearchInput('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   close
@@ -265,7 +265,7 @@ export const MovieLookupModal = ({
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-surface-container px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-surface-high cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer shrink-0"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 restart_alt
@@ -279,10 +279,10 @@ export const MovieLookupModal = ({
         {errorMsg && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/35 bg-red-950/30 px-4 py-3 text-xs text-red-200"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-4 py-3 text-xs text-rose-700"
           >
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-red-400" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px] text-rose-600" aria-hidden="true">
                 error
               </span>
               <span>{errorMsg}</span>
@@ -290,7 +290,7 @@ export const MovieLookupModal = ({
             <button
               type="button"
               onClick={fetchMovies}
-              className="rounded-lg border border-red-400/40 bg-red-500/20 px-3 py-1 text-xs font-semibold text-red-100 hover:bg-red-500/30 cursor-pointer"
+              className="rounded-lg border border-rose-200 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100/60 cursor-pointer"
             >
               Thử lại
             </button>
@@ -298,10 +298,10 @@ export const MovieLookupModal = ({
         )}
 
         {/* Bảng danh sách phim */}
-        <div className="overflow-x-auto rounded-2xl border border-white/10 bg-surface">
+        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-white/10 bg-surface-container/60 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <tr className="border-b border-gray-200 bg-gray-50/80 text-[11px] font-medium uppercase tracking-wide text-gray-500">
                 <th className="px-3.5 py-3 whitespace-nowrap">Mã phim</th>
                 <th className="px-3.5 py-3">Tên phim</th>
                 <th className="px-3.5 py-3">Thể loại</th>
@@ -311,13 +311,13 @@ export const MovieLookupModal = ({
                 <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5">
+            <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                     <div className="inline-flex items-center gap-2">
                       <span
-                        className="material-symbols-outlined animate-spin text-[18px] text-primary"
+                        className="material-symbols-outlined animate-spin text-[18px] text-[#005198]"
                         aria-hidden="true"
                       >
                         progress_activity
@@ -328,7 +328,7 @@ export const MovieLookupModal = ({
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                     Không tìm thấy phim nào phù hợp với điều kiện tìm kiếm.
                   </td>
                 </tr>
@@ -346,27 +346,27 @@ export const MovieLookupModal = ({
                       className={`transition-colors ${
                         eligible
                           ? isSelected
-                            ? 'bg-primary/15 cursor-pointer'
-                            : 'hover:bg-white/[0.04] cursor-pointer'
+                            ? 'bg-[#005198]/10 cursor-pointer'
+                            : 'hover:bg-gray-50/70 cursor-pointer'
                           : 'opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <td className="px-3.5 py-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-mono text-[11px] text-gray-700 whitespace-nowrap">
                         {formatMovieCode(movie.MovieID)}
                       </td>
                       <td className="px-3.5 py-3">
-                        <p className="font-semibold text-white leading-snug">{movie.Title}</p>
+                        <p className="font-semibold text-gray-900 leading-snug">{movie.Title}</p>
                         {!eligible && (
-                          <p className="mt-0.5 text-[10px] text-amber-300">{reason}</p>
+                          <p className="mt-0.5 text-[10px] text-amber-700">{reason}</p>
                         )}
                       </td>
-                      <td className="px-3.5 py-3 text-slate-300 max-w-[180px]">
+                      <td className="px-3.5 py-3 text-gray-700 max-w-[180px]">
                         {movie.Genres.length > 0 ? movie.Genres.join(', ') : '—'}
                       </td>
-                      <td className="px-3.5 py-3 text-slate-200 whitespace-nowrap">
+                      <td className="px-3.5 py-3 text-gray-700 whitespace-nowrap">
                         {movie.Duration > 0 ? `${movie.Duration} phút` : 'Chưa cập nhật'}
                       </td>
-                      <td className="px-3.5 py-3 text-slate-300 whitespace-nowrap">
+                      <td className="px-3.5 py-3 text-gray-700 whitespace-nowrap">
                         {movie.ReleaseDate ? formatDateVN(movie.ReleaseDate) : '—'}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap">
@@ -381,12 +381,12 @@ export const MovieLookupModal = ({
                             e.stopPropagation();
                             handleSelectMovie(movie);
                           }}
-                          className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                             !eligible
-                              ? 'border border-white/10 bg-surface-container text-slate-500 cursor-not-allowed'
+                              ? 'border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed'
                               : isSelected
-                                ? 'bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer'
-                                : 'bg-primary text-white hover:bg-primary-hover cursor-pointer'
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                                : 'bg-[#005198] text-white hover:bg-[#337ABF] cursor-pointer'
                           }`}
                         >
                           {isSelected ? 'Đang chọn' : 'Chọn'}

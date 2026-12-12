@@ -82,49 +82,58 @@ export const AdminLogin = () => {
   const visibleErrors = fieldErrors;
 
   return (
-    <div className="min-h-screen w-full bg-surface-lowest flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+    <div className="admin-scope min-h-screen w-full bg-[#F8F8F8] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       <ToastContainer />
-
-      {/* Background ambient glow */}
-      <div className="pointer-events-none absolute -top-24 -left-24 size-96 rounded-full bg-[#3B82F6]/15 blur-[120px]" />
-      <div className="pointer-events-none absolute -bottom-24 -right-24 size-96 rounded-full bg-secondary/10 blur-[120px]" />
 
       <div className="relative z-10 w-full max-w-lg space-y-6">
         {/* Header */}
         <div className="text-center space-y-2.5">
           <div className="flex flex-col items-center gap-2.5">
-            <CineLogo size="lg" />
-            <div className="inline-flex items-center gap-2 rounded-full border border-secondary/30 bg-amber-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-secondary">
+            <CineLogo size="lg" theme="light" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-sky-200/70 bg-sky-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#005198]">
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 admin_panel_settings
               </span>
               <span>Cổng Quản Trị & Vận Hành Rạp</span>
             </div>
           </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-bold text-white">
+          <h1 className="font-headline text-2xl sm:text-3xl font-semibold text-gray-900">
             Đăng nhập Hệ thống Nội bộ
           </h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-gray-500">
             Dành riêng cho Quản trị viên, Quản lý rạp và Nhân viên quầy vé.
           </p>
         </div>
 
         {/* Form Card */}
-        <div className="rounded-3xl border border-white/10 bg-surface-low p-6 sm:p-8 shadow-2xl space-y-5">
+        <div className="rounded-2xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm space-y-5">
           {authAlert && (
             <div
               role="alert"
-              className="rounded-2xl border border-red-500/45 bg-red-950/35 p-3.5 text-xs text-red-100 flex items-start gap-2.5"
+              className={`rounded-2xl border p-3.5 text-xs flex items-start gap-2.5 ${
+                authAlert.type === 'INFO'
+                  ? 'border-sky-200/70 bg-sky-50 text-[#005198]'
+                  : 'border-rose-200/70 bg-rose-50 text-rose-700'
+              }`}
             >
-              <span className="material-symbols-outlined text-[18px] text-red-400 shrink-0 mt-0.5" aria-hidden="true">
-                {authAlert.type === 'ACCOUNT_LOCKED' ? 'lock' : 'error'}
+              <span
+                className={`material-symbols-outlined text-[18px] shrink-0 mt-0.5 ${
+                  authAlert.type === 'INFO' ? 'text-[#005198]' : 'text-rose-600'
+                }`}
+                aria-hidden="true"
+              >
+                {authAlert.type === 'ACCOUNT_LOCKED'
+                  ? 'lock'
+                  : authAlert.type === 'INFO'
+                    ? 'info'
+                    : 'error'}
               </span>
               <div className="space-y-1.5">
                 <p>{authAlert.message}</p>
                 {authAlert.type === 'ROLE_FORBIDDEN' && (
                   <Link
                     to="/login"
-                    className="inline-flex items-center gap-1 font-semibold text-secondary underline hover:text-amber-300"
+                    className="inline-flex items-center gap-1 font-semibold text-[#005198] underline hover:text-[#337ABF]"
                   >
                     <span>Chuyển sang trang Đăng nhập Khách hàng</span>
                     <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
@@ -146,7 +155,7 @@ export const AdminLogin = () => {
             <FormField id="email" label="Email nội bộ" required error={visibleErrors.email}>
               <div className="relative">
                 <span
-                  className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]"
+                  className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-[18px]"
                   aria-hidden="true"
                 >
                   mail
@@ -173,7 +182,7 @@ export const AdminLogin = () => {
             <FormField id="password" label="Mật khẩu" required error={visibleErrors.password}>
               <div className="relative">
                 <span
-                  className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]"
+                  className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-[18px]"
                   aria-hidden="true"
                 >
                   lock
@@ -198,7 +207,7 @@ export const AdminLogin = () => {
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer admin-focus-ring"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-gray-400 hover:text-gray-700 cursor-pointer admin-focus-ring"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     {showPassword ? 'visibility_off' : 'visibility'}
@@ -208,12 +217,12 @@ export const AdminLogin = () => {
             </FormField>
 
             <div className="flex items-center justify-between text-xs">
-              <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-gray-600 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="size-4 accent-[#3B82F6] rounded cursor-pointer"
+                  className="size-4 accent-[#005198] rounded cursor-pointer"
                 />
                 <span>Duy trì phiên đăng nhập</span>
               </label>
@@ -226,7 +235,7 @@ export const AdminLogin = () => {
                       'Vui lòng liên hệ Quản trị viên (Admin) hoặc Quản lý rạp để được cấp lại mật khẩu.',
                   })
                 }
-                className="text-secondary hover:underline cursor-pointer"
+                className="text-[#005198] hover:text-[#337ABF] hover:underline cursor-pointer"
               >
                 Quên mật khẩu?
               </button>
@@ -235,14 +244,14 @@ export const AdminLogin = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-xl bg-active px-5 py-3 text-sm font-bold text-on-active shadow-glow-active hover:bg-active-hover disabled:opacity-60 transition-all cursor-pointer admin-focus-ring"
+              className="w-full rounded-xl bg-[#005198] px-5 py-3 text-sm font-semibold text-white hover:bg-[#337ABF] disabled:opacity-60 transition-colors cursor-pointer admin-focus-ring"
             >
               {submitting ? 'Đang xác thực...' : 'Đăng nhập Quản trị'}
             </button>
           </form>
 
-          <div className="text-center text-xs text-slate-400 pt-1">
-            <Link to="/" className="hover:text-white underline underline-offset-2">
+          <div className="text-center text-xs text-gray-500 pt-1">
+            <Link to="/" className="hover:text-[#005198] underline underline-offset-2">
               Quay về Trang chủ Khách hàng
             </Link>
           </div>

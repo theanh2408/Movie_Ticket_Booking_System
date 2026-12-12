@@ -1,201 +1,136 @@
 import { cn } from '../../lib/cn';
 
-const STATUS_STYLE_MAP = {
-  // General & Account
-  ACTIVE: {
-    label: 'Hoạt động',
-    icon: 'check_circle',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+const TONE = {
+  positive: {
+    dot: 'bg-emerald-500',
+    classes: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
   },
-  INACTIVE: {
-    label: 'Tạm dừng',
-    icon: 'pause_circle',
-    classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
+  info: {
+    dot: 'bg-[#005198]',
+    classes: 'bg-sky-50 text-[#005198] border-sky-200/70',
   },
-  LOCKED: {
-    label: 'Đã khóa',
-    icon: 'lock',
-    classes: 'bg-red-500/15 text-red-300 border-red-500/35',
+  warning: {
+    dot: 'bg-amber-500',
+    classes: 'bg-amber-50 text-amber-700 border-amber-200/70',
   },
-  MAINTENANCE: {
-    label: 'Bảo trì',
-    icon: 'build',
-    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  danger: {
+    dot: 'bg-rose-500',
+    classes: 'bg-rose-50 text-rose-700 border-rose-200/70',
   },
-
-  // Movie Status
-  NOW_SHOWING: {
-    label: 'Đang chiếu',
-    icon: 'play_circle',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  neutral: {
+    dot: 'bg-gray-400',
+    classes: 'bg-gray-100 text-gray-600 border-gray-200/70',
   },
-  COMING_SOON: {
-    label: 'Sắp chiếu',
-    icon: 'upcoming',
-    classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
-  },
-  UPCOMING: {
-    label: 'Sắp chiếu',
-    icon: 'upcoming',
-    classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
-  },
-  ENDED: {
-    label: 'Ngừng chiếu',
-    icon: 'stop_circle',
-    classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
-  },
-
-  // Showtime Status
-  OPEN: {
-    label: 'Đang mở bán',
-    icon: 'event_available',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  CLOSED: {
-    label: 'Đã đóng',
-    icon: 'event_busy',
-    classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
-  },
-  CANCELLED: {
-    label: 'Đã hủy',
-    icon: 'cancel',
-    classes: 'bg-red-500/15 text-red-300 border-red-500/35',
-  },
-
-  // Booking / Payment / Invoice / Ticket / QR
-  PAID: {
-    label: 'Đã thanh toán',
-    icon: 'verified',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  SUCCESS: {
-    label: 'Thành công',
-    icon: 'check_circle',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  PENDING: {
-    label: 'Chờ thanh toán',
-    icon: 'hourglass_top',
-    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  },
-  FAILED: {
-    label: 'Giao dịch lỗi',
-    icon: 'error',
-    classes: 'bg-red-500/15 text-red-300 border-red-500/35',
-  },
-  EXPIRED: {
-    label: 'Hết hạn dùng',
-    icon: 'timer_off',
-    classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
-  },
-  REFUNDED: {
-    label: 'Đã hoàn tiền',
-    icon: 'currency_exchange',
-    classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
-  },
-  REFUNDPENDING: {
-    label: 'Chờ hoàn tiền',
-    icon: 'currency_exchange',
-    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  },
-  REFUND_PENDING: {
-    label: 'Chờ hoàn tiền',
-    icon: 'currency_exchange',
-    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  },
-  ISSUED: {
-    label: 'Đã phát hành',
-    icon: 'receipt_long',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  UNUSED: {
-    label: 'Chưa sử dụng',
-    icon: 'confirmation_number',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  USED: {
-    label: 'Đã sử dụng',
-    icon: 'check_circle',
-    classes: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
-  },
-  EXPIRED_PROMO: {
-    label: 'Đã hết hạn',
-    icon: 'event_busy',
-    classes: 'bg-red-500/15 text-red-300 border-red-500/35',
-  },
-  VALID: {
-    label: 'Vé hợp lệ',
-    icon: 'confirmation_number',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  PRINTED: {
-    label: 'Đã in vé',
-    icon: 'print',
-    classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
-  },
-  HELD: {
-    label: 'Đang giữ chỗ',
-    icon: 'lock_clock',
-    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  },
-  Active: {
-    label: 'QR Khả dụng',
-    icon: 'qr_code_2',
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  },
-  Revoked: {
-    label: 'QR Đã thu hồi',
-    icon: 'qr_code_scanner',
-    classes: 'bg-red-500/15 text-red-300 border-red-500/35',
-  },
-
-  // Roles
-  ADMIN: {
-    label: 'Admin',
-    icon: 'shield_person',
-    classes: 'bg-primary/20 text-primary-light border-primary/40',
-  },
-  MANAGER: {
-    label: 'Quản lý rạp',
-    icon: 'storefront',
-    classes: 'bg-amber-500/15 text-secondary border-secondary/40',
-  },
-  STAFF: {
-    label: 'Nhân viên',
-    icon: 'badge',
-    classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
-  },
-  CUSTOMER: {
-    label: 'Khách hàng',
-    icon: 'person',
-    classes: 'bg-slate-500/20 text-slate-200 border-slate-400/30',
-  },
-
-  // Age Rating
-  P: { label: 'P · Mọi lứa tuổi', icon: 'family_restroom', classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
-  K: { label: 'K · Dưới 13t có phụ huynh', icon: 'escalator_warning', classes: 'bg-sky-500/15 text-sky-300 border-sky-500/35' },
-  C13: { label: 'C13 · Từ 13+', icon: '13mp', classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
-  T13: { label: 'T13 · Từ 13+', icon: '13mp', classes: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
-  C16: { label: 'C16 · Từ 16+', icon: '16mp', classes: 'bg-orange-500/15 text-orange-300 border-orange-500/35' },
-  T16: { label: 'T16 · Từ 16+', icon: '16mp', classes: 'bg-orange-500/15 text-orange-300 border-orange-500/35' },
-  C18: { label: 'C18 · Từ 18+', icon: '18_up_rating', classes: 'bg-red-500/20 text-red-300 border-red-500/40' },
-  T18: { label: 'T18 · Từ 18+', icon: '18_up_rating', classes: 'bg-red-500/20 text-red-300 border-red-500/40' },
 };
 
-export const StatusBadge = ({ status, label, icon, className = '', size = 'sm' }) => {
+const STATUS_STYLE_MAP = {
+  // General & Account
+  ACTIVE: { label: 'Hoạt động', ...TONE.positive },
+  INACTIVE: { label: 'Tạm dừng', ...TONE.neutral },
+  LOCKED: { label: 'Đã khóa', ...TONE.danger },
+  MAINTENANCE: { label: 'Bảo trì', ...TONE.warning },
+
+  // Movie Status
+  NOW_SHOWING: { label: 'Đang chiếu', ...TONE.positive },
+  COMING_SOON: { label: 'Sắp chiếu', ...TONE.info },
+  UPCOMING: { label: 'Sắp chiếu', ...TONE.info },
+  ENDED: { label: 'Ngừng chiếu', ...TONE.neutral },
+
+  // Showtime Status
+  OPEN: { label: 'Đang mở bán', ...TONE.positive },
+  CLOSED: { label: 'Đã đóng', ...TONE.neutral },
+  CANCELLED: { label: 'Đã hủy', ...TONE.danger },
+
+  // Booking / Payment / Invoice / Ticket / QR
+  PAID: { label: 'Đã thanh toán', ...TONE.positive },
+  SUCCESS: { label: 'Thành công', ...TONE.positive },
+  PENDING: { label: 'Chờ thanh toán', ...TONE.warning },
+  FAILED: { label: 'Giao dịch lỗi', ...TONE.danger },
+  EXPIRED: { label: 'Hết hạn dùng', ...TONE.neutral },
+  REFUNDED: { label: 'Đã hoàn tiền', ...TONE.info },
+  REFUNDPENDING: { label: 'Chờ hoàn tiền', ...TONE.warning },
+  REFUND_PENDING: { label: 'Chờ hoàn tiền', ...TONE.warning },
+  ISSUED: { label: 'Đã phát hành', ...TONE.positive },
+  UNUSED: { label: 'Chưa sử dụng', ...TONE.positive },
+  USED: { label: 'Đã sử dụng', ...TONE.neutral },
+  EXPIRED_PROMO: { label: 'Đã hết hạn', ...TONE.danger },
+  VALID: { label: 'Vé hợp lệ', ...TONE.positive },
+  PRINTED: { label: 'Đã in vé', ...TONE.info },
+  HELD: { label: 'Đang giữ chỗ', ...TONE.warning },
+  Active: { label: 'QR khả dụng', ...TONE.positive },
+  Revoked: { label: 'QR đã thu hồi', ...TONE.danger },
+
+  // Roles
+  ADMIN: { label: 'Admin', kind: 'pill', classes: 'bg-rose-50 text-rose-700 border-rose-200/70' },
+  MANAGER: { label: 'Quản lý rạp', kind: 'pill', classes: 'bg-amber-50 text-amber-700 border-amber-200/70' },
+  STAFF: { label: 'Nhân viên', kind: 'pill', classes: 'bg-sky-50 text-[#005198] border-sky-200/70' },
+  CUSTOMER: { label: 'Khách hàng', kind: 'pill', classes: 'bg-gray-100 text-gray-600 border-gray-200/70' },
+
+  // Age Rating — pastel light-mode pill, ultra-fine border, no redundant icon
+  P: {
+    label: 'P · Mọi lứa tuổi',
+    title: 'Phổ biến với mọi độ tuổi',
+    kind: 'pill',
+    classes: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+  },
+  K: {
+    label: 'K · Dưới 13t',
+    title: 'Dưới 13 tuổi cần có phụ huynh đi kèm',
+    kind: 'pill',
+    classes: 'bg-sky-50 text-sky-700 border-sky-200/70',
+  },
+  C13: {
+    label: 'C13 · 13+',
+    title: 'Phim dành cho khán giả từ đủ 13 tuổi trở lên',
+    kind: 'pill',
+    classes: 'bg-amber-50 text-amber-700 border-amber-200/70',
+  },
+  T13: {
+    label: 'T13 · 13+',
+    title: 'Phim dành cho khán giả từ đủ 13 tuổi trở lên',
+    kind: 'pill',
+    classes: 'bg-amber-50 text-amber-700 border-amber-200/70',
+  },
+  C16: {
+    label: 'C16 · 16+',
+    title: 'Phim dành cho khán giả từ đủ 16 tuổi trở lên',
+    kind: 'pill',
+    classes: 'bg-orange-50 text-orange-700 border-orange-200/70',
+  },
+  T16: {
+    label: 'T16 · 16+',
+    title: 'Phim dành cho khán giả từ đủ 16 tuổi trở lên',
+    kind: 'pill',
+    classes: 'bg-orange-50 text-orange-700 border-orange-200/70',
+  },
+  C18: {
+    label: 'C18 · 18+',
+    title: 'Phim dành cho khán giả từ đủ 18 tuổi trở lên',
+    kind: 'pill',
+    classes: 'bg-rose-50 text-rose-700 border-rose-200/70',
+  },
+  T18: {
+    label: 'T18 · 18+',
+    title: 'Phim dành cho khán giả từ đủ 18 tuổi trở lên',
+    kind: 'pill',
+    classes: 'bg-rose-50 text-rose-700 border-rose-200/70',
+  },
+};
+
+export const StatusBadge = ({ status, label, className = '', size = 'sm' }) => {
   const cfg =
     STATUS_STYLE_MAP[status] ||
     STATUS_STYLE_MAP[String(status || '').toUpperCase()] || {
       label: status || '—',
-      icon: 'info',
-      classes: 'bg-white/10 text-on-surface border-white/15',
+      ...TONE.neutral,
     };
 
   const finalLabel = label || cfg.label;
-  const finalIcon = icon || cfg.icon;
+  const showDot = cfg.kind !== 'pill';
 
   return (
     <span
+      title={cfg.title}
       className={cn(
         'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-medium leading-none shrink-0',
         size === 'xs' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs',
@@ -203,9 +138,12 @@ export const StatusBadge = ({ status, label, icon, className = '', size = 'sm' }
         className
       )}
     >
-      <span className="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">
-        {finalIcon}
-      </span>
+      {showDot && (
+        <span
+          className={cn('size-1.5 rounded-full shrink-0', cfg.dot || 'bg-gray-400')}
+          aria-hidden="true"
+        />
+      )}
       <span>{finalLabel}</span>
     </span>
   );

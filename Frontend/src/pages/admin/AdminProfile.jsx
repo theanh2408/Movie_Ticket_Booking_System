@@ -87,14 +87,14 @@ export const AdminProfile = () => {
       subtitle="Xem và cập nhật thông tin tài khoản nội bộ đang đăng nhập"
     >
       {/* Identity Overview Card */}
-      <div className="rounded-2xl border border-white/10 bg-surface-low p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/20 border border-primary/40 font-headline text-xl font-black text-primary-light">
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-[#005198]/10 border border-[#005198]/20 font-headline text-xl font-black text-[#005198]">
             {currentUser.FullName?.charAt(0)?.toUpperCase() || 'U'}
           </div>
           <div>
-            <h2 className="font-headline text-lg font-bold text-white">{currentUser.FullName}</h2>
-            <p className="text-xs text-slate-400">
+            <h2 className="font-headline text-lg font-semibold text-gray-900">{currentUser.FullName}</h2>
+            <p className="text-xs text-gray-500">
               {currentUser.Email} ·{' '}
               {currentUser.assignedCinemaName || (role === 'ADMIN' ? 'Toàn hệ thống' : 'Chưa được gán rạp')}
             </p>
@@ -111,9 +111,9 @@ export const AdminProfile = () => {
         <form
           onSubmit={handleProfileSubmit}
           noValidate
-          className="rounded-2xl border border-white/10 bg-surface-low p-5 space-y-4"
+          className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5 space-y-4"
         >
-          <h3 className="font-headline text-base font-bold text-white border-b border-white/10 pb-2.5">
+          <h3 className="font-headline text-base font-semibold text-gray-900 border-b border-gray-100 pb-2.5">
             Thông tin cá nhân
           </h3>
 
@@ -194,6 +194,7 @@ export const AdminProfile = () => {
             >
               <DateInput
                 id="prof-dob"
+                theme="light"
                 value={profileForm.DOB || ''}
                 onChange={(e) => setProfileForm((p) => ({ ...p, DOB: e.target.value }))}
                 className={adminInputClasses(Boolean(profileTouched.DOB && profileErrors.DOB))}
@@ -239,7 +240,7 @@ export const AdminProfile = () => {
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+              className="rounded-xl bg-[#005198] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               Lưu thông tin cá nhân
             </button>
@@ -250,9 +251,9 @@ export const AdminProfile = () => {
         <form
           onSubmit={handlePwdSubmit}
           noValidate
-          className="rounded-2xl border border-white/10 bg-surface-low p-5 space-y-4"
+          className="rounded-2xl border border-gray-100 bg-white shadow-sm p-5 space-y-4"
         >
-          <h3 className="font-headline text-base font-bold text-white border-b border-white/10 pb-2.5">
+          <h3 className="font-headline text-base font-semibold text-gray-900 border-b border-gray-100 pb-2.5">
             Đổi mật khẩu
           </h3>
 
@@ -286,7 +287,7 @@ export const AdminProfile = () => {
                 type="button"
                 onClick={() => setShowPwd((s) => ({ ...s, current: !s.current }))}
                 aria-label={showPwd.current ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {showPwd.current ? 'visibility_off' : 'visibility'}
@@ -316,7 +317,7 @@ export const AdminProfile = () => {
                 type="button"
                 onClick={() => setShowPwd((s) => ({ ...s, next: !s.next }))}
                 aria-label={showPwd.next ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {showPwd.next ? 'visibility_off' : 'visibility'}
@@ -345,7 +346,7 @@ export const AdminProfile = () => {
                 type="button"
                 onClick={() => setShowPwd((s) => ({ ...s, confirm: !s.confirm }))}
                 aria-label={showPwd.confirm ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {showPwd.confirm ? 'visibility_off' : 'visibility'}
@@ -357,7 +358,7 @@ export const AdminProfile = () => {
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              className="rounded-xl border border-white/15 bg-surface-container px-5 py-2.5 text-xs font-bold text-white hover:bg-surface-high cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
             >
               Cập nhật mật khẩu
             </button>

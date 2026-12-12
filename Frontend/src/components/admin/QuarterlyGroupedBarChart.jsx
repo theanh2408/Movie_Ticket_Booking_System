@@ -8,13 +8,14 @@ const QUARTERS = [
   { key: 'q4', label: 'Q4' },
 ];
 
+// Single primary brand accent (#005198) for the #1 series, neutral slate steps for the rest
 const SERIES_COLORS = [
-  '#38bdf8',
-  '#34d399',
-  '#fbbf24',
-  '#3b82f6',
-  '#a78bfa',
-  '#f472b6',
+  '#005198',
+  '#64748b',
+  '#94a3b8',
+  '#cbd5e1',
+  '#337ABF',
+  '#475569',
 ];
 
 function formatAxisLabel(val) {
@@ -53,11 +54,11 @@ export const QuarterlyGroupedBarChart = ({
   const maxVal = rawMax > 0 ? rawMax : isTickets ? 10 : 100000;
 
   const width = 520;
-  const height = 250;
-  const padLeft = 44;
+  const height = 256;
+  const padLeft = 48;
   const padRight = 16;
-  const padTop = 20;
-  const padBottom = 36;
+  const padTop = 16;
+  const padBottom = 32;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -74,24 +75,23 @@ export const QuarterlyGroupedBarChart = ({
     seriesCount * barWidth + Math.max(seriesCount - 1, 0) * barGap;
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-surface-low p-4 sm:p-5 flex flex-col justify-between gap-4 h-full">
-      <div className="space-y-2.5">
+    <div className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm flex flex-col justify-between gap-4 h-full">
+      <div className="space-y-3">
         <div>
-          <h3 className="font-headline text-base font-bold text-white">
+          <h3 className="text-base font-semibold text-gray-900 leading-6">
             {isTickets
               ? `Biểu đồ Số vé bán theo Quý (${year})`
               : `Biểu đồ Doanh thu theo Quý (${year})`}
           </h3>
-          <p className="text-xs text-slate-400">
-            So sánh theo {groupBy === 'cinema' ? 'Rạp' : 'Phim'} qua Q1 – Q4
-            {isTickets ? ' (số vé)' : ''}
-            {rows.length > 6 ? ` (Top 6/${rows.length})` : ''}
+          <p className="text-xs text-gray-500 mt-1">
+            So sánh theo {groupBy === 'cinema' ? 'rạp' : 'phim'} qua Q1 – Q4
+            {rows.length > 6 ? ` · Top 6/${rows.length}` : ''}
           </p>
         </div>
 
         {/* Legend (Movies / Cinemas) */}
         {visibleRows.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-semibold text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-600">
             {visibleRows.map((row, idx) => {
               const color = SERIES_COLORS[idx % SERIES_COLORS.length];
               const isDimmed = hovered && hovered.rowIdx !== idx;
@@ -99,12 +99,12 @@ export const QuarterlyGroupedBarChart = ({
                 <span
                   key={`${row.itemId ?? 'legend'}-${idx}`}
                   title={row.name}
-                  className={`inline-flex items-center gap-1.5 transition-opacity ${
-                    isDimmed ? 'opacity-45' : 'opacity-100'
+                  className={`inline-flex items-center gap-2 transition-opacity duration-150 ${
+                    isDimmed ? 'opacity-35' : 'opacity-100'
                   }`}
                 >
                   <span
-                    className="size-2.5 rounded-xs shrink-0"
+                    className="size-2 rounded-[2px] shrink-0"
                     style={{ backgroundColor: color }}
                     aria-hidden="true"
                   />
@@ -117,21 +117,21 @@ export const QuarterlyGroupedBarChart = ({
       </div>
 
       {loading ? (
-        <div className="flex-1 min-h-[220px] rounded-xl border border-dashed border-white/10 flex items-center justify-center text-xs text-slate-400">
+        <div className="flex-1 min-h-[224px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50 flex items-center justify-center text-xs text-gray-500">
           Đang tải biểu đồ...
         </div>
       ) : visibleRows.length === 0 ? (
-        <div className="flex-1 min-h-[220px] rounded-xl border border-dashed border-white/10 flex items-center justify-center text-xs text-slate-400 text-center px-4">
-          Chưa có dữ liệu doanh thu theo quý trong năm {year}.
+        <div className="flex-1 min-h-[224px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50 flex items-center justify-center text-xs text-gray-500 text-center px-4">
+          Chưa có dữ liệu doanh thu theo quý trong năm {year}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div className="w-full overflow-x-auto">
             <svg
               viewBox={`0 0 ${width} ${height}`}
               role="img"
               aria-label={`Biểu đồ cột nhóm doanh thu theo quý năm ${year}`}
-              className="w-full min-w-[380px] h-60"
+              className="w-full min-w-[380px] h-64"
             >
               {[0.25, 0.5, 0.75, 1].map((ratio) => {
                 const y = padTop + plotH - ratio * plotH;
@@ -142,10 +142,17 @@ export const QuarterlyGroupedBarChart = ({
                       y1={y}
                       x2={width - padRight}
                       y2={y}
-                      stroke="rgba(255,255,255,0.08)"
-                      strokeDasharray="4 4"
+                      stroke="#f3f4f6"
+                      strokeDasharray="3 4"
                     />
-                    <text x={4} y={y + 3.5} fill="#94a3b8" fontSize="10">
+                    <text
+                      x={padLeft - 8}
+                      y={y + 3.5}
+                      textAnchor="end"
+                      fill="#6b7280"
+                      fontSize="11"
+                      style={{ fontFamily: 'var(--font-admin-mono)' }}
+                    >
                       {formatAxisLabel(maxVal * ratio)}
                     </text>
                   </g>
@@ -158,7 +165,7 @@ export const QuarterlyGroupedBarChart = ({
                 y1={padTop + plotH}
                 x2={width - padRight}
                 y2={padTop + plotH}
-                stroke="rgba(255,255,255,0.16)"
+                stroke="#e5e7eb"
               />
 
               {QUARTERS.map((q, qIdx) => {
@@ -175,6 +182,7 @@ export const QuarterlyGroupedBarChart = ({
                       const color = SERIES_COLORS[rowIdx % SERIES_COLORS.length];
                       const isActive =
                         hovered?.rowIdx === rowIdx && hovered?.quarter === q.label;
+                      const isMutedByHover = hovered && hovered.rowIdx !== rowIdx;
 
                       return (
                         <rect
@@ -185,8 +193,16 @@ export const QuarterlyGroupedBarChart = ({
                           height={barH}
                           rx={3}
                           fill={color}
-                          fillOpacity={val > 0 ? (isActive ? 1 : 0.85) : 0.18}
-                          className="transition-opacity cursor-pointer"
+                          fillOpacity={
+                            val > 0
+                              ? isActive
+                                ? 1
+                                : isMutedByHover
+                                  ? 0.25
+                                  : 0.9
+                              : 0.2
+                          }
+                          className="transition-opacity duration-150 cursor-pointer"
                           onMouseEnter={() =>
                             setHovered({
                               rowIdx,
@@ -206,11 +222,12 @@ export const QuarterlyGroupedBarChart = ({
 
                     <text
                       x={groupCenter}
-                      y={padTop + plotH + 18}
+                      y={padTop + plotH + 20}
                       textAnchor="middle"
-                      fill="#cbd5e1"
+                      fill="#6b7280"
                       fontSize="11"
-                      fontWeight="600"
+                      fontWeight="500"
+                      style={{ fontFamily: 'var(--font-admin-mono)' }}
                     >
                       {q.label}
                     </text>
@@ -220,17 +237,19 @@ export const QuarterlyGroupedBarChart = ({
             </svg>
           </div>
 
-          <div className="min-h-[20px] flex items-center justify-between text-[11px] text-slate-400">
+          <div className="min-h-5 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500">
             {hovered ? (
-              <span>
-                <strong className="text-white">{hovered.quarter}</strong> · {hovered.name}:{' '}
-                <strong className="text-secondary">{formatValue(hovered.value)}</strong>
+              <span className="truncate">
+                <span className="admin-mono font-medium text-gray-900">{hovered.quarter}</span>
+                {' · '}
+                <span className="text-gray-600">{hovered.name}:</span>{' '}
+                <strong className="admin-mono font-semibold text-gray-900">
+                  {formatValue(hovered.value)}
+                </strong>
               </span>
             ) : (
-              <span>
-                {isTickets
-                  ? `Di chuột lên từng cột để xem số vé bán chi tiết theo ${groupBy === 'cinema' ? 'rạp' : 'phim'} trong từng quý.`
-                  : `Di chuột lên từng cột để xem doanh thu chi tiết theo ${groupBy === 'cinema' ? 'rạp' : 'phim'} trong từng quý.`}
+              <span className="admin-mono text-gray-500">
+                {isTickets ? 'Đơn vị: vé' : 'Đơn vị: VND'}
               </span>
             )}
           </div>

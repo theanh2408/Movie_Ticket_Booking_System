@@ -527,16 +527,16 @@ export const ManageShowtimes = () => {
     >
       {/* Top Bar: Date Strip + View Switcher + Add CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-surface-low p-1">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200 bg-white p-1 shadow-sm">
           {dateButtons.map((d) => (
             <button
               key={d.value}
               type="button"
               onClick={() => setDateFilter(d.value)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer admin-focus-ring ${
+              className={`rounded-xl px-3 py-1.5 text-xs transition-colors cursor-pointer admin-focus-ring ${
                 dateFilter === d.value
-                  ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                  : 'text-slate-300 hover:bg-surface-container'
+                  ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                  : 'text-gray-500 font-medium hover:bg-gray-50 hover:text-gray-900'
               }`}
             >
               {d.label}
@@ -545,12 +545,14 @@ export const ManageShowtimes = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl border border-white/10 bg-surface-low p-1">
+          <div className="flex items-center rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                viewMode === 'table' ? 'bg-surface-high text-white' : 'text-slate-400'
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                  : 'text-gray-500 font-medium hover:text-gray-900 hover:bg-gray-50'
               }`}
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -561,8 +563,10 @@ export const ManageShowtimes = () => {
             <button
               type="button"
               onClick={() => setViewMode('timeline')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                viewMode === 'timeline' ? 'bg-surface-high text-white' : 'text-slate-400'
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                viewMode === 'timeline'
+                  ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                  : 'text-gray-500 font-medium hover:text-gray-900 hover:bg-gray-50'
               }`}
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -576,7 +580,7 @@ export const ManageShowtimes = () => {
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#005198] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 add
@@ -658,10 +662,10 @@ export const ManageShowtimes = () => {
               sortable: true,
               render: (row) => (
                 <div className="space-y-1.5">
-                  <p className="font-headline font-bold text-white leading-snug whitespace-nowrap">
+                  <p className="font-headline font-semibold text-gray-900 leading-snug whitespace-nowrap">
                     {formatTimeShort(row.Start_hour)} – {row.screeningEnd}
                   </p>
-                  <p className="text-[11px] text-slate-400 leading-snug">
+                  <p className="text-[11px] text-gray-500 leading-snug">
                     {formatDateVN(row.Date)} · Dọn đến {row.readyEnd}
                   </p>
                 </div>
@@ -673,10 +677,10 @@ export const ManageShowtimes = () => {
               sortable: true,
               render: (row) => (
                 <div className="space-y-1.5">
-                  <p className="font-headline font-bold text-white leading-snug">
+                  <p className="font-headline font-semibold text-gray-900 leading-snug">
                     {row.movieTitle}
                   </p>
-                  <p className="text-xs text-slate-400 leading-snug">
+                  <p className="text-xs text-gray-500 leading-snug">
                     {row.roomName} · {row.cinemaName}
                   </p>
                 </div>
@@ -688,7 +692,7 @@ export const ManageShowtimes = () => {
               align: 'right',
               sortable: true,
               render: (row) => (
-                <span className="font-semibold text-secondary whitespace-nowrap">
+                <span className="font-semibold text-[#005198] whitespace-nowrap">
                   {formatCurrencyVND(row.BasePrice)}
                 </span>
               ),
@@ -699,11 +703,11 @@ export const ManageShowtimes = () => {
               align: 'center',
               render: (row) => (
                 <div className="text-xs">
-                  <span className="font-headline font-bold text-white">
+                  <span className="font-headline font-semibold text-gray-900">
                     {row.soldCount}/{row.capacity}
                   </span>
                   {row.heldCount > 0 && (
-                    <span className="block text-[10px] text-amber-300">
+                    <span className="block text-[10px] text-amber-700">
                       +{row.heldCount} giữ chỗ
                     </span>
                   )}
@@ -717,7 +721,7 @@ export const ManageShowtimes = () => {
                 <div className="space-y-1">
                   <StatusBadge status={row.Status} size="xs" />
                   {row.Status === 'CANCELLED' && row.cancelReason && (
-                    <p className="text-[10px] text-red-300 max-w-[160px] truncate" title={row.cancelReason}>
+                    <p className="text-[10px] text-rose-700 max-w-[160px] truncate" title={row.cancelReason}>
                       Lý do: {row.cancelReason}
                     </p>
                   )}
@@ -729,14 +733,14 @@ export const ManageShowtimes = () => {
               label: 'Thao tác',
               align: 'right',
               render: (row) => (
-                <div className="inline-flex items-center gap-1.5">
+                <div className="inline-flex items-center justify-end gap-1">
                   <button
                     type="button"
                     onClick={() => setSeatDrawerShowtime(row)}
                     title="Xem sơ đồ ghế suất chiếu"
-                    className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-slate-200 hover:bg-surface-high cursor-pointer"
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer admin-focus-ring"
                   >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       event_seat
                     </span>
                   </button>
@@ -746,9 +750,9 @@ export const ManageShowtimes = () => {
                         type="button"
                         onClick={() => navigate(`/admin/bookings?tab=pos&showtimeId=${row.ShowtimeID}`)}
                         title="Bán vé tại quầy"
-                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 p-1.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-emerald-50 hover:text-emerald-600 transition-colors cursor-pointer admin-focus-ring"
                       >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                           point_of_sale
                         </span>
                       </button>
@@ -761,9 +765,9 @@ export const ManageShowtimes = () => {
                           type="button"
                           onClick={() => openEditModal(row)}
                           title="Chỉnh sửa suất chiếu"
-                          className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer"
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer admin-focus-ring"
                         >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             edit
                           </span>
                         </button>
@@ -771,9 +775,9 @@ export const ManageShowtimes = () => {
                           type="button"
                           onClick={() => setCancelTarget(row)}
                           title="Hủy suất chiếu"
-                          className="rounded-lg border border-red-500/30 bg-red-950/30 p-1.5 text-red-300 hover:bg-red-900/40 cursor-pointer"
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer admin-focus-ring"
                         >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             event_busy
                           </span>
                         </button>
@@ -794,19 +798,19 @@ export const ManageShowtimes = () => {
             return (
               <div
                 key={room.RoomID}
-                className="rounded-2xl border border-white/10 bg-surface-low p-4 space-y-3"
+                className="rounded-2xl border border-gray-100 bg-white shadow-sm p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-headline text-sm font-bold text-white">
-                      {room.RoomName} · <span className="text-slate-400 font-normal">{cinema?.CinemaName}</span>
+                    <h3 className="font-headline text-sm font-semibold text-gray-900">
+                      {room.RoomName} · <span className="text-gray-500 font-normal">{cinema?.CinemaName}</span>
                     </h3>
                   </div>
                   <StatusBadge status={room.Status} size="xs" />
                 </div>
 
                 {roomShows.length === 0 ? (
-                  <p className="text-xs text-slate-500 italic">Không có suất chiếu trong bộ lọc.</p>
+                  <p className="text-xs text-gray-500 italic">Không có suất chiếu trong bộ lọc.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2.5">
                     {roomShows.map((st) => (
@@ -816,20 +820,20 @@ export const ManageShowtimes = () => {
                         onClick={() => setSeatDrawerShowtime(st)}
                         className={`rounded-xl border p-3 text-left transition-all cursor-pointer min-w-[200px] ${
                           st.Status === 'CANCELLED'
-                            ? 'border-red-500/35 bg-red-950/20 opacity-75'
-                            : 'border-white/10 bg-surface hover:border-secondary/60'
+                            ? 'border-rose-200/70 bg-rose-50/70 opacity-80'
+                            : 'border-gray-200 bg-gray-50/70 hover:border-[#005198]/50 hover:bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-headline text-xs font-bold text-secondary">
+                          <span className="font-headline text-xs font-bold text-[#005198]">
                             {formatTimeShort(st.Start_hour)} – {st.screeningEnd}
                           </span>
                           <StatusBadge status={st.Status} size="xs" />
                         </div>
-                        <p className="mt-1 text-xs font-semibold text-white truncate max-w-[210px]">
+                        <p className="mt-1 text-xs font-semibold text-gray-900 truncate max-w-[210px]">
                           {st.movieTitle}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
+                        <p className="mt-0.5 text-[11px] text-gray-500">
                           {formatDateVN(st.Date)} · Đã bán {st.soldCount}/{st.capacity}
                         </p>
                       </button>
@@ -856,7 +860,7 @@ export const ManageShowtimes = () => {
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Hủy
             </button>
@@ -864,7 +868,7 @@ export const ManageShowtimes = () => {
               <button
                 type="submit"
                 form="showtime-crud-form"
-                className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+                className="rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer"
               >
                 {editingShowtime ? 'Lưu thay đổi' : 'Tạo suất chiếu'}
               </button>
@@ -876,9 +880,9 @@ export const ManageShowtimes = () => {
           {isEditLocked && (
             <div
               role="status"
-              className="rounded-2xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs text-amber-200 flex items-center gap-2.5"
+              className="rounded-2xl border border-amber-200/70 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center gap-2.5"
             >
-              <span className="material-symbols-outlined text-[18px] text-amber-400 shrink-0" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0" aria-hidden="true">
                 lock
               </span>
               <span>
@@ -929,7 +933,7 @@ export const ManageShowtimes = () => {
                     aria-label="Xóa phim đã chọn"
                     title="Xóa phim đã chọn"
                     onClick={handleClearSelectedMovie}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer admin-focus-ring"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors cursor-pointer admin-focus-ring"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       close
@@ -947,7 +951,7 @@ export const ManageShowtimes = () => {
                     : 'Tra cứu và chọn phim'
                 }
                 onClick={() => setMovieLookupOpen(true)}
-                className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-surface-container px-3 text-slate-200 hover:bg-surface-high hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0 admin-focus-ring"
+                className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-3 text-gray-600 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0 admin-focus-ring"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   more_vert
@@ -1034,6 +1038,7 @@ export const ManageShowtimes = () => {
             >
               <DateInput
                 id="Date"
+                theme="light"
                 disabled={isEditLocked}
                 value={formValues.Date}
                 onChange={(e) => handleFieldChange('Date', e.target.value)}
@@ -1079,7 +1084,7 @@ export const ManageShowtimes = () => {
                         );
                       })}
                     </select>
-                    <span className="font-bold text-slate-400">:</span>
+                    <span className="font-bold text-gray-500">:</span>
                     <select
                       aria-label="Phút bắt đầu"
                       disabled={isEditLocked}
@@ -1160,7 +1165,7 @@ export const ManageShowtimes = () => {
                     setSeatDrawerShowtime(null);
                     navigate(`/admin/bookings?tab=pos&showtimeId=${stId}`);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-glow-primary cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#005198] px-4 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     point_of_sale
@@ -1172,7 +1177,7 @@ export const ManageShowtimes = () => {
             <button
               type="button"
               onClick={() => setSeatDrawerShowtime(null)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-high cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Đóng
             </button>
@@ -1181,18 +1186,18 @@ export const ManageShowtimes = () => {
       >
         {seatDrawerShowtime && (
           <div className="space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-2xl border border-white/10 bg-surface p-3.5 text-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-2xl border border-gray-200 bg-gray-50/70 p-3.5 text-xs">
               <div className="flex flex-wrap items-center gap-4">
                 <div>
-                  <p className="text-slate-400">
+                  <p className="text-gray-500">
                     Giá chuẩn:{' '}
-                    <strong className="text-secondary">
+                    <strong className="text-[#005198]">
                       {formatCurrencyVND(seatDrawerShowtime.BasePrice)}
                     </strong>
                   </p>
-                  <p className="text-slate-400 mt-0.5">
+                  <p className="text-gray-500 mt-0.5">
                     Đã bán:{' '}
-                    <strong className="text-white">{seatDrawerShowtime.soldCount}</strong> /{' '}
+                    <strong className="text-gray-900">{seatDrawerShowtime.soldCount}</strong> /{' '}
                     {seatDrawerShowtime.capacity} ghế
                   </p>
                 </div>
@@ -1201,7 +1206,7 @@ export const ManageShowtimes = () => {
 
               {canEdit && (
                 <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
-                  <span className="text-slate-300 whitespace-nowrap">
+                  <span className="text-gray-600 whitespace-nowrap">
                     Chọn trạng thái áp dụng khi nhấn vào ghế
                   </span>
                   <select

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Calendar, CalendarClock } from 'lucide-react';
 import { cn } from '../lib/cn';
 import {
   formatDateDDMMYYYY,
@@ -167,18 +168,16 @@ export const DateInput = ({
         title="Chọn ngày trên lịch"
         aria-label="Mở lịch chọn ngày"
         className={cn(
-          'absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-md p-0.5 transition-colors',
-          isLight ? 'text-zinc-600' : 'text-slate-400',
+          'absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-md p-1 transition-colors',
+          isLight ? 'text-zinc-600' : 'text-[#85858b]',
           disabled
             ? 'cursor-not-allowed opacity-50'
             : isLight
             ? 'hover:text-gray-900 cursor-pointer'
-            : 'hover:text-white cursor-pointer'
+            : 'hover:text-[#ededed] cursor-pointer'
         )}
       >
-        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-          calendar_month
-        </span>
+        <Calendar size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
     </div>
   );
@@ -201,9 +200,11 @@ export const DateTimeInput = ({
   placeholder = 'dd-mm-yyyy HH:mm',
   className = '',
   wrapperClassName = '',
+  theme = 'light',
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
 }) => {
+  const isLight = theme !== 'dark';
   const pickerRef = useRef(null);
   const [draftText, setDraftText] = useState(null);
 
@@ -309,7 +310,10 @@ export const DateTimeInput = ({
         max={max}
         value={/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(value || '')) ? String(value).slice(0, 16) : ''}
         onChange={handlePickerChange}
-        className="pointer-events-none absolute right-2 bottom-1 h-0 w-0 opacity-0 [color-scheme:dark]"
+        className={cn(
+          'pointer-events-none absolute right-2 bottom-1 h-0 w-0 opacity-0',
+          isLight ? '[color-scheme:light]' : '[color-scheme:dark]'
+        )}
       />
 
       <button
@@ -320,13 +324,16 @@ export const DateTimeInput = ({
         title="Chọn ngày giờ trên lịch"
         aria-label="Mở lịch chọn ngày giờ"
         className={cn(
-          'absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-md p-0.5 text-slate-400 transition-colors',
-          disabled ? 'cursor-not-allowed opacity-50' : 'hover:text-white cursor-pointer'
+          'absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-md p-1 transition-colors',
+          isLight ? 'text-gray-400' : 'text-[#85858b]',
+          disabled
+            ? 'cursor-not-allowed opacity-50'
+            : isLight
+              ? 'hover:text-gray-700 cursor-pointer'
+              : 'hover:text-[#ededed] cursor-pointer'
         )}
       >
-        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-          calendar_clock
-        </span>
+        <CalendarClock size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
     </div>
   );

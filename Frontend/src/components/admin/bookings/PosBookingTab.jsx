@@ -996,14 +996,14 @@ export const PosBookingTab = ({
             <button
               type="button"
               onClick={() => setQuickCustOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="quick-cust-form"
-              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              className="rounded-xl bg-[#005198] px-4 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
             >
               Tạo &amp; Gắn vào đơn
             </button>

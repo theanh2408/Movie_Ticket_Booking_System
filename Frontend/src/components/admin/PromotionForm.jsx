@@ -348,10 +348,10 @@ export const PromotionForm = ({
       <ErrorSummary errors={errors} fieldLabels={FIELD_LABELS} submitCount={submitCount} />
 
       {/* ==================== SECTION A: THÔNG TIN CHƯƠNG TRÌNH ==================== */}
-      <section className="rounded-2xl border border-white/10 bg-surface-container/60 p-4 sm:p-5 space-y-4">
+      <section className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5 space-y-4">
         <div>
-          <h3 className="text-sm sm:text-base font-bold text-white">1. Thông tin chương trình</h3>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h3 className="text-sm sm:text-base font-bold text-gray-900">1. Thông tin chương trình</h3>
+          <p className="text-xs text-gray-500 mt-0.5">
             Tên và thời gian diễn ra. Các điều kiện giảm giá được cấu hình ở bên dưới.
           </p>
         </div>
@@ -427,7 +427,7 @@ export const PromotionForm = ({
                   type="button"
                   disabled={submitting || uploadingBanner}
                   onClick={() => bannerFileInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-surface-high hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 px-3.5 py-2 text-xs font-semibold text-gray-700 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     upload
@@ -442,7 +442,7 @@ export const PromotionForm = ({
                       setBannerUploadError('');
                       setPromo((p) => ({ ...p, BannerUrl: '' }));
                     }}
-                    className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-surface px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                    className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                   >
                     Xóa ảnh
                   </button>
@@ -450,7 +450,7 @@ export const PromotionForm = ({
               </div>
 
               {promo.BannerUrl && (
-                <div className="relative h-32 w-full overflow-hidden rounded-xl border border-white/10 bg-surface">
+                <div className="relative h-32 w-full overflow-hidden rounded-xl border border-gray-200 bg-white">
                   <img
                     src={resolveMediaUrl(promo.BannerUrl)}
                     alt="Xem trước banner khuyến mãi"
@@ -469,6 +469,7 @@ export const PromotionForm = ({
           >
             <DateInput
               id="PromoStartDate"
+              theme="light"
               disabled={submitting}
               value={promo.StartDate}
               onChange={(e) => setPromo((p) => ({ ...p, StartDate: e.target.value }))}
@@ -485,6 +486,7 @@ export const PromotionForm = ({
           >
             <DateInput
               id="PromoEndDate"
+              theme="light"
               disabled={submitting}
               value={promo.EndDate}
               onChange={(e) => setPromo((p) => ({ ...p, EndDate: e.target.value }))}
@@ -493,24 +495,24 @@ export const PromotionForm = ({
             />
           </FormField>
 
-          <label className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-surface px-3.5 py-2.5 text-xs sm:text-sm text-slate-200 cursor-pointer">
+          <label className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
             <input
               type="checkbox"
               disabled={submitting}
               checked={promo.IsActive}
               onChange={(e) => setPromo((p) => ({ ...p, IsActive: e.target.checked }))}
-              className="size-4 accent-primary"
+              className="size-4 accent-[#005198]"
             />
             <span>Đang hoạt động</span>
           </label>
 
-          <label className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-surface px-3.5 py-2.5 text-xs sm:text-sm text-slate-200 cursor-pointer">
+          <label className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
             <input
               type="checkbox"
               disabled={submitting}
               checked={promo.IsStackable}
               onChange={(e) => setPromo((p) => ({ ...p, IsStackable: e.target.checked }))}
-              className="size-4 accent-primary"
+              className="size-4 accent-[#005198]"
             />
             <span>Cho phép cộng dồn với chương trình khác</span>
           </label>
@@ -518,17 +520,17 @@ export const PromotionForm = ({
       </section>
 
       {/* ==================== SECTION B: ĐIỀU KIỆN GIẢM GIÁ (PROMOTION RULES) ==================== */}
-      <section className="rounded-2xl border border-white/10 bg-surface-container/60 p-4 sm:p-5 space-y-3">
+      <section className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5 space-y-3">
         <div>
-          <h3 className="text-sm sm:text-base font-bold text-white">2. Điều kiện giảm giá</h3>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h3 className="text-sm sm:text-base font-bold text-gray-900">2. Điều kiện giảm giá</h3>
+          <p className="text-xs text-gray-500 mt-0.5">
             Mỗi dòng là một điều kiện (PromotionRule). Nếu nhiều điều kiện cùng thỏa mãn, hệ thống chỉ áp dụng điều kiện mang lại mức giảm giá thực tế cao nhất (không cộng dồn trong cùng một chương trình).
           </p>
         </div>
 
         {rulesLocked && (
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 flex items-start gap-2">
-            <span className="material-symbols-outlined text-[18px] text-amber-300 shrink-0" aria-hidden="true">
+          <div className="rounded-xl border border-amber-200/70 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-700 flex items-start gap-2">
+            <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0" aria-hidden="true">
               lock
             </span>
             <span>
@@ -538,24 +540,24 @@ export const PromotionForm = ({
         )}
 
         {errors.Rules && (
-          <p role="alert" className="text-xs font-medium text-red-400">
+          <p role="alert" className="text-xs font-medium text-rose-700">
             {errors.Rules}
           </p>
         )}
 
         <div className="overflow-x-auto pb-1">
-          <div className="w-full min-w-[1008px] rounded-xl border border-white/10 bg-surface/40 overflow-hidden">
+          <div className="w-full min-w-[1008px] rounded-xl border border-gray-200 bg-white overflow-hidden">
             {/* Header Row */}
             <div
-              className={`grid ${RULE_GRID_COLS} items-stretch bg-white/[0.03] px-3 text-[11px] font-bold uppercase tracking-wide text-slate-400`}
+              className={`grid ${RULE_GRID_COLS} items-stretch bg-gray-50/80 px-3 text-[11px] font-medium uppercase tracking-wide text-gray-500`}
             >
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 pr-2">Loại giảm</span>
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 px-2">Giá trị</span>
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 px-2">Giảm tối đa (đ)</span>
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 px-2">Đơn tối thiểu (đ)</span>
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 px-2">Số vé tối thiểu</span>
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 px-2">Ngày áp dụng</span>
-              <span className="whitespace-nowrap border-r border-white/10 py-2.5 px-2">Khung giờ chiếu</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 pr-2">Loại giảm</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 px-2">Giá trị</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 px-2">Giảm tối đa (đ)</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 px-2">Đơn tối thiểu (đ)</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 px-2">Số vé tối thiểu</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 px-2">Ngày áp dụng</span>
+              <span className="whitespace-nowrap border-r border-gray-200 py-2.5 px-2">Khung giờ chiếu</span>
               <span className="sr-only">Xóa</span>
             </div>
 
@@ -568,9 +570,9 @@ export const PromotionForm = ({
               return (
                 <div
                   key={rule._key}
-                  className={`grid ${RULE_GRID_COLS} items-stretch border-t border-white/10 px-3`}
+                  className={`grid ${RULE_GRID_COLS} items-stretch border-t border-gray-100 px-3`}
                 >
-                  <div className="border-r border-white/10 py-2.5 pr-2">
+                  <div className="border-r border-gray-100 py-2.5 pr-2">
                     <select
                       aria-label="Loại giảm giá"
                       disabled={rulesLocked || submitting}
@@ -583,11 +585,11 @@ export const PromotionForm = ({
                       <option value="FIXED_PRICE">Đồng giá mỗi vé</option>
                     </select>
                     {rErr.DiscountType && (
-                      <p className="mt-1 text-[11px] text-red-400">{rErr.DiscountType}</p>
+                      <p className="mt-1 text-[11px] text-rose-600">{rErr.DiscountType}</p>
                     )}
                   </div>
 
-                  <div className="border-r border-white/10 py-2.5 px-2">
+                  <div className="border-r border-gray-100 py-2.5 px-2">
                     <input
                       type="number"
                       aria-label="Giá trị giảm"
@@ -598,11 +600,11 @@ export const PromotionForm = ({
                       className={cellControlClass(Boolean(rErr.DiscountValue))}
                     />
                     {rErr.DiscountValue && (
-                      <p className="mt-1 text-[11px] text-red-400">{rErr.DiscountValue}</p>
+                      <p className="mt-1 text-[11px] text-rose-600">{rErr.DiscountValue}</p>
                     )}
                   </div>
 
-                  <div className="border-r border-white/10 py-2.5 px-2">
+                  <div className="border-r border-gray-100 py-2.5 px-2">
                     <input
                       type="number"
                       aria-label="Giảm tối đa"
@@ -613,11 +615,11 @@ export const PromotionForm = ({
                       className={cellControlClass(Boolean(rErr.MaxDiscount))}
                     />
                     {rErr.MaxDiscount && (
-                      <p className="mt-1 text-[11px] text-red-400">{rErr.MaxDiscount}</p>
+                      <p className="mt-1 text-[11px] text-rose-600">{rErr.MaxDiscount}</p>
                     )}
                   </div>
 
-                  <div className="border-r border-white/10 py-2.5 px-2">
+                  <div className="border-r border-gray-100 py-2.5 px-2">
                     <input
                       type="number"
                       aria-label="Đơn tối thiểu"
@@ -628,11 +630,11 @@ export const PromotionForm = ({
                       className={cellControlClass(Boolean(rErr.MinOrderAmount))}
                     />
                     {rErr.MinOrderAmount && (
-                      <p className="mt-1 text-[11px] text-red-400">{rErr.MinOrderAmount}</p>
+                      <p className="mt-1 text-[11px] text-rose-600">{rErr.MinOrderAmount}</p>
                     )}
                   </div>
 
-                  <div className="border-r border-white/10 py-2.5 px-2">
+                  <div className="border-r border-gray-100 py-2.5 px-2">
                     <input
                       type="number"
                       aria-label="Số vé tối thiểu"
@@ -643,11 +645,11 @@ export const PromotionForm = ({
                       className={cellControlClass(Boolean(rErr.MinTickets))}
                     />
                     {rErr.MinTickets && (
-                      <p className="mt-1 text-[11px] text-red-400">{rErr.MinTickets}</p>
+                      <p className="mt-1 text-[11px] text-rose-600">{rErr.MinTickets}</p>
                     )}
                   </div>
 
-                  <div className="border-r border-white/10 py-2.5 px-2">
+                  <div className="border-r border-gray-100 py-2.5 px-2">
                     <select
                       aria-label="Ngày áp dụng"
                       disabled={rulesLocked || submitting}
@@ -663,7 +665,7 @@ export const PromotionForm = ({
                     </select>
                   </div>
 
-                  <div className="border-r border-white/10 py-2.5 px-2">
+                  <div className="border-r border-gray-100 py-2.5 px-2">
                     <div className="flex items-center gap-1.5">
                       <input
                         type="time"
@@ -671,20 +673,20 @@ export const PromotionForm = ({
                         disabled={rulesLocked || submitting}
                         value={rule.StartTime}
                         onChange={(e) => handleRuleChange(rule._key, 'StartTime', e.target.value)}
-                        className={`${cellControlClass(Boolean(rErr.EndTime))} min-w-[88px] px-2 [color-scheme:dark]`}
+                        className={`${cellControlClass(Boolean(rErr.EndTime))} min-w-[88px] px-2 [color-scheme:light]`}
                       />
-                      <span className="text-slate-500 text-xs shrink-0">–</span>
+                      <span className="text-gray-500 text-xs shrink-0">–</span>
                       <input
                         type="time"
                         aria-label="Giờ kết thúc khung giờ chiếu"
                         disabled={rulesLocked || submitting}
                         value={rule.EndTime}
                         onChange={(e) => handleRuleChange(rule._key, 'EndTime', e.target.value)}
-                        className={`${cellControlClass(Boolean(rErr.EndTime))} min-w-[88px] px-2 [color-scheme:dark]`}
+                        className={`${cellControlClass(Boolean(rErr.EndTime))} min-w-[88px] px-2 [color-scheme:light]`}
                       />
                     </div>
                     {rErr.EndTime && (
-                      <p className="mt-1 text-[11px] text-red-400">{rErr.EndTime}</p>
+                      <p className="mt-1 text-[11px] text-rose-600">{rErr.EndTime}</p>
                     )}
                   </div>
 
@@ -696,7 +698,7 @@ export const PromotionForm = ({
                         onClick={() => handleRemoveRule(rule._key)}
                         title={rules.length <= 1 ? 'Cần giữ ít nhất 1 điều kiện' : 'Xóa điều kiện'}
                         aria-label="Xóa điều kiện"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-red-500/20 bg-red-950/20 text-red-400 hover:border-red-500/40 hover:bg-red-950/45 hover:text-red-300 disabled:opacity-35 cursor-pointer transition-colors admin-focus-ring"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-35 cursor-pointer transition-colors admin-focus-ring"
                       >
                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                           delete
@@ -716,7 +718,7 @@ export const PromotionForm = ({
               type="button"
               disabled={submitting}
               onClick={handleAddRule}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-active bg-active px-3.5 py-2 text-xs font-bold text-on-active shadow-glow-nav transition-colors hover:bg-active-hover hover:border-active-hover active:scale-[0.98] disabled:opacity-50 cursor-pointer admin-focus-ring"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#005198] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#337ABF] active:scale-[0.98] disabled:opacity-50 cursor-pointer admin-focus-ring"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
               <span>Thêm điều kiện</span>
@@ -726,18 +728,18 @@ export const PromotionForm = ({
       </section>
 
       {/* ==================== SECTION C: MÃ VOUCHER ==================== */}
-      <section className="rounded-2xl border border-white/10 bg-surface-container/60 p-4 sm:p-5 space-y-4">
+      <section className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-white">3. Mã voucher</h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h3 className="text-sm sm:text-base font-bold text-gray-900">3. Mã voucher</h3>
+            <p className="text-xs text-gray-500 mt-0.5">
               Khách nhập mã này khi đặt vé để áp dụng chương trình. Để trống mã nếu muốn phát hành sau ở tab Mã Voucher.
             </p>
           </div>
 
           {promoVouchers.length > 0 && (
             <div className="flex items-center gap-2">
-              <label htmlFor="PromoVoucherPicker" className="text-[11px] text-slate-400">
+              <label htmlFor="PromoVoucherPicker" className="text-[11px] text-gray-500">
                 Chọn mã đang có:
               </label>
               <select
@@ -823,6 +825,7 @@ export const PromotionForm = ({
           >
             <DateTimeInput
               id="InlineVoucherExpiresAt"
+              theme="light"
               disabled={submitting}
               value={voucher.ExpiresAt}
               onChange={(e) => setVoucher((v) => ({ ...v, ExpiresAt: e.target.value }))}
@@ -832,25 +835,25 @@ export const PromotionForm = ({
           </FormField>
         </div>
 
-        <label className="inline-flex items-center gap-2.5 rounded-xl border border-white/10 bg-surface px-3.5 py-2 text-xs sm:text-sm text-slate-200 cursor-pointer">
+        <label className="inline-flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs sm:text-sm text-gray-700 cursor-pointer">
           <input
             type="checkbox"
             disabled={submitting}
             checked={voucher.IsActive}
             onChange={(e) => setVoucher((v) => ({ ...v, IsActive: e.target.checked }))}
-            className="size-4 accent-primary"
+            className="size-4 accent-[#005198]"
           />
           <span>Kích hoạt mã voucher</span>
         </label>
       </section>
 
       {/* ==================== XEM TRƯỚC CHƯƠNG TRÌNH ==================== */}
-      <section className="rounded-2xl border border-white/10 bg-surface/70 p-4 space-y-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+      <section className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
           Xem trước chương trình
         </h3>
-        <p className="text-xs text-slate-300">
-          <strong className="text-white">{promo.Name.trim() || 'Chưa nhập tên chương trình'}</strong>
+        <p className="text-xs text-gray-700">
+          <strong className="text-gray-900">{promo.Name.trim() || 'Chưa nhập tên chương trình'}</strong>
           {promo.StartDate && promo.EndDate
             ? `, ${formatDateVN(promo.StartDate)} – ${formatDateVN(promo.EndDate)}`
             : ''}
@@ -858,7 +861,7 @@ export const PromotionForm = ({
           {promo.IsStackable ? ' (có cộng dồn với chương trình khác)' : ' (không cộng dồn)'}.
         </p>
         {rules.length > 0 && (
-          <ul className="list-disc pl-5 text-xs text-emerald-300 space-y-1">
+          <ul className="list-disc pl-5 text-xs text-emerald-700 space-y-1">
             {rules.map((r) => (
               <li key={r._key}>{formatRulePreviewLine(r)}</li>
             ))}

@@ -82,14 +82,14 @@ export const PromotionDetailPanel = ({
 }) => {
   if (!promotion) {
     return (
-      <div className="flex h-full min-h-[440px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-surface-low/60 p-8 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-active/15 text-active">
+      <div className="flex h-full min-h-[440px] flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center shadow-sm">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#005198]/10 text-[#005198]">
           <MousePointerClick className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h3 className="font-headline text-base font-bold text-white">
+        <h3 className="font-headline text-base font-bold text-gray-900">
           Chưa chọn chương trình khuyến mãi
         </h3>
-        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-400">
+        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-gray-500">
           Chọn một chương trình khuyến mãi ở danh sách bên trái để xem thông tin chi tiết, chính sách cộng dồn, voucher và danh sách điều kiện giảm giá (Rules).
         </p>
       </div>
@@ -100,9 +100,9 @@ export const PromotionDetailPanel = ({
   const vouchers = Array.isArray(promotion.Vouchers) ? promotion.Vouchers : [];
 
   return (
-    <div className="space-y-4 rounded-2xl border border-white/10 bg-surface-low p-5">
+    <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       {promotion.BannerUrl && (
-        <div className="relative h-36 w-full overflow-hidden rounded-xl border border-white/10 bg-surface">
+        <div className="relative h-36 w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
           <img
             src={resolveMediaUrl(promotion.BannerUrl)}
             alt={promotion.Name}
@@ -112,18 +112,18 @@ export const PromotionDetailPanel = ({
       )}
 
       {/* Header: Name + Status + Quick Actions */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-active/15 text-active">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#005198]/10 text-[#005198]">
               <Tag className="h-4 w-4" aria-hidden="true" />
             </span>
-            <h3 className="font-headline text-base font-bold text-white break-words">
+            <h3 className="font-headline text-base font-bold text-gray-900 break-words">
               {promotion.Name}
             </h3>
             <StatusBadge status={promotion.Status} />
           </div>
-          <p className="text-xs text-slate-400 pl-10">
+          <p className="text-xs text-gray-500 pl-10">
             {promotion.Description || 'Không có mô tả chi tiết cho chương trình này.'}
           </p>
         </div>
@@ -134,7 +134,7 @@ export const PromotionDetailPanel = ({
               type="button"
               onClick={() => onEditPromo?.(promotion)}
               title="Chỉnh sửa chương trình"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-surface-container px-2.5 text-xs font-semibold text-sky-300 hover:bg-surface-high transition-colors cursor-pointer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-[#005198] hover:bg-[#005198]/10 hover:border-[#005198]/30 transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
               <span>Sửa</span>
@@ -144,8 +144,10 @@ export const PromotionDetailPanel = ({
                 type="button"
                 onClick={() => onTogglePromo?.(promotion)}
                 title={promotion.IsActive ? 'Tạm ngưng' : 'Kích hoạt'}
-                className={`inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-surface-container px-2.5 text-xs font-semibold hover:bg-surface-high transition-colors cursor-pointer ${
-                  promotion.IsActive ? 'text-amber-300' : 'text-emerald-300'
+                className={`inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  promotion.IsActive
+                    ? 'text-amber-700 hover:bg-amber-50 hover:border-amber-200'
+                    : 'text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200'
                 }`}
               >
                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
@@ -158,7 +160,7 @@ export const PromotionDetailPanel = ({
               type="button"
               onClick={() => onDeletePromo?.(promotion)}
               title="Xóa chương trình"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30 text-red-300 hover:bg-red-900/40 transition-colors cursor-pointer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200/70 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
             </button>
@@ -168,51 +170,51 @@ export const PromotionDetailPanel = ({
 
       {/* Section 1: Program Summary Grid */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-white/10 bg-surface p-3 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <CalendarRange className="h-3.5 w-3.5 text-active" aria-hidden="true" />
+        <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-500">
+            <CalendarRange className="h-3.5 w-3.5 text-[#005198]" aria-hidden="true" />
             Thời gian áp dụng
           </div>
-          <p className="text-xs font-semibold text-white tabular-nums">
+          <p className="text-xs font-semibold text-gray-900 tabular-nums">
             {formatDateVN(promotion.StartDate)} → {formatDateVN(promotion.EndDate)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-surface p-3 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <Layers className="h-3.5 w-3.5 text-active" aria-hidden="true" />
+        <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-500">
+            <Layers className="h-3.5 w-3.5 text-[#005198]" aria-hidden="true" />
             Chính sách cộng dồn
           </div>
-          <p className={`text-xs font-semibold ${promotion.IsStackable ? 'text-emerald-400' : 'text-slate-200'}`}>
+          <p className={`text-xs font-semibold ${promotion.IsStackable ? 'text-emerald-700' : 'text-gray-700'}`}>
             {promotion.IsStackable ? 'Cho phép cộng dồn' : 'Không cộng dồn'}
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-surface p-3 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <Ticket className="h-3.5 w-3.5 text-active" aria-hidden="true" />
+        <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-500">
+            <Ticket className="h-3.5 w-3.5 text-[#005198]" aria-hidden="true" />
             Voucher phát hành
           </div>
-          <p className="text-xs font-semibold text-white">
-            <span className="text-secondary">{promotion.VoucherCount} mã</span>
-            <span className="text-slate-400"> · {promotion.TotalUsedCount} lượt đã dùng</span>
+          <p className="text-xs font-semibold text-gray-900">
+            <span className="text-[#005198]">{promotion.VoucherCount} mã</span>
+            <span className="text-gray-500"> · {promotion.TotalUsedCount} lượt đã dùng</span>
           </p>
         </div>
       </div>
 
       {vouchers.length > 0 && (
-        <div className="rounded-xl border border-white/10 bg-surface p-3 space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
             Mã Voucher thuộc chương trình ({vouchers.length})
           </p>
           <div className="flex flex-wrap gap-1.5">
             {vouchers.map((v) => (
               <span
                 key={v.voucherId}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-secondary/35 bg-amber-500/10 px-2 py-1 text-[11px] font-mono font-semibold text-secondary"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/70 bg-amber-50 px-2 py-1 text-[11px] font-mono font-semibold text-amber-700"
               >
                 <span>{v.code}</span>
-                <span className="text-[10px] font-sans text-slate-300">
+                <span className="text-[10px] font-sans text-gray-500">
                   ({v.usedCount}/{v.maxUses})
                 </span>
               </span>
@@ -222,17 +224,17 @@ export const PromotionDetailPanel = ({
       )}
 
       {/* Section 2: Promotion Rules */}
-      <div className="space-y-3 border-t border-white/10 pt-4">
+      <div className="space-y-3 border-t border-gray-100 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
-            <Percent className="h-3.5 w-3.5 text-active" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-700">
+            <Percent className="h-3.5 w-3.5 text-[#005198]" aria-hidden="true" />
             <span>Danh sách điều kiện giảm giá ({rules.length})</span>
           </div>
           {canManage && !ruleFormOpen && (
             <button
               type="button"
               onClick={onOpenAddRule}
-              className="inline-flex items-center gap-1 rounded-lg border border-active/40 bg-active/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-active/25 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#005198]/30 bg-[#005198]/10 px-3 py-1.5 text-xs font-semibold text-[#005198] hover:bg-[#005198]/15 transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thêm điều kiện</span>
@@ -245,16 +247,16 @@ export const PromotionDetailPanel = ({
           <form
             onSubmit={onSubmitRule}
             noValidate
-            className="space-y-3 rounded-xl border border-active/40 bg-surface p-4"
+            className="space-y-3 rounded-xl border border-[#005198]/30 bg-gray-50/70 p-4"
           >
             <div className="flex items-center justify-between">
-              <p className="text-xs font-bold uppercase tracking-wider text-white">
+              <p className="text-xs font-bold uppercase tracking-wider text-gray-900">
                 {editingRule ? `Chỉnh sửa điều kiện #${editingRule.ruleId}` : 'Thêm điều kiện mới'}
               </p>
               <button
                 type="button"
                 onClick={onCancelRuleForm}
-                className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                className="text-xs text-gray-500 hover:text-gray-900 cursor-pointer"
               >
                 Đóng biểu mẫu
               </button>
@@ -396,13 +398,13 @@ export const PromotionDetailPanel = ({
               <button
                 type="button"
                 onClick={onCancelRuleForm}
-                className="rounded-xl border border-white/15 bg-surface-container px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-surface-high cursor-pointer"
+                className="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+                className="rounded-xl bg-[#005198] px-4 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
               >
                 {editingRule ? 'Cập nhật điều kiện' : 'Lưu điều kiện'}
               </button>
@@ -412,12 +414,12 @@ export const PromotionDetailPanel = ({
 
         {/* Rules Cards */}
         {rules.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/15 bg-surface/60 p-6 text-center">
-            <Percent className="mx-auto mb-2 h-7 w-7 text-slate-500" aria-hidden="true" />
-            <p className="text-xs font-semibold text-slate-200">
+          <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-6 text-center">
+            <Percent className="mx-auto mb-2 h-7 w-7 text-gray-400" aria-hidden="true" />
+            <p className="text-xs font-semibold text-gray-900">
               Chương trình chưa có điều kiện giảm giá nào
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-1 text-[11px] text-gray-500">
               Thêm ít nhất một Promotion Rule để chương trình hoặc voucher đi kèm có thể áp dụng khi đặt vé.
             </p>
           </div>
@@ -426,31 +428,31 @@ export const PromotionDetailPanel = ({
             {rules.map((rule, idx) => (
               <div
                 key={rule.ruleId}
-                className="rounded-xl border border-white/10 bg-surface p-4 space-y-3 transition-colors hover:border-white/20"
+                className="rounded-xl border border-gray-200 bg-white p-4 space-y-3 transition-colors hover:border-gray-300"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
+                      <span className="rounded-md border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
                         Rule #{idx + 1}
                       </span>
-                      <span className="font-headline text-sm font-bold text-white">
+                      <span className="font-headline text-sm font-bold text-gray-900">
                         {formatDiscountHeadline(rule)}
                       </span>
                       <StatusBadge status={promotion.Status} size="xs" />
                     </div>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-gray-500">
                       Loại giảm giá: {DISCOUNT_TYPE_LABELS[rule.discountType] || rule.discountType}
                     </p>
                   </div>
 
                   <PermissionGate allowedRoles={['ADMIN']}>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => onStartEditRule?.(rule)}
                         title="Sửa điều kiện"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-surface-container text-sky-300 hover:bg-surface-high cursor-pointer"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
                       </button>
@@ -458,7 +460,7 @@ export const PromotionDetailPanel = ({
                         type="button"
                         onClick={() => onDeleteRule?.(rule)}
                         title="Xóa điều kiện"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-500/25 bg-red-950/30 text-red-300 hover:bg-red-900/40 cursor-pointer"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">delete</span>
                       </button>
@@ -466,42 +468,42 @@ export const PromotionDetailPanel = ({
                   </PermissionGate>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 border-t border-white/5 pt-2.5 text-xs sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 border-t border-gray-100 pt-2.5 text-xs sm:grid-cols-3">
                   <div>
-                    <span className="block text-[11px] text-slate-400">Giảm tối đa</span>
-                    <span className="font-medium text-slate-200">
+                    <span className="block text-[11px] text-gray-500">Giảm tối đa</span>
+                    <span className="font-medium text-gray-900">
                       {rule.maxDiscount != null ? formatCurrencyVND(rule.maxDiscount) : 'Không giới hạn'}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] text-slate-400">Số vé tối thiểu</span>
-                    <span className="font-medium text-slate-200">
+                    <span className="block text-[11px] text-gray-500">Số vé tối thiểu</span>
+                    <span className="font-medium text-gray-900">
                       {rule.minTickets != null ? `≥ ${rule.minTickets} vé` : 'Không yêu cầu'}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] text-slate-400">Đơn tối thiểu</span>
-                    <span className="font-medium text-slate-200">
+                    <span className="block text-[11px] text-gray-500">Đơn tối thiểu</span>
+                    <span className="font-medium text-gray-900">
                       {rule.minOrderAmount != null ? formatCurrencyVND(rule.minOrderAmount) : 'Không yêu cầu'}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] text-slate-400">Thứ áp dụng</span>
-                    <span className="font-medium text-slate-200">
+                    <span className="block text-[11px] text-gray-500">Thứ áp dụng</span>
+                    <span className="font-medium text-gray-900">
                       {formatDayOfWeek(rule.dayOfWeek)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] text-slate-400">Khung giờ</span>
-                    <span className="font-medium text-slate-200 tabular-nums">
+                    <span className="block text-[11px] text-gray-500">Khung giờ</span>
+                    <span className="font-medium text-gray-900 tabular-nums">
                       {rule.startTime && rule.endTime
                         ? `${String(rule.startTime).slice(0, 5)} – ${String(rule.endTime).slice(0, 5)}`
                         : 'Cả ngày'}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] text-slate-400">Hiệu lực</span>
-                    <span className="font-medium text-slate-200 tabular-nums">
+                    <span className="block text-[11px] text-gray-500">Hiệu lực</span>
+                    <span className="font-medium text-gray-900 tabular-nums">
                       {formatDateVN(promotion.StartDate)} – {formatDateVN(promotion.EndDate)}
                     </span>
                   </div>

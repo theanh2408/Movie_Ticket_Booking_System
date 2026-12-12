@@ -29,23 +29,23 @@ import {
 const CAMERA_STATUS_META = {
   initializing: {
     label: 'Đang khởi tạo...',
-    dotClass: 'bg-amber-400 animate-pulse',
-    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+    dotClass: 'bg-amber-500 animate-pulse',
+    badgeClass: 'border-amber-200/70 bg-amber-50 text-amber-700',
   },
   ready: {
     label: 'Sẵn sàng',
-    dotClass: 'bg-slate-400',
-    badgeClass: 'border-slate-700 bg-slate-800/80 text-slate-200',
+    dotClass: 'bg-gray-400',
+    badgeClass: 'border-gray-200 bg-gray-50 text-gray-600',
   },
   scanning: {
     label: 'Đang quét...',
-    dotClass: 'bg-emerald-400 animate-pulse',
-    badgeClass: 'border-emerald-500/40 bg-emerald-600/15 text-emerald-300',
+    dotClass: 'bg-emerald-500 animate-pulse',
+    badgeClass: 'border-emerald-200/70 bg-emerald-50 text-emerald-700',
   },
   error: {
     label: 'Lỗi camera',
-    dotClass: 'bg-[#DC2626]',
-    badgeClass: 'border-[#DC2626]/50 bg-[#DC2626]/15 text-red-200',
+    dotClass: 'bg-rose-600',
+    badgeClass: 'border-rose-200/70 bg-rose-50 text-rose-700',
   },
 };
 
@@ -280,19 +280,19 @@ export const QrCheckInTab = ({
         {/* LEFT COLUMN: QR SCANNER & MANUAL TOKEN */}
         <section
           aria-label="Khu vực quét mã QR"
-          className="lg:col-span-6 rounded-2xl border border-slate-800 bg-[#131826] p-4 sm:p-5 space-y-4 shadow-sm"
+          className="lg:col-span-6 rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 space-y-4 shadow-sm"
         >
           {/* Header + Camera Status */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/90">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 text-[#3B82F6]">
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#005198]/10 border border-[#005198]/25 text-[#005198]">
                 <QrCode className="size-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h2 className="font-headline text-sm sm:text-base font-bold text-white leading-tight">
+                <h2 className="font-headline text-sm sm:text-base font-bold text-gray-900 leading-tight">
                   Quét &amp; Xác thực BookingQR
                 </h2>
-                <p className="text-xs text-slate-300 mt-0.5">
+                <p className="text-xs text-gray-500 mt-0.5">
                   Quét mã QR từ điện thoại hoặc email của khách hàng bằng camera quầy vé
                 </p>
               </div>
@@ -316,10 +316,10 @@ export const QrCheckInTab = ({
                   type="button"
                   onClick={handleToggleCamera}
                   className={cn(
-                    'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 admin-focus-ring',
+                    'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all cursor-pointer shrink-0 admin-focus-ring',
                     isCameraBusy
-                      ? 'border border-[#DC2626]/60 bg-[#DC2626]/15 text-red-200 hover:bg-[#DC2626]/25'
-                      : 'bg-[#3B82F6] text-white shadow-[0_0_14px_rgba(59,130,246,0.35)] hover:bg-blue-500'
+                      ? 'bg-red-600 text-white hover:bg-red-700'
+                      : 'bg-[#005198] text-white hover:bg-[#337ABF]'
                   )}
                 >
                   {isCameraBusy ? (
@@ -340,7 +340,7 @@ export const QrCheckInTab = ({
                   value={selectedDeviceId}
                   onChange={(e) => handleDeviceChange(e.target.value)}
                   disabled={devices.length === 0 || cameraState === 'initializing'}
-                  className="flex-1 min-w-0 rounded-xl border border-slate-800 bg-[#0B0E17] px-3 py-2 text-xs text-slate-100 focus:border-[#3B82F6] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]/40 disabled:opacity-50"
+                  className="flex-1 min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 hover:border-gray-300 focus:border-[#005198] focus:outline-none focus:ring-2 focus:ring-[#005198]/15 disabled:bg-gray-50 disabled:text-gray-400"
                 >
                   {devices.length === 0 ? (
                     <option value="">Không có thiết bị camera</option>
@@ -355,7 +355,14 @@ export const QrCheckInTab = ({
               </div>
 
               {/* Camera Viewfinder */}
-              <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-[#0B0E17] aspect-[4/3] flex items-center justify-center">
+              <div
+                className={cn(
+                  'relative overflow-hidden rounded-2xl border aspect-[4/3] flex items-center justify-center',
+                  cameraState === 'scanning'
+                    ? 'border-gray-200 bg-black'
+                    : 'border-gray-200 bg-gray-50/70'
+                )}
+              >
                 <video
                   ref={videoRef}
                   playsInline
@@ -371,13 +378,13 @@ export const QrCheckInTab = ({
                 {cameraState === 'scanning' && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
                     <div className="relative size-48 sm:size-56">
-                      <span className="absolute left-0 top-0 size-7 rounded-tl-xl border-l-4 border-t-4 border-[#3B82F6]" />
-                      <span className="absolute right-0 top-0 size-7 rounded-tr-xl border-r-4 border-t-4 border-[#3B82F6]" />
-                      <span className="absolute bottom-0 left-0 size-7 rounded-bl-xl border-b-4 border-l-4 border-[#3B82F6]" />
-                      <span className="absolute bottom-0 right-0 size-7 rounded-br-xl border-b-4 border-r-4 border-[#3B82F6]" />
-                      <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-gradient-to-r from-transparent via-[#3B82F6] to-transparent shadow-[0_0_12px_rgba(59,130,246,0.9)] animate-pulse" />
+                      <span className="absolute left-0 top-0 size-7 rounded-tl-xl border-l-4 border-t-4 border-[#005198]" />
+                      <span className="absolute right-0 top-0 size-7 rounded-tr-xl border-r-4 border-t-4 border-[#005198]" />
+                      <span className="absolute bottom-0 left-0 size-7 rounded-bl-xl border-b-4 border-l-4 border-[#005198]" />
+                      <span className="absolute bottom-0 right-0 size-7 rounded-br-xl border-b-4 border-r-4 border-[#005198]" />
+                      <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-gradient-to-r from-transparent via-sky-400 to-transparent animate-pulse" />
                     </div>
-                    <span className="absolute bottom-3 rounded-full bg-black/70 px-3 py-1 text-[11px] font-medium text-slate-200 border border-white/10">
+                    <span className="absolute bottom-3 rounded-full bg-gray-900/80 px-3 py-1 text-[11px] font-medium text-white">
                       {qrScanning ? 'Đang kiểm tra mã QR...' : 'Đưa mã QR của khách vào giữa khung'}
                     </span>
                   </div>
@@ -386,8 +393,8 @@ export const QrCheckInTab = ({
                 {/* Initializing State */}
                 {cameraState === 'initializing' && (
                   <div className="px-6 text-center space-y-2.5">
-                    <Loader2 className="size-8 animate-spin text-[#3B82F6] mx-auto" aria-hidden="true" />
-                    <p className="text-xs font-semibold text-slate-200">
+                    <Loader2 className="size-8 animate-spin text-[#005198] mx-auto" aria-hidden="true" />
+                    <p className="text-xs font-semibold text-gray-700">
                       Đang khởi tạo camera...
                     </p>
                   </div>
@@ -396,15 +403,15 @@ export const QrCheckInTab = ({
                 {/* Ready State */}
                 {cameraState === 'ready' && (
                   <div className="px-6 text-center space-y-2.5">
-                    <div className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl border border-slate-800 bg-[#131826] text-slate-300">
-                      <ScanLine className="size-6 text-[#3B82F6]" aria-hidden="true" />
+                    <div className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-[#005198] shadow-sm">
+                      <ScanLine className="size-6" aria-hidden="true" />
                     </div>
                     <div className="space-y-1">
-                      <p className="text-xs font-semibold text-slate-200">
+                      <p className="text-xs font-semibold text-gray-900">
                         Camera đang ở chế độ chờ
                       </p>
-                      <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                        Nhấn <strong className="text-slate-200">Bật Camera</strong> ở trên để quét mã QR từ điện thoại hoặc email của khách hàng.
+                      <p className="text-[11px] text-gray-500 max-w-xs mx-auto">
+                        Nhấn <strong className="text-gray-900">Bật Camera</strong> ở trên để quét mã QR từ điện thoại hoặc email của khách hàng.
                       </p>
                     </div>
                   </div>
@@ -413,19 +420,19 @@ export const QrCheckInTab = ({
                 {/* Error State */}
                 {cameraState === 'error' && (
                   <div className="px-6 text-center space-y-3">
-                    <div className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl border border-[#DC2626]/45 bg-[#DC2626]/15 text-red-300">
+                    <div className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl border border-rose-200/70 bg-rose-50 text-rose-700">
                       <AlertCircle className="size-6" aria-hidden="true" />
                     </div>
                     <div className="space-y-1">
-                      <p className="text-xs font-bold text-red-200">Không thể dùng Camera</p>
-                      <p className="text-[11px] text-slate-300 max-w-sm mx-auto leading-relaxed">
+                      <p className="text-xs font-bold text-rose-700">Không thể dùng Camera</p>
+                      <p className="text-[11px] text-gray-600 max-w-sm mx-auto leading-relaxed">
                         {cameraError}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => startCamera()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#005198] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] transition-colors cursor-pointer"
                     >
                       <RotateCcw className="size-3.5" aria-hidden="true" />
                       <span>Thử bật lại Camera</span>
@@ -439,18 +446,18 @@ export const QrCheckInTab = ({
         {/* RIGHT COLUMN: VALIDATION RESULT & PRINT ACTIONS */}
         <section
           aria-label="Kết quả xác thực và thao tác in vé"
-          className="lg:col-span-6 rounded-2xl border border-slate-800 bg-[#131826] p-4 sm:p-5 space-y-4 shadow-sm"
+          className="lg:col-span-6 rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 space-y-4 shadow-sm"
         >
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/90">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-gray-100">
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400">
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700">
                 <Ticket className="size-4" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="font-headline text-sm sm:text-base font-bold text-white leading-tight">
+                <h2 className="font-headline text-sm sm:text-base font-bold text-gray-900 leading-tight">
                   Kết quả xác thực &amp; In vé
                 </h2>
-                <p className="text-xs text-slate-300 mt-0.5">
+                <p className="text-xs text-gray-500 mt-0.5">
                   Kiểm tra thông tin đơn đặt vé trước khi xuất vé vật lý
                 </p>
               </div>
@@ -460,7 +467,7 @@ export const QrCheckInTab = ({
               <button
                 type="button"
                 onClick={onResetQr}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0B0E17] px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-slate-500 hover:text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
               >
                 <RotateCcw className="size-3" aria-hidden="true" />
                 <span>Quét mới</span>
@@ -470,25 +477,25 @@ export const QrCheckInTab = ({
 
           {!qrResult ? (
             /* Empty State */
-            <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0B0E17] px-5 py-10 text-center space-y-4">
-              <div className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl border border-slate-800 bg-[#131826] text-slate-300">
-                <QrCode className="size-7 text-[#3B82F6]" aria-hidden="true" />
+            <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 px-5 py-10 text-center space-y-4">
+              <div className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl border border-gray-200 bg-white text-[#005198] shadow-sm">
+                <QrCode className="size-7" aria-hidden="true" />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-bold text-white">Chưa có dữ liệu xác thực</p>
-                <p className="text-xs text-slate-300 max-w-sm mx-auto">
+                <p className="text-sm font-bold text-gray-900">Chưa có dữ liệu xác thực</p>
+                <p className="text-xs text-gray-500 max-w-sm mx-auto">
                   Bật camera ở khung bên trái và đưa mã BookingQR của khách hàng vào khung quét để kiểm tra vé.
                 </p>
               </div>
-              <div className="mx-auto max-w-sm rounded-xl border border-slate-800 bg-[#131826] p-3 text-left text-[11px] text-slate-300 space-y-1.5">
+              <div className="mx-auto max-w-sm rounded-xl border border-gray-200 bg-white p-3 text-left text-[11px] text-gray-600 space-y-1.5">
                 <p>
-                  <strong className="text-[#3B82F6]">1.</strong> Quét QR khách hàng xuất trình tại quầy
+                  <strong className="text-[#005198]">1.</strong> Quét QR khách hàng xuất trình tại quầy
                 </p>
                 <p>
-                  <strong className="text-[#3B82F6]">2.</strong> Đối chiếu phim, suất chiếu và danh sách ghế
+                  <strong className="text-[#005198]">2.</strong> Đối chiếu phim, suất chiếu và danh sách ghế
                 </p>
                 <p>
-                  <strong className="text-[#3B82F6]">3.</strong> Xác nhận in vé vật lý (hệ thống tự thu hồi QR để tránh in trùng)
+                  <strong className="text-[#005198]">3.</strong> Xác nhận in vé vật lý (hệ thống tự thu hồi QR để tránh in trùng)
                 </p>
               </div>
             </div>
@@ -500,19 +507,19 @@ export const QrCheckInTab = ({
                 className={cn(
                   'rounded-2xl border p-3.5 text-xs flex items-start gap-2.5',
                   !qrResult.ok
-                    ? 'border-[#DC2626]/55 bg-[#DC2626]/15 text-red-100'
+                    ? 'border-rose-200/70 bg-rose-50 text-rose-700'
                     : isRevoked
-                    ? 'border-amber-500/45 bg-amber-500/10 text-amber-100'
-                    : 'border-emerald-500/45 bg-emerald-600/15 text-emerald-100'
+                    ? 'border-amber-200/70 bg-amber-50 text-amber-700'
+                    : 'border-emerald-200/70 bg-emerald-50 text-emerald-700'
                 )}
               >
                 {!qrResult.ok ? (
-                  <AlertCircle className="size-5 shrink-0 text-red-400 mt-0.5" aria-hidden="true" />
+                  <AlertCircle className="size-5 shrink-0 text-rose-600 mt-0.5" aria-hidden="true" />
                 ) : (
                   <CheckCircle2
                     className={cn(
                       'size-5 shrink-0 mt-0.5',
-                      isRevoked ? 'text-amber-400' : 'text-emerald-400'
+                      isRevoked ? 'text-amber-600' : 'text-emerald-600'
                     )}
                     aria-hidden="true"
                   />
@@ -525,17 +532,17 @@ export const QrCheckInTab = ({
                       ? 'Vé đã được in & QR đã thu hồi'
                       : 'QR Hợp lệ · Đủ điều kiện in vé'}
                   </p>
-                  <p className="mt-0.5 text-xs opacity-95">{qrResult.message}</p>
+                  <p className="mt-0.5 text-xs opacity-90">{qrResult.message}</p>
                 </div>
               </div>
 
               {/* Booking & Ticket Details */}
               {booking && (
-                <div className="rounded-2xl border border-slate-800 bg-[#0B0E17] p-4 space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800/90">
+                <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-gray-200">
                     <div>
-                      <span className="text-slate-400">Mã đơn đặt vé: </span>
-                      <strong className="font-mono text-sm text-white">
+                      <span className="text-gray-500">Mã đơn đặt vé: </span>
+                      <strong className="font-mono text-sm text-gray-900">
                         {formatBookingCode(booking.BookingID)}
                       </strong>
                     </div>
@@ -544,24 +551,24 @@ export const QrCheckInTab = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div className="flex items-start gap-2">
-                      <Film className="size-3.5 text-[#3B82F6] mt-0.5 shrink-0" aria-hidden="true" />
+                      <Film className="size-3.5 text-[#005198] mt-0.5 shrink-0" aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-slate-400">Phim</p>
-                        <p className="font-semibold text-white truncate">
+                        <p className="text-[11px] text-gray-500">Phim</p>
+                        <p className="font-semibold text-gray-900 truncate">
                           {movieInfo?.Title || '—'}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-start gap-2">
-                      <User className="size-3.5 text-[#3B82F6] mt-0.5 shrink-0" aria-hidden="true" />
+                      <User className="size-3.5 text-[#005198] mt-0.5 shrink-0" aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-slate-400">Khách hàng</p>
-                        <p className="font-semibold text-white truncate">
+                        <p className="text-[11px] text-gray-500">Khách hàng</p>
+                        <p className="font-semibold text-gray-900 truncate">
                           {customerInfo?.FullName || 'Khách hàng'}
                         </p>
                         {(customerInfo?.Phone || customerInfo?.Email) && (
-                          <p className="text-[11px] text-slate-400 truncate">
+                          <p className="text-[11px] text-gray-500 truncate">
                             {[customerInfo?.Phone, customerInfo?.Email].filter(Boolean).join(' · ')}
                           </p>
                         )}
@@ -569,15 +576,15 @@ export const QrCheckInTab = ({
                     </div>
 
                     <div className="flex items-start gap-2">
-                      <Calendar className="size-3.5 text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
+                      <Calendar className="size-3.5 text-amber-600 mt-0.5 shrink-0" aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-slate-400">Suất chiếu</p>
-                        <p className="font-semibold text-slate-200 inline-flex flex-wrap items-center gap-1.5">
+                        <p className="text-[11px] text-gray-500">Suất chiếu</p>
+                        <p className="font-semibold text-gray-700 inline-flex flex-wrap items-center gap-1.5">
                           <span>{showtimeInfo?.Date ? formatDateVN(showtimeInfo.Date) : '—'}</span>
                           {showtimeInfo?.Start_hour && (
                             <>
-                              <span className="text-slate-500">·</span>
-                              <span className="inline-flex items-center gap-1 text-amber-400">
+                              <span className="text-gray-500">·</span>
+                              <span className="inline-flex items-center gap-1 text-[#005198]">
                                 <Clock className="size-3" aria-hidden="true" />
                                 {formatTimeShort(showtimeInfo.Start_hour)}
                               </span>
@@ -585,7 +592,7 @@ export const QrCheckInTab = ({
                           )}
                         </p>
                         {(showtimeInfo?.RoomName || showtimeInfo?.CinemaName) && (
-                          <p className="text-[11px] text-slate-400 truncate">
+                          <p className="text-[11px] text-gray-500 truncate">
                             {[showtimeInfo?.RoomName, showtimeInfo?.CinemaName].filter(Boolean).join(' · ')}
                           </p>
                         )}
@@ -593,10 +600,10 @@ export const QrCheckInTab = ({
                     </div>
 
                     <div className="flex items-start gap-2">
-                      <Ticket className="size-3.5 text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
+                      <Ticket className="size-3.5 text-[#005198] mt-0.5 shrink-0" aria-hidden="true" />
                       <div>
-                        <p className="text-[11px] text-slate-400">Tổng tiền đơn</p>
-                        <p className="font-headline text-sm font-extrabold text-amber-400">
+                        <p className="text-[11px] text-gray-500">Tổng tiền đơn</p>
+                        <p className="font-headline text-sm font-extrabold text-[#005198]">
                           {formatCurrencyVND(booking.TotalAmount)}
                         </p>
                       </div>
@@ -605,19 +612,19 @@ export const QrCheckInTab = ({
 
                   {/* Tickets List */}
                   {tickets.length > 0 && (
-                    <div className="pt-2.5 border-t border-slate-800/90 space-y-2">
-                      <p className="text-[11px] font-semibold text-slate-300">
+                    <div className="pt-2.5 border-t border-gray-200 space-y-2">
+                      <p className="text-[11px] font-semibold text-gray-600">
                         Danh sách vé ({tickets.length} ghế):
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {tickets.map((t, idx) => (
                           <span
                             key={t.TicketID ?? idx}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#131826] px-2.5 py-1 text-xs font-bold text-white"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-bold text-gray-900"
                           >
                             <span>{t.seatLabel || '—'}</span>
                             {t.Status && (
-                              <span className="text-[10px] font-medium text-slate-300">
+                              <span className="text-[10px] font-medium text-gray-500">
                                 ({t.Status})
                               </span>
                             )}
@@ -636,14 +643,14 @@ export const QrCheckInTab = ({
                   className={cn(
                     'rounded-xl border p-3 text-xs flex items-start gap-2',
                     qrPrintStatus.ok
-                      ? 'border-emerald-500/45 bg-emerald-600/15 text-emerald-100'
-                      : 'border-[#DC2626]/55 bg-[#DC2626]/15 text-red-100'
+                      ? 'border-emerald-200/70 bg-emerald-50 text-emerald-700'
+                      : 'border-rose-200/70 bg-rose-50 text-rose-700'
                   )}
                 >
                   {qrPrintStatus.ok ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-emerald-400 mt-0.5" aria-hidden="true" />
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600 mt-0.5" aria-hidden="true" />
                   ) : (
-                    <AlertCircle className="size-4 shrink-0 text-red-400 mt-0.5" aria-hidden="true" />
+                    <AlertCircle className="size-4 shrink-0 text-rose-600 mt-0.5" aria-hidden="true" />
                   )}
                   <span>{qrPrintStatus.message}</span>
                 </div>
@@ -655,7 +662,7 @@ export const QrCheckInTab = ({
                   type="button"
                   disabled={qrPrinting}
                   onClick={() => setConfirmPrintOpen(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-[0_0_18px_rgba(5,150,105,0.3)] hover:bg-emerald-500 transition-colors disabled:opacity-50 cursor-pointer admin-focus-ring"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer admin-focus-ring"
                 >
                   {qrPrinting ? (
                     <>

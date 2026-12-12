@@ -185,6 +185,7 @@ export const BookingsLookupTab = ({
 
         <DateInput
           aria-label="Ngày tạo đơn"
+          theme="light"
           value={bookingDateFilter}
           onChange={(e) => setBookingDateFilter(e.target.value)}
           className={`${adminInputClasses()} w-auto py-1.5 text-xs`}
@@ -196,8 +197,8 @@ export const BookingsLookupTab = ({
           aria-expanded={advancedSearchOpen}
           className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             advancedSearchOpen || advancedBookingFilterCount > 0
-              ? 'border-active bg-active/15 text-blue-300'
-              : 'border-white/10 bg-surface-container text-slate-300 hover:bg-surface-high hover:text-white'
+              ? 'border-[#005198]/30 bg-[#005198]/10 text-[#005198]'
+              : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
           }`}
         >
           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -205,7 +206,7 @@ export const BookingsLookupTab = ({
           </span>
           <span>Tìm kiếm nâng cao</span>
           {advancedBookingFilterCount > 0 && (
-            <span className="inline-flex size-4 items-center justify-center rounded-full bg-active text-[10px] font-bold text-on-active">
+            <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#005198] text-[10px] font-bold text-white">
               {advancedBookingFilterCount}
             </span>
           )}
@@ -213,24 +214,25 @@ export const BookingsLookupTab = ({
       </FilterBar>
 
       {advancedSearchOpen && (
-        <div className="rounded-2xl border border-white/10 bg-surface-low p-4 space-y-3">
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 space-y-3 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[16px] text-blue-400" aria-hidden="true">
+            <p className="text-xs font-bold uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px] text-[#005198]" aria-hidden="true">
                 manage_search
               </span>
               <span>Bộ lọc tìm kiếm nâng cao (Truy vấn trực tiếp máy chủ)</span>
             </p>
             {bookingsLoading && (
-              <span className="text-[11px] text-slate-400">Đang truy vấn dữ liệu...</span>
+              <span className="text-[11px] text-gray-500">Đang truy vấn dữ liệu...</span>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Từ ngày tạo đơn</label>
+              <label className="block text-[11px] font-medium text-gray-500">Từ ngày tạo đơn</label>
               <DateInput
                 aria-label="Từ ngày tạo đơn"
+                theme="light"
                 value={bookingFromDate}
                 onChange={(e) => {
                   setBookingDateFilter('');
@@ -241,9 +243,10 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Đến ngày tạo đơn</label>
+              <label className="block text-[11px] font-medium text-gray-500">Đến ngày tạo đơn</label>
               <DateInput
                 aria-label="Đến ngày tạo đơn"
+                theme="light"
                 value={bookingToDate}
                 onChange={(e) => {
                   setBookingDateFilter('');
@@ -254,7 +257,7 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Phim</label>
+              <label className="block text-[11px] font-medium text-gray-500">Phim</label>
               <select
                 aria-label="Lọc theo phim"
                 value={bookingMovieFilter}
@@ -271,7 +274,7 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Tổng tiền từ (VNĐ)</label>
+              <label className="block text-[11px] font-medium text-gray-500">Tổng tiền từ (VNĐ)</label>
               <input
                 type="number"
                 min={0}
@@ -284,7 +287,7 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Tổng tiền đến (VNĐ)</label>
+              <label className="block text-[11px] font-medium text-gray-500">Tổng tiền đến (VNĐ)</label>
               <input
                 type="number"
                 min={0}
@@ -297,7 +300,7 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Phương thức thanh toán</label>
+              <label className="block text-[11px] font-medium text-gray-500">Phương thức thanh toán</label>
               <select
                 aria-label="Lọc phương thức thanh toán"
                 value={bookingPaymentMethodFilter}
@@ -314,7 +317,7 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Kênh bán</label>
+              <label className="block text-[11px] font-medium text-gray-500">Kênh bán</label>
               <select
                 aria-label="Lọc theo kênh bán"
                 value={bookingChannelFilter}
@@ -328,7 +331,7 @@ export const BookingsLookupTab = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-slate-400">Áp dụng Voucher</label>
+              <label className="block text-[11px] font-medium text-gray-500">Áp dụng Voucher</label>
               <select
                 aria-label="Lọc theo trạng thái dùng voucher"
                 value={bookingVoucherFilter}
@@ -354,12 +357,12 @@ export const BookingsLookupTab = ({
             label: 'Mã đơn & Kênh',
             render: (row) => (
               <div>
-                <p className="font-mono font-bold text-white">{row.bookingCode}</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="font-mono font-bold text-gray-900">{row.bookingCode}</p>
+                <p className="text-[11px] text-gray-500">
                   {row.channel === 'POS' || row.channel === 'COUNTER' ? 'Tại quầy POS' : 'Trực tuyến'} · {formatDateTimeVN(row.CreatedDate)}
                 </p>
                 {row.voucherCode && (
-                  <p className="text-[11px] text-emerald-300 font-mono">
+                  <p className="text-[11px] text-emerald-700 font-mono">
                     Voucher: {row.voucherCode}
                   </p>
                 )}
@@ -371,8 +374,8 @@ export const BookingsLookupTab = ({
             label: 'Khách hàng',
             render: (row) => (
               <div>
-                <p className="font-semibold text-white">{row.customerName}</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="font-semibold text-gray-900">{row.customerName}</p>
+                <p className="text-[11px] text-gray-500">
                   {row.customerPhone}
                   {row.customerEmail !== '—' &&
                     ` · ${isStaff ? maskEmail(row.customerEmail) : row.customerEmail}`}
@@ -385,10 +388,10 @@ export const BookingsLookupTab = ({
             label: 'Phim & Rạp',
             render: (row) => (
               <div className="max-w-[240px]">
-                <p className="font-semibold text-white truncate" title={row.movieTitle}>
+                <p className="font-semibold text-gray-900 truncate" title={row.movieTitle}>
                   {row.movieTitle}
                 </p>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-gray-500 truncate">
                   {row.cinemaName}
                   {row.roomName ? ` · ${row.roomName}` : ''}
                   {row.ticketCount > 0 ? ` · ${row.ticketCount} vé` : ''}
@@ -402,7 +405,7 @@ export const BookingsLookupTab = ({
             align: 'right',
             sortable: true,
             render: (row) => (
-              <span className="font-semibold text-secondary whitespace-nowrap">
+              <span className="font-semibold text-[#005198] whitespace-nowrap">
                 {formatCurrencyVND(row.TotalAmount)}
               </span>
             ),
@@ -421,7 +424,7 @@ export const BookingsLookupTab = ({
                 <button
                   type="button"
                   onClick={() => onOpenBookingDetail(row.BookingID)}
-                  className="rounded-lg border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-surface-high cursor-pointer"
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-[#005198] hover:border-[#005198]/30 transition-colors cursor-pointer"
                 >
                   Chi tiết
                 </button>

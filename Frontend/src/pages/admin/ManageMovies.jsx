@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CircleStop, Eye, Film, Info, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { PermissionGate } from '../../components/admin/PermissionGate';
 import { FilterBar } from '../../components/admin/FilterBar';
@@ -54,17 +55,15 @@ const MOVIE_FIELD_LABELS = {
   GenreIDs: 'Thể loại',
 };
 
-const PosterThumb = ({ src, alt, className = 'h-14 w-10 rounded-lg object-cover border border-white/10 shrink-0' }) => {
+const PosterThumb = ({ src, alt, className = 'h-14 w-10 rounded-lg object-cover border border-gray-200 shrink-0' }) => {
   const cleanSrc = resolveMediaUrl(src);
   if (!cleanSrc) {
     return (
       <div
-        className={`${className} flex items-center justify-center bg-surface-container text-slate-500`}
+        className={`${className} flex items-center justify-center bg-gray-100 text-gray-400`}
         aria-label={alt || 'Chưa có poster'}
       >
-        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-          movie
-        </span>
+        <Film size={16} strokeWidth={1.5} aria-hidden="true" />
       </div>
     );
   }
@@ -439,25 +438,25 @@ export const ManageMovies = () => {
     >
       {/* Top Tabs & Primary CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-surface-low p-1">
+        <div className="inline-flex h-10 items-center gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
           <button
             type="button"
             onClick={() => setActiveTab('movies')}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
+            className={`h-8 rounded-lg px-3 text-xs sm:text-sm transition-colors duration-150 cursor-pointer admin-focus-ring ${
               activeTab === 'movies'
-                ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                : 'text-slate-300 hover:bg-surface-container'
+                ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                : 'text-gray-500 font-normal hover:text-gray-900 hover:bg-gray-50'
             }`}
           >
-            Danh sách Phim ({loading ? '...' : movies.length})
+            Danh sách phim ({loading ? '...' : movies.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('genres')}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer admin-focus-ring ${
+            className={`h-8 rounded-lg px-3 text-xs sm:text-sm transition-colors duration-150 cursor-pointer admin-focus-ring ${
               activeTab === 'genres'
-                ? 'bg-active text-on-active shadow-glow-active hover:bg-active-hover'
-                : 'text-slate-300 hover:bg-surface-container'
+                ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                : 'text-gray-500 font-normal hover:text-gray-900 hover:bg-gray-50'
             }`}
           >
             Thể loại ({genresList.length})
@@ -469,11 +468,9 @@ export const ManageMovies = () => {
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-glow-primary hover:bg-primary-hover transition-all cursor-pointer admin-focus-ring"
+              className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#005198] px-4 text-xs font-semibold text-white hover:bg-[#337ABF] active:scale-[0.98] transition-[background-color,transform] duration-150 cursor-pointer admin-focus-ring"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                add
-              </span>
+              <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
               <span>Thêm phim mới</span>
             </button>
           )}
@@ -481,12 +478,10 @@ export const ManageMovies = () => {
       </div>
 
       {!isAdmin && (
-        <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200 flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-sky-300" aria-hidden="true">
-            visibility
-          </span>
+        <div className="rounded-xl border border-sky-200/70 bg-sky-50 px-4 py-2.5 text-xs text-[#005198] flex items-center gap-2">
+          <Eye size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
           <span>
-            Vai trò của bạn đang xem danh mục Phim ở chế độ <strong>Chỉ đọc (Read-only)</strong>. Chỉ Quản trị viên mới có quyền thêm/sửa/xóa phim.
+            Vai trò của bạn đang xem danh mục phim ở chế độ <strong className="font-semibold text-[#005198]">chỉ đọc</strong>. Chỉ quản trị viên mới có quyền thêm/sửa/xóa phim.
           </span>
         </div>
       )}
@@ -558,14 +553,14 @@ export const ManageMovies = () => {
                   <div className="flex items-center gap-3 min-w-[220px]">
                     <PosterThumb src={row.PosterURL} alt={row.Title} />
                     <div className="min-w-0">
-                      <p className="font-headline font-bold text-white truncate max-w-[220px]">
+                      <p className="text-sm font-semibold text-gray-900 leading-5 truncate max-w-[240px]">
                         {row.Title}
                       </p>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap gap-1">
                         {row.genres.map((g) => (
                           <span
                             key={g.Genre_ID}
-                            className="inline-flex items-center rounded-md border border-white/15 bg-white/8 px-2 py-0.5 text-[11px] font-medium text-slate-200 whitespace-nowrap"
+                            className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-normal leading-4 text-gray-600 whitespace-nowrap"
                           >
                             {g.GenreName}
                           </span>
@@ -579,7 +574,11 @@ export const ManageMovies = () => {
                 key: 'Duration',
                 label: 'Thời lượng',
                 sortable: true,
-                render: (row) => <span className="whitespace-nowrap">{row.Duration} phút</span>,
+                render: (row) => (
+                  <span className="admin-mono text-xs text-gray-700 whitespace-nowrap">
+                    {row.Duration} phút
+                  </span>
+                ),
               },
               {
                 key: 'AgeRating',
@@ -591,7 +590,9 @@ export const ManageMovies = () => {
                 label: 'Khởi chiếu',
                 sortable: true,
                 render: (row) => (
-                  <span className="whitespace-nowrap">{formatDateVN(row.ReleaseDate)}</span>
+                  <span className="admin-mono text-xs text-gray-700 whitespace-nowrap">
+                    {formatDateVN(row.ReleaseDate)}
+                  </span>
                 ),
               },
               {
@@ -604,60 +605,56 @@ export const ManageMovies = () => {
                 label: 'Thao tác',
                 align: 'right',
                 render: (row) => (
-                  <div className="inline-flex items-center justify-end gap-1.5">
+                  <div className="inline-flex items-center justify-end gap-1">
                     <button
                       type="button"
                       onClick={() => setDetailMovie(row)}
                       title="Xem chi tiết phim"
-                      className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-slate-300 hover:text-white cursor-pointer admin-focus-ring"
+                      aria-label={`Xem chi tiết ${row.Title}`}
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        info
-                      </span>
+                      <Info size={16} strokeWidth={1.5} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setTrailerMovie(row)}
-                      title="Xem Trailer"
-                      className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-secondary hover:bg-surface-high cursor-pointer admin-focus-ring"
+                      title="Xem trailer"
+                      aria-label={`Xem trailer ${row.Title}`}
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        play_circle
-                      </span>
+                      <Play size={16} strokeWidth={1.5} aria-hidden="true" />
                     </button>
                     <PermissionGate allowedRoles={['ADMIN']}>
                       <button
                         type="button"
                         onClick={() => openEditModal(row)}
                         title="Chỉnh sửa phim"
-                        className="rounded-lg border border-white/10 bg-surface-container p-1.5 text-sky-300 hover:bg-surface-high cursor-pointer admin-focus-ring"
+                        aria-label={`Chỉnh sửa ${row.Title}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                       >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          edit
-                        </span>
+                        <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
                       </button>
-                      {row.Status !== 'ENDED' && (
+                      {row.Status !== 'ENDED' ? (
                         <button
                           type="button"
                           onClick={() => handleRequestEndMovie(row)}
-                          title="Ngừng chiếu (Ended)"
+                          title="Ngừng chiếu"
                           aria-label={`Ngừng chiếu ${row.Title}`}
-                          className="rounded-lg border border-amber-500/25 bg-amber-950/30 p-1.5 text-amber-300 hover:bg-amber-900/40 cursor-pointer admin-focus-ring"
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-amber-50 hover:text-amber-600 active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                         >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                            stop_circle
-                          </span>
+                          <CircleStop size={16} strokeWidth={1.5} aria-hidden="true" />
                         </button>
+                      ) : (
+                        <span className="size-8 shrink-0" aria-hidden="true" />
                       )}
                       <button
                         type="button"
                         onClick={() => handleRequestDeleteMovie(row)}
-                        title="Xóa / Ngừng chiếu"
-                        className="rounded-lg border border-red-500/25 bg-red-950/30 p-1.5 text-red-300 hover:bg-red-900/40 cursor-pointer admin-focus-ring"
+                        title="Xóa phim"
+                        aria-label={`Xóa ${row.Title}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                       >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          delete
-                        </span>
+                        <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
                       </button>
                     </PermissionGate>
                   </div>
@@ -672,7 +669,7 @@ export const ManageMovies = () => {
           <PermissionGate allowedRoles={['ADMIN']}>
             <form
               onSubmit={handleAddGenre}
-              className="rounded-2xl border border-white/10 bg-surface-low p-4 flex flex-col sm:flex-row sm:items-start gap-3"
+              className="rounded-2xl border border-gray-100 bg-white shadow-sm p-4 flex flex-col sm:flex-row sm:items-start gap-3"
             >
               <div className="flex-1">
                 <FormField id="new-genre-name" label="Thêm thể loại mới" error={genreError}>
@@ -691,7 +688,7 @@ export const ManageMovies = () => {
               </div>
               <button
                 type="submit"
-                className="sm:mt-6 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white hover:bg-primary-hover cursor-pointer shrink-0 admin-focus-ring"
+                className="sm:mt-6 rounded-xl bg-[#005198] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer shrink-0 admin-focus-ring"
               >
                 + Thêm thể loại
               </button>
@@ -705,7 +702,7 @@ export const ManageMovies = () => {
               movieCount: movies.filter((m) => m.GenreIDs.includes(g.Genre_ID)).length,
             }))}
             columns={[
-              { key: 'Genre_ID', label: 'ID', render: (r) => `#${r.Genre_ID}` },
+              { key: 'Genre_ID', label: 'ID', render: (r) => <span className="text-gray-700">#{r.Genre_ID}</span> },
               {
                 key: 'GenreName',
                 label: 'Tên thể loại',
@@ -723,7 +720,7 @@ export const ManageMovies = () => {
                       <button
                         type="button"
                         onClick={() => handleUpdateGenre(r.Genre_ID)}
-                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
                       >
                         Lưu
                       </button>
@@ -733,20 +730,20 @@ export const ManageMovies = () => {
                           setEditingGenreId(null);
                           setEditingGenreName('');
                         }}
-                        className="rounded-lg border border-white/15 px-2.5 py-1 text-xs text-slate-300 hover:bg-surface-container cursor-pointer"
+                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 cursor-pointer"
                       >
                         Hủy
                       </button>
                     </div>
                   ) : (
-                    <span className="font-semibold text-white">{r.GenreName}</span>
+                    <span className="font-semibold text-gray-900">{r.GenreName}</span>
                   ),
               },
               {
                 key: 'movieCount',
                 label: 'Số phim gắn thẻ',
                 align: 'center',
-                render: (r) => <span>{r.movieCount} phim</span>,
+                render: (r) => <span className="text-gray-700">{r.movieCount} phim</span>,
               },
               {
                 key: 'actions',
@@ -755,25 +752,29 @@ export const ManageMovies = () => {
                 render: (r) => (
                   <PermissionGate
                     allowedRoles={['ADMIN']}
-                    fallback={<span className="text-[11px] text-slate-500">Chỉ đọc</span>}
+                    fallback={<span className="text-[11px] text-gray-500">Chỉ đọc</span>}
                   >
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex items-center justify-end gap-1">
                       <button
                         type="button"
                         onClick={() => {
                           setEditingGenreId(r.Genre_ID);
                           setEditingGenreName(r.GenreName);
                         }}
-                        className="rounded-lg border border-white/10 bg-surface-container px-2.5 py-1 text-xs text-sky-300 hover:bg-surface-high cursor-pointer"
+                        title="Sửa thể loại"
+                        aria-label={`Sửa thể loại ${r.GenreName}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-[#005198]/10 hover:text-[#005198] active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                       >
-                        Sửa
+                        <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteGenre(r)}
-                        className="rounded-lg border border-red-500/25 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/40 cursor-pointer"
+                        title="Xóa thể loại"
+                        aria-label={`Xóa thể loại ${r.GenreName}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 active:scale-[0.96] transition-colors duration-150 cursor-pointer admin-focus-ring"
                       >
-                        Xóa
+                        <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
                       </button>
                     </div>
                   </PermissionGate>
@@ -795,14 +796,14 @@ export const ManageMovies = () => {
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="rounded-xl border border-white/15 bg-surface-container px-4 py-2 text-xs font-semibold text-on-surface hover:bg-surface-high cursor-pointer"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="movie-crud-form"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-glow-primary hover:bg-primary-hover cursor-pointer"
+              className="rounded-xl bg-[#005198] px-5 py-2 text-xs font-semibold text-white hover:bg-[#337ABF] cursor-pointer"
             >
               {editingMovie ? 'Lưu cập nhật' : 'Tạo phim'}
             </button>
@@ -873,6 +874,7 @@ export const ManageMovies = () => {
             >
               <DateInput
                 id="ReleaseDate"
+                theme="light"
                 value={formValues.ReleaseDate}
                 onChange={(e) => handleFieldChange('ReleaseDate', e.target.value)}
                 onBlur={() => handleFieldBlur('ReleaseDate')}
@@ -909,17 +911,17 @@ export const ManageMovies = () => {
               error={touched.PosterURL ? errors.PosterURL : ''}
             >
               <div className="space-y-2.5">
-                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-0.5 text-xs">
+                <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50/70 p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => {
                       setFormValues((prev) => ({ ...prev, posterMode: 'url', PosterFile: null }));
                       setTouched((prev) => ({ ...prev, PosterURL: false }));
                     }}
-                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                    className={`rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
                       formValues.posterMode === 'url'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-500 hover:bg-gray-100/70 hover:text-gray-900'
                     }`}
                   >
                     Nhập link URL
@@ -930,10 +932,10 @@ export const ManageMovies = () => {
                       setFormValues((prev) => ({ ...prev, posterMode: 'file' }));
                       setTouched((prev) => ({ ...prev, PosterURL: false }));
                     }}
-                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                    className={`rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
                       formValues.posterMode === 'file'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-500 hover:bg-gray-100/70 hover:text-gray-900'
                     }`}
                   >
                     Tải file từ máy
@@ -943,7 +945,7 @@ export const ManageMovies = () => {
                 {formValues.posterMode === 'url' ? (
                   <div className="relative">
                     <span
-                      className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400"
+                      className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-gray-400"
                       aria-hidden="true"
                     >
                       link
@@ -955,17 +957,17 @@ export const ManageMovies = () => {
                       onChange={(e) => handleFieldChange('PosterURL', e.target.value)}
                       onBlur={() => handleFieldBlur('PosterURL')}
                       placeholder="https://image.tmdb.org/t/p/w500/..."
-                      className={`${adminInputClasses(Boolean(touched.PosterURL && errors.PosterURL))} !bg-surface-container/90 pl-9 focus:!border-active focus:!bg-surface-high`}
+                      className={`${adminInputClasses(Boolean(touched.PosterURL && errors.PosterURL))} pl-9`}
                     />
                   </div>
                 ) : (
                   <div className="space-y-2">
                     <label
                       htmlFor="PosterFile"
-                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/20 bg-surface px-3.5 py-2.5 text-xs text-slate-300 hover:border-secondary/60 cursor-pointer transition-colors"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50/70 px-3.5 py-2.5 text-xs text-gray-600 hover:border-[#005198]/60 hover:bg-[#005198]/[0.02] cursor-pointer transition-colors"
                     >
                       <span className="flex items-center gap-2 truncate">
-                        <span className="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[18px] text-[#005198]" aria-hidden="true">
                           upload_file
                         </span>
                         <span className="truncate">
@@ -974,7 +976,7 @@ export const ManageMovies = () => {
                             : 'Chọn ảnh Poster (.jpg, .png, .webp - tối đa 5MB)'}
                         </span>
                       </span>
-                      <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
+                      <span className="shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700">
                         Chọn file
                       </span>
                     </label>
@@ -993,7 +995,7 @@ export const ManageMovies = () => {
                       <img
                         src={posterPreviewUrl}
                         alt="Xem trước Poster"
-                        className="h-24 w-16 rounded-lg object-cover border border-white/15"
+                        className="h-24 w-16 rounded-lg object-cover border border-gray-200"
                       />
                     )}
                   </div>
@@ -1008,17 +1010,17 @@ export const ManageMovies = () => {
               error={touched.TrailerURL ? errors.TrailerURL : ''}
             >
               <div className="space-y-2.5">
-                <div className="inline-flex rounded-xl border border-white/10 bg-surface p-0.5 text-xs">
+                <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50/70 p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => {
                       setFormValues((prev) => ({ ...prev, trailerMode: 'url', TrailerFile: null }));
                       setTouched((prev) => ({ ...prev, TrailerURL: false }));
                     }}
-                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                    className={`rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
                       formValues.trailerMode === 'url'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-500 hover:bg-gray-100/70 hover:text-gray-900'
                     }`}
                   >
                     Nhập link URL
@@ -1029,10 +1031,10 @@ export const ManageMovies = () => {
                       setFormValues((prev) => ({ ...prev, trailerMode: 'file' }));
                       setTouched((prev) => ({ ...prev, TrailerURL: false }));
                     }}
-                    className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                    className={`rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
                       formValues.trailerMode === 'file'
-                        ? 'bg-active text-on-active shadow-glow-nav'
-                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#005198]/10 text-[#005198] font-medium'
+                        : 'text-gray-500 hover:bg-gray-100/70 hover:text-gray-900'
                     }`}
                   >
                     Tải file từ máy
@@ -1042,7 +1044,7 @@ export const ManageMovies = () => {
                 {formValues.trailerMode === 'url' ? (
                   <div className="relative">
                     <span
-                      className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400"
+                      className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-gray-400"
                       aria-hidden="true"
                     >
                       link
@@ -1054,17 +1056,17 @@ export const ManageMovies = () => {
                       onChange={(e) => handleFieldChange('TrailerURL', e.target.value)}
                       onBlur={() => handleFieldBlur('TrailerURL')}
                       placeholder="https://www.youtube.com/watch?v=..."
-                      className={`${adminInputClasses(Boolean(touched.TrailerURL && errors.TrailerURL))} !bg-surface-container/90 pl-9 focus:!border-active focus:!bg-surface-high`}
+                      className={`${adminInputClasses(Boolean(touched.TrailerURL && errors.TrailerURL))} pl-9`}
                     />
                   </div>
                 ) : (
                   <div className="space-y-2">
                     <label
                       htmlFor="TrailerFile"
-                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/20 bg-surface px-3.5 py-2.5 text-xs text-slate-300 hover:border-secondary/60 cursor-pointer transition-colors"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50/70 px-3.5 py-2.5 text-xs text-gray-600 hover:border-[#005198]/60 hover:bg-[#005198]/[0.02] cursor-pointer transition-colors"
                     >
                       <span className="flex items-center gap-2 truncate">
-                        <span className="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">
+                        <span className="material-symbols-outlined text-[18px] text-[#005198]" aria-hidden="true">
                           video_file
                         </span>
                         <span className="truncate">
@@ -1073,7 +1075,7 @@ export const ManageMovies = () => {
                             : 'Chọn video Trailer (.mp4, .webm, .mov - tối đa 100MB)'}
                         </span>
                       </span>
-                      <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
+                      <span className="shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700">
                         Chọn file
                       </span>
                     </label>
@@ -1092,7 +1094,7 @@ export const ManageMovies = () => {
                       <video
                         src={trailerPreviewUrl}
                         controls
-                        className="h-28 w-full rounded-lg border border-white/15 bg-black object-contain"
+                        className="h-28 w-full rounded-lg border border-gray-200 bg-gray-950 object-contain"
                       />
                     )}
                   </div>
@@ -1116,10 +1118,10 @@ export const ManageMovies = () => {
                       type="button"
                       onClick={() => toggleGenreSelection(g.Genre_ID)}
                       aria-pressed={selected}
-                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`rounded-xl border px-3 py-1.5 text-xs transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-active border-active-border text-on-active shadow-glow-nav'
-                          : 'bg-surface border-white/10 text-slate-300 hover:border-active/50 hover:text-white'
+                          ? 'bg-[#005198]/10 border-[#005198]/30 text-[#005198] font-medium'
+                          : 'bg-white border-gray-200 text-gray-600 font-medium hover:border-[#005198]/40 hover:text-gray-900 hover:bg-gray-50'
                       }`}
                     >
                       {g.GenreName}
@@ -1151,26 +1153,26 @@ export const ManageMovies = () => {
         size="md"
       >
         {detailMovie && (
-          <div className="flex flex-col sm:flex-row gap-4 text-xs">
+          <div className="flex flex-col sm:flex-row gap-4 text-xs text-gray-700">
             <PosterThumb
               src={detailMovie.PosterURL}
               alt={detailMovie.Title}
-              className="w-36 aspect-[2/3] rounded-2xl object-cover border border-white/10 self-center sm:self-start shrink-0"
+              className="w-36 aspect-[2/3] rounded-2xl object-cover border border-gray-200 self-center sm:self-start shrink-0"
             />
             <div className="space-y-2.5 flex-1">
               <div className="flex flex-wrap gap-2">
                 <StatusBadge status={detailMovie.Status} size="xs" />
                 <StatusBadge status={detailMovie.AgeRating} size="xs" />
               </div>
-              <p className="text-slate-300 leading-relaxed">{detailMovie.Description || 'Chưa có mô tả.'}</p>
+              <p className="text-gray-600 leading-relaxed">{detailMovie.Description || 'Chưa có mô tả.'}</p>
               <p>
-                <strong className="text-white">Thời lượng:</strong> {detailMovie.Duration} phút
+                <strong className="text-gray-900">Thời lượng:</strong> {detailMovie.Duration} phút
               </p>
               <p>
-                <strong className="text-white">Khởi chiếu:</strong> {formatDateVN(detailMovie.ReleaseDate)}
+                <strong className="text-gray-900">Khởi chiếu:</strong> {formatDateVN(detailMovie.ReleaseDate)}
               </p>
               <p>
-                <strong className="text-white">Số suất chiếu hiện có:</strong> {detailMovie.showtimesCount} suất
+                <strong className="text-gray-900">Số suất chiếu hiện có:</strong> {detailMovie.showtimesCount} suất
               </p>
             </div>
           </div>
@@ -1187,17 +1189,17 @@ export const ManageMovies = () => {
         {trailerMovie && (
           <div className="space-y-3">
             {trailerMedia?.type === 'video' ? (
-              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-gray-200 bg-gray-950">
                 <video
                   key={trailerMedia.src}
                   src={trailerMedia.src}
                   controls
                   playsInline
-                  className="size-full bg-black"
+                  className="size-full bg-gray-950"
                 />
               </div>
             ) : trailerMedia?.type === 'youtube' || trailerMedia?.type === 'iframe' ? (
-              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+              <div className="aspect-video w-full overflow-hidden rounded-2xl border border-gray-200 bg-gray-950">
                 <iframe
                   key={trailerMedia.src}
                   title={`Trailer ${trailerMovie.Title}`}
@@ -1208,15 +1210,15 @@ export const ManageMovies = () => {
                 />
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-surface p-6 text-center space-y-2 text-xs">
-                <p className="text-slate-300">
+              <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 p-6 text-center space-y-2 text-xs">
+                <p className="text-gray-600">
                   Không thể nhúng trực tiếp định dạng liên kết này trong khung preview.
                 </p>
                 <a
                   href={resolveMediaUrl(trailerMovie.TrailerURL)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-secondary underline font-semibold"
+                  className="inline-flex items-center gap-1.5 text-[#005198] hover:text-[#337ABF] underline font-semibold"
                 >
                   <span>Mở liên kết Trailer ở tab mới</span>
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
