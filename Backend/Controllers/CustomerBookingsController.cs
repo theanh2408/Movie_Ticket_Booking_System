@@ -229,6 +229,7 @@ public class CustomerBookingsController : ControllerBase
         }
 
         booking.Status = BookingStatus.Cancelled;
+        payment.PaymentStatus = PaymentStatusValues.Refunded;
 
         if (booking.Invoice != null)
         {
@@ -324,7 +325,11 @@ public class CustomerBookingsController : ControllerBase
                 b.Status == BookingStatus.Confirmed ||
                 b.Status == "PAID" ||
                 ((b.Status == BookingStatus.Cancelled || b.Status == "CANCELLED") &&
-                 b.Payments.Any(p => p.PaymentStatus == PaymentStatusValues.Success || p.PaymentStatus == "SUCCESS")));
+                 b.Payments.Any(p =>
+                     p.PaymentStatus == PaymentStatusValues.Success ||
+                     p.PaymentStatus == "SUCCESS" ||
+                     p.PaymentStatus == PaymentStatusValues.Refunded ||
+                     p.PaymentStatus == "REFUNDED")));
         }
 
         var rawBookings = await query

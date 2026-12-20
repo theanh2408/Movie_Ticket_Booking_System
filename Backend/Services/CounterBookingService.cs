@@ -18,7 +18,7 @@ public interface ICounterBookingService
 /// </summary>
 public class CounterBookingService : ICounterBookingService
 {
-    private const int MaxSeatsPerOrder = 10;
+    private const int MaxSeatsPerOrder = 8;
 
     private readonly IShowtimeRepository _showtimes;
     private readonly IBookingRepository _bookings;

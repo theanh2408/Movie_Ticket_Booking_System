@@ -90,6 +90,7 @@ const adminApi = {
   // Bookings, Counter Bookings, QR Checking, Invoices & Payments
   getBookings: (params) => adminAxiosClient.get('/bookings', { params }),
   getBooking: (id) => adminAxiosClient.get(`/bookings/${id}`),
+  cancelBooking: (id) => adminAxiosClient.post(`/bookings/${id}/cancel`),
   refundBooking: (id) => adminAxiosClient.post(`/bookings/${id}/refund`),
   createCounterBooking: (data) => adminAxiosClient.post('/counter-bookings', data),
   scanQr: (token) =>

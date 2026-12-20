@@ -189,6 +189,7 @@ public class BookingRepository : IBookingRepository
 
         var voucherRows = await _db.VoucherUsages.AsNoTracking()
             .Where(u => ids.Contains(u.BookingId))
+            .OrderBy(u => u.UsageId)
             .Select(u => new
             {
                 u.BookingId,
@@ -198,7 +199,17 @@ public class BookingRepository : IBookingRepository
 
         var ticketByBooking = ticketRows.GroupBy(x => x.BookingId).ToDictionary(g => g.Key, g => g.ToList());
         var paymentByBooking = paymentRows.GroupBy(x => x.BookingId).ToDictionary(g => g.Key, g => g.First());
-        var voucherByBooking = voucherRows.GroupBy(x => x.BookingId).ToDictionary(g => g.Key, g => g.Select(x => x.Code).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)));
+        var voucherByBooking = voucherRows.GroupBy(x => x.BookingId).ToDictionary(
+            g => g.Key,
+            g =>
+            {
+                var codes = g.Select(x => x.Code)
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Select(c => c!.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                return codes.Count == 0 ? null : string.Join(", ", codes);
+            });
 
         return ids.ToDictionary(id => id, id =>
         {

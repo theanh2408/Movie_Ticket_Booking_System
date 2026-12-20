@@ -21,7 +21,7 @@ export const BookingDetailDrawer = ({
   onClose,
   onRefunded,
 }) => {
-  const { success, warning, error: toastError } = useToast();
+  const { success, error: toastError } = useToast();
   const [detail, setDetail] = useState(null);
   const [reconcileConfirm, setReconcileConfirm] = useState(null);
 
@@ -66,6 +66,9 @@ export const BookingDetailDrawer = ({
             Amount: p.amount,
           })),
           invoice: d.invoiceId ? { InvoiceID: d.invoiceId } : null,
+          voucherCode: d.voucherCode || '',
+          voucherCodes: Array.isArray(d.voucherCodes) ? d.voucherCodes : [],
+          appliedVouchers: Array.isArray(d.appliedVouchers) ? d.appliedVouchers : [],
         });
       })
       .catch(() => {
@@ -94,8 +97,18 @@ export const BookingDetailDrawer = ({
       }
       return;
     }
-    warning('Trạng thái đơn đặt vé được đồng bộ tự động từ cổng thanh toán.');
-    setReconcileConfirm(null);
+    if (reconcileConfirm.action === 'CANCEL_RELEASE') {
+      try {
+        await adminApi.cancelBooking(reconcileConfirm.bookingId);
+        success('Đã hủy đơn đặt vé và giải phóng ghế.');
+        setReconcileConfirm(null);
+        onClose();
+        onRefunded?.();
+      } catch (err) {
+        toastError(getApiErrorMessage(err, 'Không thể hủy đơn đặt vé.'));
+        setReconcileConfirm(null);
+      }
+    }
   };
 
   return (
@@ -109,38 +122,21 @@ export const BookingDetailDrawer = ({
           activeDetail && (
             <PermissionGate allowedRoles={['ADMIN']}>
               {(activeDetail.Status === 'FAILED' || activeDetail.Status === 'PENDING') && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setReconcileConfirm({
-                        bookingId: activeDetail.BookingID,
-                        action: 'CONFIRM_PAID',
-                        title: 'Xác nhận thanh toán thủ công',
-                        message: `Xác nhận đơn ${activeDetail.bookingCode} đã nhận đủ ${formatCurrencyVND(activeDetail.TotalAmount)} và tiến hành xuất vé/hóa đơn?`,
-                        variant: 'warning',
-                      })
-                    }
-                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer"
-                  >
-                    Xác nhận Thanh toán thủ công
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setReconcileConfirm({
-                        bookingId: activeDetail.BookingID,
-                        action: 'CANCEL_RELEASE',
-                        title: 'Hủy đơn treo & Giải phóng ghế',
-                        message: `Đơn ${activeDetail.bookingCode} sẽ chuyển sang CANCELLED và nhả ghế về trống.`,
-                        variant: 'danger',
-                      })
-                    }
-                    className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition-colors cursor-pointer"
-                  >
-                    Hủy &amp; Nhả ghế
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReconcileConfirm({
+                      bookingId: activeDetail.BookingID,
+                      action: 'CANCEL_RELEASE',
+                      title: 'Hủy đơn treo & Giải phóng ghế',
+                      message: `Đơn ${activeDetail.bookingCode} sẽ chuyển sang CANCELLED và nhả ghế về trống.`,
+                      variant: 'danger',
+                    })
+                  }
+                  className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition-colors cursor-pointer"
+                >
+                  Hủy &amp; Nhả ghế
+                </button>
               )}
               {activeDetail.Status === 'PAID' && (
                 <button
@@ -262,6 +258,21 @@ export const BookingDetailDrawer = ({
                   <StatusBadge status={p.PaymentStatus} size="xs" />
                 </div>
               ))}
+              {activeDetail.appliedVouchers.length > 0 && (
+                <div className="pt-2 border-t border-gray-100 space-y-1">
+                  <p className="text-gray-700 font-semibold">
+                    Voucher áp dụng ({activeDetail.appliedVouchers.length})
+                  </p>
+                  {activeDetail.appliedVouchers.map((v) => (
+                    <div key={v.code} className="flex items-center justify-between gap-2 text-gray-700">
+                      <span className="font-mono text-emerald-700">{v.code}</span>
+                      <span className="text-emerald-700 font-medium">
+                        -{formatCurrencyVND(v.discountAmount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {activeDetail.invoice && (
                 <p className="pt-2 border-t border-gray-100 text-gray-700">
                   Hóa đơn:{' '}

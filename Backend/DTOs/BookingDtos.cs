@@ -56,6 +56,15 @@ public class BookingDetailDto
     public int? InvoiceId { get; set; }
     public string? VoucherCode { get; set; }
     public string? PromotionName { get; set; }
+    public List<string> VoucherCodes { get; set; } = new();
+    public List<BookingVoucherDto> AppliedVouchers { get; set; } = new();
+}
+
+public class BookingVoucherDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string? PromotionName { get; set; }
+    public decimal DiscountAmount { get; set; }
 }
 
 public class LoginDto
@@ -161,7 +170,7 @@ public class CounterBookingDto
     [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn suất chiếu")]
     public int ShowtimeId { get; set; }
 
-    /// <summary>Danh sách SeatId (lấy từ GET /api/showtimes/{id}/seat-map), tối đa 10 ghế</summary>
+    /// <summary>Danh sách SeatId (lấy từ GET /api/showtimes/{id}/seat-map), tối đa 8 ghế</summary>
     [Required, MinLength(1, ErrorMessage = "Vui lòng chọn ít nhất 1 ghế")]
     public List<int> SeatIds { get; set; } = new();
 

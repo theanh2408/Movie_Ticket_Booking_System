@@ -27,6 +27,7 @@ public interface IBookingService
     Task<PagedResult<BookingListItemDto>> GetByCustomerUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default);
     Task<PagedResult<BookingListItemDto>> GetByStaffUserIdAsync(int userId, PageQuery paging, CancellationToken ct = default);
     Task<BookingDetailDto> GetAsync(int id, CancellationToken ct = default);
+    Task<BookingDetailDto> CancelPendingAsync(int id, CancellationToken ct = default);
     Task<BookingDetailDto> RefundAsync(int id, CancellationToken ct = default);
 }
 
@@ -35,12 +36,14 @@ public class BookingService : IBookingService
     private readonly IBookingRepository _repo;
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUser _current;
+    private readonly ISeatHoldService _seatHold;
 
-    public BookingService(IBookingRepository repo, ApplicationDbContext db, ICurrentUser current)
+    public BookingService(IBookingRepository repo, ApplicationDbContext db, ICurrentUser current, ISeatHoldService seatHold)
     {
         _repo = repo;
         _db = db;
         _current = current;
+        _seatHold = seatHold;
     }
 
     public async Task<PagedResult<BookingListItemDto>> SearchAsync(
@@ -131,6 +134,36 @@ public class BookingService : IBookingService
         var b = await _repo.GetDetailAsync(id, _current.ScopeCinemaId(), ct: ct)
                 ?? throw new NotFoundException("Không tìm thấy đơn đặt vé");
         return ToDetail(b);
+    }
+
+    public async Task<BookingDetailDto> CancelPendingAsync(int id, CancellationToken ct = default)
+    {
+        var scopeCinemaId = _current.ScopeCinemaId();
+        _ = await _repo.GetDetailAsync(id, scopeCinemaId, ct: ct)
+            ?? throw new NotFoundException("Không tìm thấy đơn đặt vé");
+
+        ReleaseBookingResult result;
+        try
+        {
+            result = await _seatHold.ReleaseBookingByAdminAsync(id, ct);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            throw new NotFoundException(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ConflictException(ex.Message);
+        }
+
+        if (!result.Released)
+            throw new ConflictException("Đơn đặt vé đã bị hủy hoặc đã hết hạn trước đó.");
+
+        // Sau khi xóa Ticket tạm, không còn liên kết Showtime để lọc lại theo InCinema(scopeCinemaId);
+        // quyền rạp đã được kiểm tra ở đầu hàm.
+        var updated = await _repo.GetDetailAsync(id, null, ct: ct)
+                      ?? throw new NotFoundException("Không tìm thấy đơn đặt vé");
+        return ToDetail(updated);
     }
 
     public async Task<BookingDetailDto> RefundAsync(int id, CancellationToken ct = default)
@@ -230,7 +263,26 @@ public class BookingService : IBookingService
     public static BookingDetailDto ToDetail(Booking b)
     {
         var st = b.Tickets.FirstOrDefault()?.ShowtimeSeat?.Showtime;
-        var appliedUsage = b.VoucherUsages.OrderByDescending(u => u.UsedAt).FirstOrDefault();
+        var appliedVouchers = b.VoucherUsages
+            .OrderBy(u => u.UsageId)
+            .Where(u => u.Voucher != null && !string.IsNullOrWhiteSpace(u.Voucher.Code))
+            .Select(u => new BookingVoucherDto
+            {
+                Code = u.Voucher!.Code.Trim(),
+                PromotionName = u.Voucher.Promotion?.Name?.Trim(),
+                DiscountAmount = u.DiscountAmount
+            })
+            .ToList();
+        var voucherCodes = appliedVouchers
+            .Select(v => v.Code)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var promotionNames = appliedVouchers
+            .Select(v => v.PromotionName)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         return new BookingDetailDto
         {
             BookingId = b.BookingId,
@@ -258,8 +310,10 @@ public class BookingService : IBookingService
             }).ToList(),
             Payments = b.Payments.Select(AdminPaymentService.ToDto).ToList(),
             InvoiceId = b.Invoice?.InvoiceId,
-            VoucherCode = appliedUsage?.Voucher?.Code,
-            PromotionName = appliedUsage?.Voucher?.Promotion?.Name
+            VoucherCode = voucherCodes.Count == 0 ? null : string.Join(", ", voucherCodes),
+            PromotionName = promotionNames.Count == 0 ? null : string.Join(", ", promotionNames),
+            VoucherCodes = voucherCodes,
+            AppliedVouchers = appliedVouchers
         };
     }
 }

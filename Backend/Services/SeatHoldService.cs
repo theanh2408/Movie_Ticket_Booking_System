@@ -34,6 +34,13 @@ public interface ISeatHoldService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Admin hủy đơn Pending và nhả ghế giữ chỗ (tái sử dụng cùng logic khóa UPDLOCK như luồng khách hàng, bỏ qua kiểm tra chủ sở hữu).
+    /// </summary>
+    Task<ReleaseBookingResult> ReleaseBookingByAdminAsync(
+        int bookingId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Lazy Expiration: giải phóng mọi đơn Pending đã quá 10 phút giữ ghế.
     /// </summary>
     Task<int> ExpireStaleBookingsAsync(
@@ -415,27 +422,46 @@ public class SeatHoldService : ISeatHoldService
         }
     }
 
-    public async Task<ReleaseBookingResult> ReleaseBookingAsync(
+    public Task<ReleaseBookingResult> ReleaseBookingAsync(
         int userId,
         int customerId,
         int bookingId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ReleaseBookingCoreAsync(bookingId, customerId, userId, cancellationToken);
+
+    public Task<ReleaseBookingResult> ReleaseBookingByAdminAsync(
+        int bookingId,
+        CancellationToken cancellationToken = default) =>
+        ReleaseBookingCoreAsync(bookingId, customerId: null, ownerUserId: null, cancellationToken);
+
+    private async Task<ReleaseBookingResult> ReleaseBookingCoreAsync(
+        int bookingId,
+        int? customerId,
+        int? ownerUserId,
+        CancellationToken cancellationToken)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        var booking = await _context.Bookings
-            .FromSqlInterpolated($"SELECT * FROM dbo.Booking WITH (UPDLOCK, ROWLOCK) WHERE BookingID = {bookingId} AND CustomerID = {customerId}")
-            .FirstOrDefaultAsync(cancellationToken);
+        var booking = customerId.HasValue
+            ? await _context.Bookings
+                .FromSqlInterpolated($"SELECT * FROM dbo.Booking WITH (UPDLOCK, ROWLOCK) WHERE BookingID = {bookingId} AND CustomerID = {customerId.Value}")
+                .FirstOrDefaultAsync(cancellationToken)
+            : await _context.Bookings
+                .FromSqlInterpolated($"SELECT * FROM dbo.Booking WITH (UPDLOCK, ROWLOCK) WHERE BookingID = {bookingId}")
+                .FirstOrDefaultAsync(cancellationToken);
 
         if (booking == null)
             throw new KeyNotFoundException("Không tìm thấy đơn đặt vé.");
 
-        var ownsCustomer = await _context.Customers
-            .AsNoTracking()
-            .AnyAsync(c => c.CustomerId == customerId && c.UserId == userId, cancellationToken);
+        if (ownerUserId.HasValue && customerId.HasValue)
+        {
+            var ownsCustomer = await _context.Customers
+                .AsNoTracking()
+                .AnyAsync(c => c.CustomerId == customerId.Value && c.UserId == ownerUserId.Value, cancellationToken);
 
-        if (!ownsCustomer)
-            throw new UnauthorizedAccessException("Bạn không có quyền thao tác trên đơn đặt vé này.");
+            if (!ownsCustomer)
+                throw new UnauthorizedAccessException("Bạn không có quyền thao tác trên đơn đặt vé này.");
+        }
 
         if (string.Equals(booking.Status, BookingStatus.Confirmed, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(booking.Status, "PAID", StringComparison.OrdinalIgnoreCase))
@@ -507,9 +533,13 @@ public class SeatHoldService : ISeatHoldService
         catch (DbUpdateConcurrencyException)
         {
             await transaction.RollbackAsync(cancellationToken);
-            var latestStatus = await _context.Bookings
+            var latestQuery = _context.Bookings
                 .AsNoTracking()
-                .Where(b => b.BookingId == bookingId && b.CustomerId == customerId)
+                .Where(b => b.BookingId == bookingId);
+            if (customerId.HasValue)
+                latestQuery = latestQuery.Where(b => b.CustomerId == customerId.Value);
+
+            var latestStatus = await latestQuery
                 .Select(b => b.Status)
                 .FirstOrDefaultAsync(cancellationToken);
 

@@ -51,6 +51,11 @@ public class BookingsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<BookingDetailDto>> Get(int id, CancellationToken ct = default) => Ok(await _service.GetAsync(id, ct: ct));
 
+    [HttpPost("{id:int}/cancel")]
+    [Authorize(Roles = AppRoles.AdminOnly)]
+    public async Task<ActionResult<BookingDetailDto>> CancelPending(int id, CancellationToken ct = default) =>
+        Ok(await _service.CancelPendingAsync(id, ct: ct));
+
     [HttpPost("{id:int}/refund")]
     [Authorize(Roles = AppRoles.AdminOnly)]
     public async Task<ActionResult<BookingDetailDto>> Refund(int id, CancellationToken ct = default) =>

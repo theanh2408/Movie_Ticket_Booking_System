@@ -149,9 +149,8 @@ public static class BookingStatus
     public const string Confirmed = "Confirmed";
     public const string Cancelled = "Cancelled";
     public const string Expired = "Expired";
-    public const string RefundPending = "RefundPending";
 
-    public static readonly string[] All = [Pending, Confirmed, Cancelled, Expired, RefundPending];
+    public static readonly string[] All = [Pending, Confirmed, Cancelled, Expired];
 }
 
 public static class PromotionStatus

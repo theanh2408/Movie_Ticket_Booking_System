@@ -76,11 +76,6 @@ const bookingApi = {
   createInvoice: (customerId, bookingId) => {
     return axiosClient.post(`/customers/${customerId}/bookings/${bookingId}/invoice`);
   },
-
-  // Hoàn tất thanh toán mô phỏng (legacy)
-  completePaymentMock: (paymentAttemptId, result = 'Success') => {
-    return axiosClient.post(`/payments/mock/${paymentAttemptId}/complete`, { result });
-  },
 };
 
 export default bookingApi;
