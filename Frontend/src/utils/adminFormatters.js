@@ -15,6 +15,46 @@ export function formatDateTimeVN(dateTimeStr) {
   return formatDateTimeDDMMYYYY(dateTimeStr, '—');
 }
 
+export function formatDateTimeSlashVN(value, fallback = '—') {
+  if (!value) return fallback;
+
+  if (typeof value === 'string') {
+    const str = value.trim();
+    if (!str) return fallback;
+
+    const dmyTime = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s+(\d{1,2}):(\d{2})/);
+    if (dmyTime) {
+      const [, dd, mm, yyyy, hh, min] = dmyTime;
+      return `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${yyyy} ${hh.padStart(2, '0')}:${min}`;
+    }
+
+    const ymdOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymdOnly) {
+      const [, yyyy, mm, dd] = ymdOnly;
+      return `${dd}/${mm}/${yyyy} 00:00`;
+    }
+  }
+
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) {
+    return typeof value === 'string' ? value : fallback;
+  }
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const hour = map.hour === '24' ? '00' : map.hour;
+  return `${map.day}/${map.month}/${map.year} ${hour}:${map.minute}`;
+}
+
 export function formatTimeShort(timeStr) {
   if (!timeStr) return '00:00';
   return String(timeStr).slice(0, 5);

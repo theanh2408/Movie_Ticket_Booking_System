@@ -11,7 +11,7 @@ import { useToast } from '../../../context/toastContextValue';
 import {
   formatBookingCode,
   formatCurrencyVND,
-  formatDateTimeVN,
+  formatDateTimeSlashVN,
   formatInvoiceCode,
 } from '../../../utils/adminFormatters';
 import { adminInputClasses } from '../../../utils/adminUiHelpers';
@@ -82,7 +82,8 @@ export const InvoicesMasterDetailTab = ({
         if (invoiceStatusFilter !== 'ALL' && statusUpper !== invoiceStatusFilter) {
           return false;
         }
-        const dateIso = inv.createdDate ? String(inv.createdDate).slice(0, 10) : '';
+        const rawDate = inv.createDate ?? inv.createdDate;
+        const dateIso = rawDate ? String(rawDate).slice(0, 10) : '';
         if (invoiceFromDate && dateIso && dateIso < invoiceFromDate) return false;
         if (invoiceToDate && dateIso && dateIso > invoiceToDate) return false;
       }
@@ -137,6 +138,47 @@ export const InvoicesMasterDetailTab = ({
       clearTimeout(timer);
     };
   }, [activeSelectedInvoiceId, invoiceDetailReloadTick]);
+
+  // Keyboard navigation: ↑ ↓ to switch invoices, Esc to close detail panel
+  useEffect(() => {
+    if (!activeSelectedInvoiceId || cancelInvoiceTarget) return undefined;
+
+    const handleKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        e.target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSelectedInvoiceId(null);
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const idx = filteredInvoices.findIndex(
+          (inv) => inv.invoiceId === activeSelectedInvoiceId
+        );
+        if (idx === -1) return;
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? Math.min(filteredInvoices.length - 1, idx + 1)
+            : Math.max(0, idx - 1);
+        if (nextIdx !== idx) {
+          e.preventDefault();
+          setSelectedInvoiceId(filteredInvoices[nextIdx].invoiceId);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeSelectedInvoiceId, cancelInvoiceTarget, filteredInvoices]);
 
   const handleExportInvoicePdf = async (inv) => {
     try {
@@ -243,8 +285,8 @@ export const InvoicesMasterDetailTab = ({
         )}
       </FilterBar>
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-        <div className="xl:col-span-7 min-w-0">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0">
           <DataTable
             rowKey="invoiceId"
             loading={loading}
@@ -258,7 +300,7 @@ export const InvoicesMasterDetailTab = ({
                 key: 'invoiceId',
                 label: 'Mã hóa đơn',
                 render: (row) => (
-                  <p className="font-mono font-bold text-gray-900 whitespace-nowrap">
+                  <p className="font-mono font-bold text-[#005198] whitespace-nowrap">
                     {formatInvoiceCode(row.invoiceId)}
                   </p>
                 ),
@@ -267,8 +309,8 @@ export const InvoicesMasterDetailTab = ({
                 key: 'createdDate',
                 label: 'Ngày phát hành',
                 render: (row) => (
-                  <p className="font-medium text-gray-700 whitespace-nowrap">
-                    {formatDateTimeVN(row.createDate ?? row.createdDate)}
+                  <p className="font-medium text-gray-700 tabular-nums whitespace-nowrap">
+                    {formatDateTimeSlashVN(row.createDate ?? row.createdDate)}
                   </p>
                 ),
               },
@@ -289,7 +331,7 @@ export const InvoicesMasterDetailTab = ({
                 label: 'Tổng tiền',
                 align: 'right',
                 render: (row) => (
-                  <span className="font-semibold text-[#005198] whitespace-nowrap">
+                  <span className="font-semibold text-[#005198] tabular-nums whitespace-nowrap">
                     {formatCurrencyVND(row.totalPrice ?? row.totalAmount ?? 0)}
                   </span>
                 ),
@@ -342,7 +384,8 @@ export const InvoicesMasterDetailTab = ({
           />
         </div>
 
-        <div className="xl:col-span-5 xl:sticky xl:top-4 min-w-0">
+        {/* Desktop Split-View Detail Panel (~40%, sticky) */}
+        <div className="hidden lg:block lg:sticky lg:top-4 min-w-0">
           <InvoiceDetailPanel
             selectedInvoiceId={activeSelectedInvoiceId}
             invoice={
@@ -353,12 +396,47 @@ export const InvoicesMasterDetailTab = ({
             }
             loading={Boolean(activeSelectedInvoiceId && invoiceDetailLoading)}
             error={activeSelectedInvoiceId ? invoiceDetailError : ''}
+            isStaff={isStaff}
             onRetry={() => setInvoiceDetailReloadTick((t) => t + 1)}
+            onClose={() => setSelectedInvoiceId(null)}
             onPrint={(bookingId) => onPrintBooking(bookingId)}
             onExportPdf={(inv) => handleExportInvoicePdf(inv)}
           />
         </div>
       </div>
+
+      {/* Responsive Slide-over Drawer for screens < lg */}
+      {activeSelectedInvoiceId && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết hóa đơn"
+        >
+          <div
+            className="fixed inset-0 bg-gray-900/40 backdrop-blur-[1px] transition-opacity"
+            onClick={() => setSelectedInvoiceId(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 h-full w-full max-w-md overflow-y-auto bg-[#F8F8F8] p-3 shadow-2xl sm:p-4">
+            <InvoiceDetailPanel
+              selectedInvoiceId={activeSelectedInvoiceId}
+              invoice={
+                selectedInvoiceDetail?.invoiceId === activeSelectedInvoiceId
+                  ? selectedInvoiceDetail
+                  : null
+              }
+              loading={Boolean(invoiceDetailLoading)}
+              error={invoiceDetailError}
+              isStaff={isStaff}
+              onRetry={() => setInvoiceDetailReloadTick((t) => t + 1)}
+              onClose={() => setSelectedInvoiceId(null)}
+              onPrint={(bookingId) => onPrintBooking(bookingId)}
+              onExportPdf={(inv) => handleExportInvoicePdf(inv)}
+            />
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         isOpen={Boolean(cancelInvoiceTarget)}

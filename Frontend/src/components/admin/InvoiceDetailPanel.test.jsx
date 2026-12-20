@@ -65,33 +65,59 @@ describe('InvoiceDetailPanel', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it('renders invoice details and triggers print/PDF callbacks', async () => {
+  it('renders 4-section detail panel, formats VN DD/MM/YYYY HH:mm, displays final total only once, and triggers callbacks', async () => {
     const user = userEvent.setup();
     const onPrint = vi.fn();
     const onExportPdf = vi.fn();
+    const onClose = vi.fn();
 
     render(
       <InvoiceDetailPanel
         selectedInvoiceId={12}
         invoice={sampleInvoice}
+        isStaff={true}
+        onClose={onClose}
         onPrint={onPrint}
         onExportPdf={onExportPdf}
       />
     );
 
+    // Header
     expect(screen.getByText('INV-00012')).toBeInTheDocument();
-    expect(screen.queryByText('Thông tin hóa đơn')).not.toBeInTheDocument();
-    expect(screen.queryByText('Thông tin khách hàng')).not.toBeInTheDocument();
-    expect(screen.getByText('Trại Giam Hạnh Phúc')).toBeInTheDocument();
-    expect(screen.getByText('SAVE20')).toBeInTheDocument();
-    expect(screen.getByText('A1')).toBeInTheDocument();
-    expect(screen.getByText('TXN-999')).toBeInTheDocument();
+    expect(screen.getByText(/Phát hành:\s*30\/11\/2026 17:00/)).toBeInTheDocument();
+    expect(screen.getAllByText('BK-00034').length).toBeGreaterThanOrEqual(1);
 
+    // Block 1: Showtime, tickets & financial summary
+    expect(screen.getByText('Vé đã đặt (2)')).toBeInTheDocument();
+    expect(screen.getByText('Trại Giam Hạnh Phúc')).toBeInTheDocument();
+    expect(screen.getByText('A1')).toBeInTheDocument();
+    expect(screen.getByText('SAVE20')).toBeInTheDocument();
+    expect(screen.getByText('Tổng cộng')).toBeInTheDocument();
+
+    // Final total amount must appear ONLY ONCE (not duplicated in Payment section)
+    expect(screen.getAllByText('180.000 đ')).toHaveLength(1);
+
+    // Block 2: Payment
+    expect(screen.getByText('Thanh toán')).toBeInTheDocument();
+    expect(screen.getByText('VNPay')).toBeInTheDocument();
+    expect(screen.getByText('TXN-999')).toBeInTheDocument();
+    expect(screen.getByText('30/11/2026 16:59')).toBeInTheDocument();
+
+    // Block 3: Customer & Booking (email masked for Staff)
+    expect(screen.getByText('Khách hàng & Đơn đặt')).toBeInTheDocument();
+    expect(screen.getByText('Nguyễn Văn A')).toBeInTheDocument();
+    expect(screen.queryByText('nguyenvana@gmail.com')).not.toBeInTheDocument();
+    expect(screen.getByText('0901234567')).toBeInTheDocument();
+
+    // Actions
     await user.click(screen.getByRole('button', { name: /In hóa đơn/i }));
     expect(onPrint).toHaveBeenCalledWith(34);
 
     await user.click(screen.getByRole('button', { name: /Xuất PDF/i }));
     expect(onExportPdf).toHaveBeenCalledWith(sampleInvoice);
+
+    await user.click(screen.getByRole('button', { name: /Đóng chi tiết hóa đơn/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('hides Print button for cancelled invoices', () => {
